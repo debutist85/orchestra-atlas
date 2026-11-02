@@ -53,9 +53,11 @@ Each mode change kills the active timeline without reverting its current rendere
 Once the map-to-Explore transition has settled (`exploreSettled` in the
 experience store), the instrument shows that it can be turned: the "Drag to
 rotate" ring (below) fades in at once, and after `idleOrbit.startDelayMs`
-the camera sways ±4° around the instrument's
-vertical axis over an 8s cycle (`scene/idle-orbit.ts`, settings in
-`instrumentExplorerConfig.idleOrbit`), eased in from rest. It is the camera
+the camera follows a shallow upper half-ellipse, sweeping ±4° horizontally
+and lifting up to 2.5° above its resting elevation over an 8s cycle (`scene/idle-orbit.ts`, settings in
+`instrumentExplorerConfig.idleOrbit`), eased in from rest. The arc retraces
+smoothly at each end and respects the orbit controls’ polar limits. Hotspot
+occlusion continues with the existing per-frame check budget as the elevation changes. It is the camera
 that moves, through the stage's own render loop, as OrbitControls orbits the
 camera: hotspots, labels and parallax follow exactly as for a drag, and the
 model's transforms never change. The ring sits under the instrument: a circle seen tilted about the horizontal axis
@@ -257,6 +259,12 @@ world-space, so they need re-capturing after an instrument's rotation
 changes.
 
 ## Hotspots
+
+Hotspot indicators hide once a pointer gesture rotates the instrument beyond
+the drag threshold, and return on release. A stationary click leaves them
+visible. This applies to every drag, including after rotation has been
+discovered for the session; hidden indicators are also unavailable to keyboard
+focus and assistive technology for the duration of the drag.
 
 In the full-instrument view all configured hotspots and model anatomy anchors
 are eligible for display, subject to camera visibility and occlusion. Each has

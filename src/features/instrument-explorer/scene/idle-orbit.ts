@@ -12,18 +12,29 @@ let discovered = false
 export const rotationDiscovered = () => discovered
 export const markRotationDiscovered = () => { discovered = true }
 
-// The sway's azimuth offset (radians) `elapsed` seconds after it began: a
-// sine starting at 0, its amplitude eased in over rampSeconds (smoothstep),
-// so it leaves the resting pose without a jolt.
-export function idleOrbitOffset(elapsed: number, settings: IdleOrbitSettings) {
+function rampWeight(elapsed: number, settings: IdleOrbitSettings) {
   const ramp = settings.rampSeconds > 0 ? Math.min(1, Math.max(0, elapsed / settings.rampSeconds)) : 1
-  const weight = ramp * ramp * (3 - 2 * ramp)
-  const amplitude = THREE.MathUtils.degToRad(settings.amplitudeDeg)
-  return weight * amplitude * Math.sin(elapsed / Math.max(0.001, settings.periodSeconds) * Math.PI * 2)
+  return ramp * ramp * (3 - 2 * ramp)
+}
+
+// Sweep the upper half of an ellipse in angular space, then retrace it.
+// Oscillating the arc angle slows both axes to a stop at either end, avoiding
+// the sharp vertical reversal that an absolute-value sine would introduce.
+function arcAngle(elapsed: number, settings: IdleOrbitSettings) {
+  return Math.PI / 2 * Math.sin(elapsed / Math.max(0.001, settings.periodSeconds) * Math.PI * 2)
+}
+
+export function idleOrbitOffset(elapsed: number, settings: IdleOrbitSettings) {
+  return rampWeight(elapsed, settings) * THREE.MathUtils.degToRad(settings.amplitudeDeg) * Math.sin(arcAngle(elapsed, settings))
+}
+
+export function idleOrbitPolarOffset(elapsed: number, settings: IdleOrbitSettings) {
+  // Smaller polar angles lift the camera; the arc stays above its base pose.
+  return -rampWeight(elapsed, settings) * THREE.MathUtils.degToRad(settings.verticalAmplitudeDeg) * Math.cos(arcAngle(elapsed, settings))
 }
 
 // Sways the camera (OrbitControls orbits the camera, not the model) around
-// its target's vertical axis, keeping its polar angle and distance, through
+// its target along an upward arc, keeping its distance, through
 // the stage's own render loop: hotspots, labels and parallax follow as they
 // do for a drag. Stopping holds the current pose, so a drag takes over from
 // exactly what is on screen.
@@ -33,12 +44,16 @@ export function createIdleOrbit(stage: InstrumentStage, settings: IdleOrbitSetti
   const offset = new THREE.Vector3()
   let frame = 0
   let base = 0
+  let basePolar = 0
   let startedAt = 0
 
   const tick = (now: number) => {
     offset.copy(camera.position).sub(controls.target)
     spherical.setFromVector3(offset)
-    spherical.theta = base + idleOrbitOffset((now - startedAt) / 1000, settings)
+    const elapsed = (now - startedAt) / 1000
+    spherical.theta = base + idleOrbitOffset(elapsed, settings)
+    spherical.phi = THREE.MathUtils.clamp(basePolar + idleOrbitPolarOffset(elapsed, settings), controls.minPolarAngle, controls.maxPolarAngle)
+    spherical.makeSafe()
     offset.setFromSpherical(spherical)
     camera.position.copy(controls.target).add(offset)
     camera.lookAt(controls.target)
@@ -52,6 +67,7 @@ export function createIdleOrbit(stage: InstrumentStage, settings: IdleOrbitSetti
       if (frame) return
       offset.copy(camera.position).sub(controls.target)
       base = spherical.setFromVector3(offset).theta
+      basePolar = spherical.phi
       startedAt = performance.now()
       frame = requestAnimationFrame(tick)
     },

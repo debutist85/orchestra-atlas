@@ -118,10 +118,11 @@ export const instrumentExplorerConfig = {
     maxPolarAngleDeg: 160,
   },
   // The rotation affordance (scene/idle-orbit.ts): a gentle sway of the
-  // camera around the instrument's vertical axis once Explore has settled,
+  // camera along a shallow upward arc once Explore has settled,
   // and a "Drag to rotate" hint, until the visitor first rotates it.
   idleOrbit: {
     amplitudeDeg: 4,
+    verticalAmplitudeDeg: 2.5,
     periodSeconds: 8,
     // Eases the sway in from rest, so it never starts with a jolt.
     rampSeconds: 1.5,

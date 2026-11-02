@@ -103,6 +103,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
   const [anchorItems, setAnchorItems] = useState<AnchorItem[]>([])
   const actionElements = useRef(new Map<string, HTMLButtonElement>())
   const anchorElements = useRef(new Map<string, HTMLButtonElement>())
+  const anchorsRef = useRef<HTMLDivElement>(null)
   // Set by the scene effect: asks the render loop for a frame (e.g. once a
   // newly mounted hotspot button needs its first position).
   const requestRenderRef = useRef(() => {})
@@ -228,12 +229,9 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     const refreshVisibility = () => {
       visibilityFrame = 0
       if (disposed) return
-      // The idle sway re-renders every frame for many seconds; its ±4° never
-      // carries a hotspot into or out of view, so the raycasts (the costliest
-      // per-frame work) pause and the visibility from the resting pose holds.
-      // A drag or focus stops the sway, and the checks resume with it.
-      const pending = idleOrbit.running() ? false
-        : markers.refreshOcclusion(instrumentExplorerConfig.anchors.occlusionChecksPerFrame)
+      // The idle arc changes elevation too, so surface parts can become hidden
+      // or revealed. Keep the same bounded visibility checks used for dragging.
+      const pending = markers.refreshOcclusion(instrumentExplorerConfig.anchors.occlusionChecksPerFrame)
       writeOverlays()
       if (pending) visibilityFrame = requestAnimationFrame(refreshVisibility)
     }
@@ -319,6 +317,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     // actually moves the camera is it a drag, which hides the hint.
     let pressing = false
     let dragging = false
+    let hiddenAnchors: HTMLDivElement | null = null
     let affordanceActive = false
     let hintShown = false
     let startTimer = 0
@@ -375,14 +374,18 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       idleOrbit.stop()
     }
     const onControlsChange = () => {
-      if (!pressing || rotationDiscovered()) return
+      if (!pressing) return
       const moved = Math.max(Math.abs(controls.getAzimuthalAngle() - dragStart.azimuth), Math.abs(controls.getPolarAngle() - dragStart.polar))
       if (!dragging && moved > DRAG_START_RADIANS) {
         dragging = true
+        // Hide the layer so marker projection cannot reveal it mid-drag.
+        // Hidden buttons also leave the keyboard and accessibility tree.
+        hiddenAnchors = anchorsRef.current
+        if (hiddenAnchors) hiddenAnchors.hidden = true
         updateAffordance()
       }
-      if (Math.abs(controls.getAzimuthalAngle() - dragStart.azimuth) > idleSettings.discoveredRadians
-        || Math.abs(controls.getPolarAngle() - dragStart.polar) > idleSettings.discoveredRadians) {
+      if (!rotationDiscovered() && (Math.abs(controls.getAzimuthalAngle() - dragStart.azimuth) > idleSettings.discoveredRadians
+        || Math.abs(controls.getPolarAngle() - dragStart.polar) > idleSettings.discoveredRadians)) {
         markRotationDiscovered()
         updateAffordance()
       }
@@ -390,6 +393,9 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     const onControlsEnd = () => {
       pressing = false
       dragging = false
+      if (hiddenAnchors) hiddenAnchors.hidden = false
+      hiddenAnchors = null
+      stage.requestRender()
       updateAffordance()
     }
     controls.addEventListener('start', onControlsStart)
@@ -624,6 +630,8 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
 
     return () => {
       disposed = true
+      if (hiddenAnchors) hiddenAnchors.hidden = false
+      hiddenAnchors = null
       cancelAnimationFrame(visibilityFrame)
       idleOrbit.stop()
       window.clearTimeout(startTimer)
@@ -657,7 +665,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     {status === 'error' && <p className="instrument-explore__status absolute top-1/2 left-1/2 m-0 text-[#aaa9a3] text-[0.72rem] tracking-[0.08em] uppercase [transform:translate(-50%,-50%)]" role="alert">{name} model unavailable</p>}
     <div ref={spotlightRef} className="instrument-explore__spotlight pointer-events-none absolute inset-0 z-[1] opacity-0" aria-hidden="true" />
     {anchorItems.length > 0 && (
-      <div inert={selectedPartId !== null} className={[
+      <div ref={anchorsRef} inert={selectedPartId !== null} className={[
         'instrument-anchors pointer-events-none absolute inset-0 z-[2]',
         selectedPartId && 'instrument-anchors--focused',
       ].filter(Boolean).join(' ')}
