@@ -1,0 +1,76 @@
+{
+  "hotspots": [
+    {
+      "id": "hotspot-1",
+      "title": "Bell",
+      "description": "The flared bell helps sound radiate from the instrument and shapes its tone. It is the final opening of the long air passage inside.",
+      "position": [
+        0.8646,
+        0.0397,
+        -0.1178
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            0.8646,
+            0.0397,
+            -0.1178
+          ],
+          "position": [
+            1.8935,
+            -0.1368,
+            0.0404
+          ]
+        }
+      }
+    },
+    {
+      "id": "hotspot-2",
+      "title": "Mouthpiece",
+      "description": "The player rests their lips against the mouthpiece and makes them vibrate. The mouthpiece couples these vibrations to the air inside the instrument.",
+      "position": [
+        -0.8267,
+        0.0477,
+        0.4849
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -0.8267,
+            0.0477,
+            0.4849
+          ],
+          "position": [
+            -1.3411,
+            0.2783,
+            1.3777
+          ]
+        }
+      }
+    },
+    {
+      "id": "hotspot-3",
+      "title": "Valves",
+      "description": "Valves redirect air through extra lengths of tubing. Using them in different combinations changes the available pitches; the player also adjusts their lips and airflow.",
+      "position": [
+        -0.0944,
+        0.1631,
+        0.1185
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -0.0944,
+            0.1631,
+            0.1185
+          ],
+          "position": [
+            0.3669,
+            0.9642,
+            0.6285
+          ]
+        }
+      }
+    }
+  ]
+}

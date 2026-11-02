@@ -1,0 +1,76 @@
+{
+  "hotspots": [
+    {
+      "id": "hotspot-1",
+      "title": "Bell",
+      "description": "The flared bell helps sound radiate from the instrument and shapes its tone. It is the final opening of the long air passage inside.",
+      "position": [
+        -0.0058,
+        -0.0858,
+        -0.2048
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -0.0058,
+            -0.0858,
+            -0.2048
+          ],
+          "position": [
+            1.1962,
+            0.4652,
+            0.052
+          ]
+        }
+      }
+    },
+    {
+      "id": "hotspot-2",
+      "title": "Mouthpiece",
+      "description": "The player rests their lips against the mouthpiece and makes them vibrate. The mouthpiece couples these vibrations to the air inside the instrument.",
+      "position": [
+        -0.4392,
+        -0.1964,
+        0.3873
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -0.4392,
+            -0.1964,
+            0.3873
+          ],
+          "position": [
+            -1.3542,
+            0.0334,
+            1.3487
+          ]
+        }
+      }
+    },
+    {
+      "id": "hotspot-3",
+      "title": "Slide braces",
+      "description": "These crosspieces connect the two sides of the slide. The player holds the outer-slide brace to move the slide, changing the length of the air column and the pitch.",
+      "position": [
+        -0.3327,
+        -0.2011,
+        0.2187
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -0.3327,
+            -0.2011,
+            0.2187
+          ],
+          "position": [
+            0.4663,
+            0.68,
+            0.8042
+          ]
+        }
+      }
+    }
+  ]
+}

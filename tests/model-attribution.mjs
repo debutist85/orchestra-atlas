@@ -18,8 +18,8 @@ export async function verifyModelAttribution(server) {
   }
 
   const byId = Object.fromEntries(credited.map(experience => [experience.instrumentId, experience.modelAttribution]))
-  assert.equal(byId.flute?.creator, 'AmstadDigital', 'the replacement flute uses the pack credits')
-  assert.equal(byId.flute?.license, 'Royalty Free License (no AI)')
+  assert.equal(byId.flute?.creator, 'Tealfox64', 'the restored R2 flute uses Basic Flute credits')
+  assert.equal(byId.flute?.license, 'CC BY 4.0')
   assert.equal(byId.horn?.creator, 'AmstadDigital')
   assert.equal(byId.horn?.license, 'Royalty Free License (no AI)')
   assert.notEqual(byId.horn, byId.trumpet, 'credits follow the instrument')

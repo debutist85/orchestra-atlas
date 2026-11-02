@@ -1,0 +1,52 @@
+{
+  "hotspots": [
+    {
+      "id": "hotspot-1",
+      "title": "Keyboard",
+      "description": "Pressing a key sets a mechanism in motion that throws a felt-covered hammer against the strings. The speed of the key press helps determine how loud the note sounds.",
+      "position": [
+        0.2273,
+        1.8717,
+        1.932
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            0.2273,
+            -0.4115,
+            2.3212
+          ],
+          "position": [
+            0.4868,
+            2.9065,
+            3.6046
+          ]
+        }
+      }
+    },
+    {
+      "id": "hotspot-2",
+      "title": "Pedals",
+      "description": "The pedals change how notes ring and blend. The right pedal lifts the dampers so strings can keep ringing; the left pedal changes the tone, and the middle pedal on a grand piano can sustain selected notes.",
+      "position": [
+        0.1075,
+        0.1932,
+        1.4607
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            0.1075,
+            -2.09,
+            1.8499
+          ],
+          "position": [
+            1.0938,
+            -0.2217,
+            4.7239
+          ]
+        }
+      }
+    }
+  ]
+}

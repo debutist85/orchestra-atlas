@@ -143,8 +143,7 @@ export function playablePartActions(instrumentId: OrchestraInstrument, partId: s
     demonstrationsFor(instrumentId, action).map(demonstration => ({ action, demonstration })))
 }
 
-/** Whether a part has a technique to listen to; only such parts get a
- *  hotspot in the full-instrument view. */
+/** Whether a part has a playable audio technique. */
 export function hasPartAudio(instrumentId: OrchestraInstrument, partId: string) {
   return playablePartActions(instrumentId, partId).some(({ demonstration }) => demonstration.type === 'audio')
 }
@@ -156,10 +155,9 @@ export type RadialPartAction = {
   actionId: string | null
 }
 
-/** Discover restores the default note; omit it when there is nothing to switch from. */
+/** Every part has a Discover node for its description, followed by available media. */
 export function radialPartActions(instrumentId: OrchestraInstrument, partId: string): RadialPartAction[] {
   const playable = playablePartActions(instrumentId, partId)
-  if (!playable.length) return []
   return [
     { id: `${instrumentId}:${partId}:discover`, title: 'Discover', media: 'discover', actionId: null },
     ...playable.map(({ action, demonstration }) => ({

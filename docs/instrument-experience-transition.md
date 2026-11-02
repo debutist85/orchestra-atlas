@@ -130,7 +130,7 @@ fractions of the shorter side. No overrides are required by default.
 
 Content: the anatomy note shows each part’s description automatically. An enlarged copy of the selected radial node's icon heads the note (40px, decorative): the Book Open while Discover is selected, the selected technique's medium icon (Ear) otherwise, not its transient Pause; parts without radial nodes have none.
 Discover is the default anatomy note, represented by a Lucide Book Open node
-only when the part also has playable media nodes. Clicking it clears the
+for every part, including hotspots without media. Clicking it clears the
 technique, stops node audio, and restores the anatomy description. It is
 active while no technique is selected; no separate Discover selection or
 demonstration panel is needed. Technique configuration and media sources stay in
@@ -143,7 +143,18 @@ audio currently uses a user-specified temporary playback fixture,
 `public/audio/instruments/violin/chords.ogg`, across all instruments.
 These fixtures do not claim to demonstrate each technique or instrument.
 The registry retains action-specific ids and titles while sharing the files.
-Parts without configured techniques have no nodes, including Discover.
+Parts without configured techniques still have a Discover node showing their description.
+
+The authored descriptions live beside hotspot positions in
+`content/hotspots/<instrumentId>.json`. They explain each part's role in plain
+language, without requiring media playback. Terminology follows Yamaha's
+[instrument parts guide](https://www.yamaha.com/en/musical_instrument_guide/feature/parts/),
+with mechanism references for the
+[bassoon bocal](https://www.yamaha.com/en/musical_instrument_guide/bassoon/mechanism/mechanism003.html),
+[string bridge](https://www.yamaha.com/en/musical_instrument_guide/violin/mechanism/mechanism004.html),
+[marimba bars and resonators](https://hub.yamaha.com/drums/percussion/anatomy-of-a-marimba/),
+[piano action](https://usa.yamaha.com/products/contents/musical_instrument_guide/piano/mechanism/mechanism003.html),
+and [timpani pedal](https://www.yamaha.com/en/musical_instrument_guide/timpani/mechanism/mechanism002.html).
 
 Radial HTML buttons replace the old anatomy action list. They share the note’s destination-camera
 hotspot projection and arrange even interior samples of a 180° left semicircle
@@ -247,10 +258,9 @@ changes.
 
 ## Hotspots
 
-In the full-instrument view only parts with a technique to listen to show a
-hotspot (`hasPartAudio` in `technique.ts`); the debug hotspot editor still
-lists them all. Currently that is the violin's bow, bridge, and fingerboard;
-other models show none until their techniques are configured. Each hotspot
+In the full-instrument view all configured hotspots and model anatomy anchors
+are eligible for display, subject to camera visibility and occlusion. Each has
+a Discover node with its description, regardless of media availability. Each hotspot
 is a 44px magnifier button (Lucide Search) in the same glowing circle as the
 Watch performance node (`.explore-action-surface`, a transparent black fill
 under the glowing rim), brightening on hover, focus or selection.

@@ -1,0 +1,52 @@
+{
+  "hotspots": [
+    {
+      "id": "hotspot-1",
+      "title": "Pedals",
+      "description": "The pedals operate mechanisms in the neck that change the vibrating lengths of the strings. Each controls one note name across the harp, allowing sharps, naturals and flats.",
+      "position": [
+        -0.0714,
+        0.1092,
+        -0.1852
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -0.0714,
+            -0.7805,
+            -0.1852
+          ],
+          "position": [
+            0.3378,
+            -0.1439,
+            -0.9939
+          ]
+        }
+      }
+    },
+    {
+      "id": "hotspot-2",
+      "title": "Strings",
+      "description": "Plucking a string sets it vibrating, and the soundboard helps its sound carry. Longer, heavier strings produce lower notes; shorter, lighter strings produce higher notes.",
+      "position": [
+        0.0057,
+        1.0247,
+        0.0793
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            0.0057,
+            0.135,
+            0.0793
+          ],
+          "position": [
+            0.9622,
+            -0.125,
+            0.5734
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -23,7 +23,7 @@ export const unpitchedPercussionIdentityLayout = instrumentLayout({
     edge: "top",
     align: "center",
     side: "outside",
-    gap: 8,
+    gap:12,
     figure: {
       src: artwork,
       width: "clamp(240px, 56vw, 900px)",
@@ -36,6 +36,10 @@ export const unpitchedPercussionIdentityLayout = instrumentLayout({
     },
   },
   portrait: {
+    edge: "top",
+    align: "center",
+    side: "outside",
+    gap:8,
     figure: {
       src: artwork,
       width: "clamp(300px, 120vw, 520px)",

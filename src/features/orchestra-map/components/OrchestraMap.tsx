@@ -164,7 +164,9 @@ export function OrchestraMap() {
   const identityCaptionFor = (state: typeof canonicalNavigation) => {
     const glyphs = () => state.level === 'orchestra'
       ? <><span className="map-identity-orchestra block whitespace-nowrap">Orchestra</span>{' '}<span className="map-identity-atlas relative left-[0.12em] mt-[-0.12em] block text-[0.82em] leading-[0.9] font-normal text-inherit uppercase whitespace-nowrap opacity-82">Atlas</span></>
-      : contextNameFor(state)
+      : state.level === 'instrument'
+        ? <span className="whitespace-nowrap [@media(orientation:portrait)]:whitespace-pre-line">{contextNameFor(state)?.replace(/\s+/, '\n')}</span>
+        : contextNameFor(state)
     // Keep the full-map identity treatment; nested captions use plain
     // explorer typography without a duplicate black halo.
     const family = state.level === 'family' ? ' map-identity-caption--family' : ''

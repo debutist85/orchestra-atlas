@@ -37,8 +37,10 @@ local review. No R2 upload has been performed by this integration.
 
 Piano replaces Celesta in the catalogue and titles. Marimba is selected for the
 existing pitched-percussion slot, and Snare drum for unpitched percussion.
-Viola and Harp now also have models. The replacement flute uses the instrument
-pack's credits; the replacement violin uses its embedded Sketchfab metadata.
+Viola and Harp now also have models. Flute uses the earlier R2 Basic Flute by
+Tealfox64 (CC BY 4.0), restored unchanged to canonical and staging copies.
+The replaced pack model and record are backed up in `flute-r2.local/`.
+The replacement violin uses its embedded Sketchfab metadata.
 The project-owner source links and public Sketchfab metadata identify the harp
 as Selkynae's School Project Harp (CC BY 4.0), the piano as Amatsukast's Grand
 Piano (CC BY-NC-SA 4.0), and the marimba as 3D Vault's Marimba (CC BY 4.0).

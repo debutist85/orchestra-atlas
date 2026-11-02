@@ -1,0 +1,52 @@
+{
+  "hotspots": [
+    {
+      "id": "hotspot-1",
+      "title": "Reed",
+      "description": "Two thin blades of cane form the oboe’s double reed. They vibrate against each other when the player blows, setting the air inside the instrument vibrating.",
+      "position": [
+        -0.7247,
+        0.9517,
+        -0.0079
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -0.7248,
+            0.9521,
+            -0.0081
+          ],
+          "position": [
+            -0.5089,
+            2.0728,
+            -0.7515
+          ]
+        }
+      }
+    },
+    {
+      "id": "hotspot-2",
+      "title": "Keys",
+      "description": "The keys open and close tone holes along the instrument. Different combinations change the vibrating air column, allowing the player to choose different notes.",
+      "position": [
+        0.1512,
+        -0.1667,
+        -0.0383
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            0.1511,
+            -0.1663,
+            -0.0385
+          ],
+          "position": [
+            0.6108,
+            0.1894,
+            -1.2703
+          ]
+        }
+      }
+    }
+  ]
+}

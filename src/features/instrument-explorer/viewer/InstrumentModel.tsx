@@ -6,7 +6,7 @@ import * as THREE from 'three'
 import { anatomyCameraPreset, type CameraPreset } from '../content/anatomy-camera'
 import { hotspotCameraPreset, roundVec3 } from '../content/hotspots'
 import { anatomyDescription, anatomyLabel } from '../content/instrument-anatomy'
-import { demonstrationsFor, hasPartAudio, partAction, radialPartActions } from '../content/technique'
+import { demonstrationsFor, partAction, radialPartActions } from '../content/technique'
 import type { OrchestraInstrument } from '../../orchestra-map/config'
 import { instrumentExplorerConfig, explorerLayout } from '../config'
 import { createDebugBridge, explorerDebugEnabled } from '../debug/debug-bridge'
@@ -531,10 +531,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       // nothing left to focus on.
       const focusedPartId = focus.focusedPartId()
       if (focusedPartId && !markers.find(focusedPartId)) useAnatomyStore.getState().returnToInstrument()
-      // Only parts with a technique to listen to get a hotspot; the debug
-      // hotspot editor keeps them all so any can be placed and edited.
       setAnchorItems(markers.all()
-        .filter(({ id }) => debug || hasPartAudio(instrumentId, id))
         .map(({ id, label, hotspot }) => ({ id, label, hotspot })))
       stage.requestRender()
     }

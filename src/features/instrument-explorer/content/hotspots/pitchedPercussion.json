@@ -1,0 +1,52 @@
+{
+  "hotspots": [
+    {
+      "id": "hotspot-1",
+      "title": "Tone bars",
+      "description": "Striking a wooden bar with a mallet makes it vibrate at a definite pitch. The bars are shaped and tuned individually, with longer bars generally producing lower notes.",
+      "position": [
+        151.3778,
+        0.445,
+        0.2666
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            14.7445,
+            39.7612,
+            -0.3076
+          ],
+          "position": [
+            33.0017,
+            225.7756,
+            64.888
+          ]
+        }
+      }
+    },
+    {
+      "id": "hotspot-2",
+      "title": "Resonators",
+      "description": "The tubes below the bars contain air that resonates with them, strengthening their sound. Longer tubes belong to lower notes.",
+      "position": [
+        -3.4951,
+        -50.0569,
+        1.86
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -140.1284,
+            -10.7407,
+            1.2858
+          ],
+          "position": [
+            -77.616,
+            -112.182,
+            159.3585
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -76,8 +76,11 @@ export async function verifyTechnique(server) {
   const bowNodes = radialPartActions('violin', 'Anchor_Bow')
   assert.deepEqual(bowNodes.map(node => node.media), ['discover', 'audio', 'audio', 'audio'])
   assert.equal(bowNodes[0].actionId, null, 'Discover restores default selection')
-  assert.deepEqual(radialPartActions('violin', 'Anchor_Scroll'), [], 'Discover alone is redundant')
-  assert.deepEqual(radialPartActions('cello', 'Anchor_Bow'), [], 'no Discover without media actions')
+  for (const [instrument, part] of [['violin', 'Anchor_Scroll'], ['cello', 'hotspot-1']]) {
+    assert.deepEqual(radialPartActions(instrument, part), [
+      { id: `${instrument}:${part}:discover`, title: 'Discover', media: 'discover', actionId: null },
+    ], 'parts without media still expose their description through Discover')
+  }
 
-  console.log('Passed part actions: no Discover, per-instrument technique/media configuration, catalog integrity, and playable demonstrations.')
+  console.log('Passed part actions: Discover with and without media, per-instrument technique/media configuration, catalog integrity, and playable demonstrations.')
 }

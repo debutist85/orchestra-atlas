@@ -32,10 +32,15 @@ export async function verifyHotspots(server) {
   assert.ok(hotspotIdError('', parsed))
   assert.equal(nextHotspotId([{ id: 'hotspot-1' }, { id: 'hotspot-3' }]), 'hotspot-2')
   assert.deepEqual(roundVec3([0.123456, -1.000049, 2]), [0.1235, -1, 2])
-  assert.deepEqual(configuredHotspots('cello'), [], 'an instrument without a config file has no hotspots')
+  for (const instrument of ['violin', 'viola', 'cello', 'doubleBass', 'flute', 'oboe', 'clarinet', 'bassoon', 'horn', 'trumpet', 'trombone', 'tuba', 'harp', 'piano', 'pitchedPercussion', 'unpitchedPercussion', 'timpani']) {
+    const hotspots = configuredHotspots(instrument)
+    assert.ok(hotspots.length > 0, `${instrument}: configured hotspots`)
+    assert.ok(hotspots.every(hotspot => hotspot.description.trim()), `${instrument}: every hotspot has discovery content`)
+  }
 
   const store = useHotspotStore.getState()
   store.load('cello')
+  for (const hotspot of useHotspotStore.getState().hotspots) useHotspotStore.getState().remove(hotspot.id)
   const created = useHotspotStore.getState().add([1, 2, 3])
   assert.equal(created.id, 'hotspot-1')
   assert.equal(useHotspotStore.getState().editingId, 'hotspot-1', 'a new hotspot opens for editing')
@@ -53,7 +58,7 @@ export async function verifyHotspots(server) {
   useHotspotStore.getState().add([0, 0, 0])
   useHotspotStore.getState().load('violin')
   assert.equal(useHotspotStore.getState().instrumentId, 'violin')
-  assert.ok(useHotspotStore.getState().hotspots.every(hotspot => hotspot.id !== 'hotspot-1'), 'switching instrument replaces the previous one’s hotspots')
+  assert.deepEqual(useHotspotStore.getState().hotspots, configuredHotspots('violin'), 'switching instrument replaces the previous one’s hotspots')
 
   console.log('Passed hotspot config parsing/export, view fallback, id rules, and editor store transitions.')
 }

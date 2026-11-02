@@ -1,0 +1,52 @@
+{
+  "hotspots": [
+    {
+      "id": "hotspot-1",
+      "title": "Bridge",
+      "description": "The bridge supports the strings and carries their vibrations into the wooden body. Its curved top helps the bow reach individual strings.",
+      "position": [
+        0.3572,
+        -0.401,
+        0.0156
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            0.3572,
+            -0.401,
+            0.0156
+          ],
+          "position": [
+            1.84,
+            -0.1006,
+            -0.2644
+          ]
+        }
+      }
+    },
+    {
+      "id": "hotspot-2",
+      "title": "Fingerboard",
+      "description": "Pressing a string against the fingerboard shortens its vibrating length, raising its pitch. Moving a finger along the string lets the player shape a melody.",
+      "position": [
+        -0.2282,
+        0.8728,
+        -0.0254
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -0.2282,
+            0.8728,
+            -0.0254
+          ],
+          "position": [
+            1.1855,
+            0.5552,
+            -0.5428
+          ]
+        }
+      }
+    }
+  ]
+}

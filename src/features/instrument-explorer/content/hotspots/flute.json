@@ -1,0 +1,52 @@
+{
+  "hotspots": [
+    {
+      "id": "hotspot-1",
+      "title": "Embouchure hole",
+      "description": "The player blows a focused stream of air across the edge of this opening. This sets the air inside the flute vibrating; the flute has no reed.",
+      "position": [
+        4.1799,
+        -15.6007,
+        11.9698
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -0.3327,
+            -0.2526,
+            11.9659
+          ],
+          "position": [
+            5.3714,
+            14.0628,
+            7.5467
+          ]
+        }
+      }
+    },
+    {
+      "id": "hotspot-2",
+      "title": "Keys",
+      "description": "The keys open and close tone holes along the instrument. Different combinations change the vibrating air column, allowing the player to choose different notes.",
+      "position": [
+        4.263,
+        -14.834,
+        -4.9326
+      ],
+      "view": {
+        "landscape": {
+          "target": [
+            -0.2496,
+            0.5141,
+            -4.9365
+          ],
+          "position": [
+            5.0735,
+            15.5784,
+            -6.2507
+          ]
+        }
+      }
+    }
+  ]
+}
