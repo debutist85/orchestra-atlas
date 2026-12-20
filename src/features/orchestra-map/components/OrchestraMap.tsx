@@ -1,6 +1,14 @@
+import type { TextElement } from '../art-direction/typography'
+import { instrumentDescriptions } from '../instrument-descriptions'
+import { artworkStyle, tintMatrix } from '../art-direction/render'
+import { type ResolvedComposition } from '../art-direction/model'
+import { type Rect } from '../utils/composition'
+import type { CompositionFrame } from '../utils/composition'
+import { BackArrow } from './BackArrow'
+import { labelCornerFor } from '../utils/entity-layout'
 import {
-  useCallback, useEffect, useLayoutEffect, useRef, useState,
-  type AnimationEvent, type CSSProperties, type PointerEvent, type TransitionEvent,
+  useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
+  type AnimationEvent, type CSSProperties, type KeyboardEvent, type PointerEvent, type TransitionEvent,
 } from 'react'
 import gsap from 'gsap'
 import { identityFigures, identityLayoutVariables } from '../identity-layout'
@@ -11,49 +19,20 @@ import {
   type OrchestraInstrument,
   type OrchestraSectionId,
 } from '../config'
-import { navigateTo, useNavigationStore } from '../../../store/navigation-store'
-import { usePlaybackStore } from '../../../store/playback-store'
-import { useListeningLoadStore } from '../../../store/listening-load-store'
-import { PlaybackControls } from '../../listening/PlaybackControls'
-import { FullOrchestraLock } from '../../listening/FullOrchestraLock'
-import { ListeningDiagnostics } from '../../listening/ListeningDiagnostics'
-import { listeningEngine } from '../../listening/listening-engine'
-import { liquidOrbConfig } from '../../liquid-orb'
-import { sampleBrightnessActivity } from '../../liquid-orb/brightness-response'
-import { fetchActivityProfile, type ActivityProfile } from '../../listening/activity-profile'
-import { currentExcerpt } from '../../listening/excerpt'
-import { localMediaUrl, mediaUrl } from '../../../lib/media-url'
-import type { AudibleActivity } from '../three/audio-highlight'
-import { BackArrow } from './BackArrow'
-import { HeaderBackButton } from './HeaderBackButton'
-import { AtmosphereBackdrop } from './AtmosphereBackdrop'
 import { ConstellationIllustration } from './ConstellationIllustration'
-import { PreparingIndicator } from './PreparingIndicator'
 import type { FloatingOverlayHandle, OverlaySize } from './floating-overlay'
 import type { SpotAnchor } from '../utils/free-spot'
 import { miniatureDisplayScale, type ConstellationMiniatureData } from '../utils/constellation-miniature'
 import { navigationPath } from '../utils/navigation-path'
 import type { OrchestraScene } from '../three/OrchestraScene'
-import { familyName, familyInstruments, forwardFromLevel, idleHighlightSequence, mapLabels, sameNavigation, travelingTargetId, type FamilyId, type NavigationState } from '../utils/navigation'
-import { labelCornerFor } from '../utils/entity-layout'
-import { parseNavigationPath } from '../utils/navigation-path'
-import { canExplore, ExperienceMotion, InstrumentExplore, instrumentExperience, resumeMainPlaybackAfterDemo, violinExperience } from '../../instrument-explorer'
-import { useExperienceStore } from '../../../store/experience-store'
-import { useAnatomyStore } from '../../../store/anatomy-store'
+import { back, familyName, familySections, familyInstruments, forwardFromLevel, idleHighlightSequence, mapLabels, sameNavigation, travelingTargetId, type FamilyId, type NavigationState } from '../utils/navigation'
 import { OrchestraFanLoader } from '../../../components/OrchestraFanLoader'
 
 // Shortest time the launch count may take to reach 100, so it reads as a
 // count rather than a flash when everything is already cached.
 const LAUNCH_COUNT_MS = 1000
-// Where each floating overlay is favoured (free-spot.ts), first to last;
-// otherwise the scene takes the free anchor nearest the constellation.
 const ILLUSTRATION_ANCHORS: readonly SpotAnchor[] = ['top-left']
-const PREPARING_ANCHORS: readonly SpotAnchor[] = ['bottom-center']
-// Re-capture the miniature this long after the stage stops resizing.
 const MINIATURE_RESIZE_SETTLE_MS = 200
-const INVITATION_COPY = {
-  primary: 'Play the orchestra',
-}
 // A single "no interaction" delay governs both the first idle kick-in and
 // every resume after hover/click, so the behavior reads as one consistent
 // rule rather than two different timings for first-run vs. resume.
@@ -77,87 +56,130 @@ function artworkSizes(width: string | undefined) {
   return width && width !== 'auto' ? width : undefined
 }
 
-function IdentityFigure({ state }: Readonly<{ state: NavigationState }>) {
-  const { landscape, portrait } = identityFigures(state)
+function IdentityFigure({ state, art, area, onLoad }: Readonly<{ state: NavigationState; art?: ResolvedComposition; area?: Rect; onLoad?: () => void }>) {
+  const filterId = useId()
+  const figures = identityFigures(state)
+  const { landscape, portrait } = figures
   if (!landscape && !portrait) return null
-  const orientation = landscape && portrait ? undefined : landscape ? 'landscape' : 'portrait'
-  const primary = (landscape ?? portrait)!
+  const orientation = art?.forced || (landscape && portrait) ? undefined : landscape ? 'landscape' : 'portrait'
+  const primary = ((art?.forced && figures[art.forced]) || landscape || portrait)!
+  const style = art && area ? artworkStyle(art, area, filterId) : undefined
+  const treatment = art?.sections.treatment
+  const instrument = state.level === 'instrument' ? familyInstruments(orchestraSceneConfig, state.familyId)
+    .find(group => group.instrument === state.instrumentId) : undefined
+  const section = state.level === 'orchestra' ? undefined : instrument?.sectionId ?? familySections(state.familyId)[0]
+  const color = treatment?.source === 'custom' ? String(treatment.color)
+    : instrument?.color ?? (section && orchestraSceneConfig.sections[section].color) ?? '#91aebc'
+
   const image = (
     <img
       className={`map-identity-figure pointer-events-none absolute top-1/2 left-1/2 z-0 block max-h-none max-w-none origin-center object-contain select-none${orientation ? ` map-identity-figure--${orientation}` : ''}`}
+      style={style}
       src={primary.src}
       srcSet={artworkSrcSet(primary.src)}
       sizes={artworkSizes(primary.width)}
       alt=""
       aria-hidden="true"
       decoding="async"
+      onLoad={onLoad}
     />
   )
   // One element only. Orientation changes the CSS variables, and a portrait
   // source swaps the file when the two orientations use different assets.
-  if (!landscape || !portrait || landscape.src === portrait.src) return image
-  return (
-    <picture>
-      <source media="(orientation: portrait)" srcSet={artworkSrcSet(portrait.src)} sizes={artworkSizes(portrait.width)} />
+  return <>
+    {treatment?.tint && <svg aria-hidden="true" width="0" height="0" className="absolute pointer-events-none">
+      <filter id={filterId} colorInterpolationFilters="sRGB"><feColorMatrix values={tintMatrix(color, Number(treatment.strength))} /></filter>
+    </svg>}
+    {art?.forced || !landscape || !portrait || landscape.src === portrait.src ? image : <picture>
+      <source media="(orientation: portrait)" srcSet={artworkSrcSet(portrait.src) ?? portrait.src} sizes={artworkSizes(portrait.width)} />
       {image}
-    </picture>
-  )
+    </picture>}
+  </>
 }
 
-function readInitialSettings() {
-  const search = new URLSearchParams(window.location.search)
+const mapConfig = {
+  ...orchestraSceneConfig,
+  showConductor: false,
+  visuals: {
+    ...orchestraSceneConfig.visuals,
+    nodes: {
+      ...orchestraSceneConfig.visuals.nodes,
+      audioHighlight: { ...orchestraSceneConfig.visuals.nodes.audioHighlight, enabled: false },
+    },
+  },
+} satisfies typeof orchestraSceneConfig
+
+const listeningMapConfig = { ...orchestraSceneConfig, showConductor: false }
+
+function captionStyle(state: NavigationState, art?: ResolvedComposition): CSSProperties {
+  const variables = identityLayoutVariables(state)
+  const typography = art?.sections.typography
+  if (art?.forced) for (const [key, value] of Object.entries(variables)) {
+    const prefix = `--identity-${art.forced}-`
+    if (key.startsWith(prefix)) variables[key.replace(prefix, `--identity-${art.forced === 'landscape' ? 'portrait' : 'landscape'}-`)] = value
+  }
+  return { ...variables, '--art-title-scale': typography?.scale,
+    '--art-text-align': typography?.align, '--art-text-spacing': typography ? `${typography.spacing}px` : undefined } as CSSProperties
+}
+
+function textStyle(art: ResolvedComposition | undefined, id: TextElement): CSSProperties | undefined {
+  if (!art?.customText) return
+  const values = art.sections[id]
   return {
-    debug: import.meta.env.DEV && search.get('debug') === 'true',
-    // Deliberately not DEV-gated, unlike `debug` above: this only reveals the
-    // read-only listening diagnostics text, not the dev-tools panel or the
-    // scene's debug geometry, so it's safe to use for on-device production
-    // troubleshooting (e.g. ?debug=true on a phone/tablet with no devtools
-    // access) without exposing the scene-debugging controls.
-    listeningDebug: search.get('debug') === 'true',
+    display: values.visible && Number(values.opacity) > 0 ? undefined : 'none', opacity: Number(values.opacity),
+    textAlign: values.align as CSSProperties['textAlign'],
+    lineHeight: values.lineHeight as number | undefined,
+    letterSpacing: values.tracking === undefined ? undefined : `${values.tracking}em`,
+    pointerEvents: Number(values.opacity) === 0 ? 'none' : undefined,
   }
 }
 
-export function OrchestraMap() {
-  const [initialSettings] = useState(readInitialSettings)
+function EnsemblePin({ pinned, onToggle, art }: { pinned: boolean; onToggle?: () => void; art?: ResolvedComposition }) {
+  return (
+    <button data-map-text="pin" style={textStyle(art, 'pin')} className="map-ensemble-pin" type="button" aria-label={pinned ? 'Remove from ensemble' : 'Add to ensemble'}
+      data-pinned={pinned} onClick={onToggle}>
+      <span aria-hidden="true">+ Add to ensemble</span>
+      <span aria-hidden="true">− Remove from ensemble</span>
+    </button>
+  )
+}
+
+const rootNavigation: NavigationState = { level: 'orchestra' }
+
+export type OrchestraMapProps = {
+  initialNavigation?: NavigationState
+  navigation?: NavigationState
+  onNavigate?: (state: NavigationState) => void
+  height?: CSSProperties['height']
+  debug?: boolean
+  composition?: CompositionFrame
+  connectActivity?: (scene: OrchestraScene) => () => void
+  onReady?: (ready: boolean) => void
+  artworkArea?: Rect
+  artFor?: (state: NavigationState) => ResolvedComposition | undefined
+  pinned?: boolean
+  onTogglePin?: () => void
+}
+
+export function OrchestraMap({ initialNavigation = rootNavigation, navigation: controlledNavigation, onNavigate,
+  height, debug: initialDebug = false, composition, connectActivity, onReady, artworkArea, artFor, pinned = false, onTogglePin }: Readonly<OrchestraMapProps> = {}) {
+  const [localNavigation, setLocalNavigation] = useState(initialNavigation)
+  const canonicalNavigation = controlledNavigation ?? localNavigation
+  const navigateTo = useCallback((state: NavigationState) => {
+    if (controlledNavigation === undefined) setLocalNavigation(state)
+    onNavigate?.(state)
+  }, [controlledNavigation, onNavigate])
+  const latestNavigation = useRef({ state: canonicalNavigation, navigateTo, composition, connectActivity })
+  useLayoutEffect(() => {
+    latestNavigation.current = { state: canonicalNavigation, navigateTo, composition, connectActivity }
+  }, [canonicalNavigation, navigateTo, composition, connectActivity])
+  const goBack = () => navigateTo(back(canonicalNavigation))
   const containerRef = useRef<HTMLDivElement>(null)
-  const conductorInvitationRef = useRef<HTMLDivElement>(null)
   const constellationIllustrationRef = useRef<FloatingOverlayHandle>(null)
-  const preparingIndicatorRef = useRef<FloatingOverlayHandle>(null)
   const sceneRef = useRef<OrchestraScene>(null)
-  const rootRef = useRef<HTMLElement>(null)
-  const stageRef = useRef<HTMLDivElement>(null)
-  const mapUiRef = useRef<HTMLDivElement>(null)
-  const exploreRef = useRef<HTMLElement>(null)
-  const headerBackRef = useRef<HTMLButtonElement>(null)
-  const experienceMotionRef = useRef<ExperienceMotion>(null)
-  const [debug, setDebug] = useState(initialSettings.debug)
+  const [debug, setDebug] = useState(initialDebug)
   const [hoveredSections, setHoveredSections] = useState<OrchestraSectionId[]>([])
-  const canonicalNavigation = useNavigationStore(state => state.navigation)
-  const experienceMode = useExperienceStore(state => state.experienceMode)
-  // Either off-canvas panel (technique demonstration or performance video).
-  const demonstrationOpen = useAnatomyStore(state => state.demonstrationOpen || state.performanceOpen)
-  const enterExplore = useExperienceStore(state => state.enterExplore)
-  const exitExplore = useExperienceStore(state => state.exitExplore)
-  const [exploreMounted, setExploreMounted] = useState(experienceMode === 'explore')
-  const [instrumentModelActivated, setInstrumentModelActivated] = useState(false)
-  const [explorePreparing, setExplorePreparing] = useState(false)
-  const [exploreError, setExploreError] = useState<OrchestraInstrument | undefined>()
-  const preparingInstrumentRef = useRef<OrchestraInstrument | undefined>(undefined)
-  // Preparation ends when both are true: the model is drawable (or there is
-  // none), and the scene has played visuals.loadingWave.minimumCycles of the
-  // lights' wave.
-  const preparationModelReadyRef = useRef(false)
-  const preparationWaveDoneRef = useRef(false)
-  const explorePresentedRef = useRef(experienceMode === 'explore')
-  // Set right before the one beginExplore() call that answers the page's
-  // initial URL (see the explore/URL sync effect below), and consumed (reset)
-  // by the very next transition the layout effect runs — a deep link should
-  // land already in Explore, not visibly travel there from a map the visitor
-  // never asked to see.
-  const instantExploreRef = useRef(false)
-  const activeExperience = instrumentExperience(canonicalNavigation) ?? violinExperience
   const [navigation, setDisplayedNavigation] = useState(canonicalNavigation)
-  const [backReady, setBackReady] = useState(canonicalNavigation.level !== 'orchestra')
   const contextNameFor = (state: typeof canonicalNavigation) => state.level === 'orchestra' ? 'Orchestra Atlas' : state.level === 'family'
     ? familyName(orchestraSceneConfig, state.familyId)
     : familyInstruments(orchestraSceneConfig, state.familyId).find(group => group.instrument === state.instrumentId)?.name
@@ -167,8 +189,7 @@ export function OrchestraMap() {
       : state.level === 'instrument'
         ? <span className="whitespace-nowrap [@media(orientation:portrait)]:whitespace-pre-line">{contextNameFor(state)?.replace(/\s+/, '\n')}</span>
         : contextNameFor(state)
-    // Keep the full-map identity treatment; nested captions use plain
-    // explorer typography without a duplicate black halo.
+    // The full-map identity uses a separate shadow layer.
     const family = state.level === 'family' ? ' map-identity-caption--family' : ''
     const instrument = state.level === 'instrument' ? ' map-identity-ink--instrument' : ''
     return (
@@ -178,67 +199,30 @@ export function OrchestraMap() {
       </>
     )
   }
-  const contextName = contextNameFor(canonicalNavigation)
+  const sceneConfig = connectActivity ? listeningMapConfig : mapConfig
+  const activeArt = composition?.art
   const identityTransitioning = !sameNavigation(navigation, canonicalNavigation)
+  const departingArt = identityTransitioning ? artFor?.(navigation) : undefined
+  const restingPin = useRef(false)
+  const [outgoingPinned, setOutgoingPinned] = useState(false)
+  useLayoutEffect(() => {
+    if (identityTransitioning) setOutgoingPinned(restingPin.current)
+    else restingPin.current = pinned
+  }, [identityTransitioning, pinned])
   const departingLabelId = travelingTargetId(navigation, canonicalNavigation)
   const actionsRef = useRef<HTMLDivElement>(null)
   const identityRef = useRef<HTMLDivElement>(null)
-  const goBack = useNavigationStore(state => state.goBack)
-  const loadStatus = useListeningLoadStore(state => state.status)
   const contextRef = useRef<HTMLHeadingElement>(null)
   const labelsRef = useRef<HTMLDivElement>(null)
-  // Populated/cleared by each label button's own ref callback as it
-  // mounts/unmounts, so the per-frame position callback below never needs to
-  // re-query the DOM by selector.
   const labelElementsRef = useRef(new Map<string, HTMLElement>())
-  const backdropRef = useRef<HTMLDivElement>(null)
-  const visualProfile = useRef<ActivityProfile | null>(null)
-  const [visualProfileFallback, setVisualProfileFallback] = useState(false)
-  useEffect(() => {
-    const controller = new AbortController()
-    const path = currentExcerpt.visualActivityUrl ?? currentExcerpt.activityOutput.replace(/\.json$/, '.revised.json')
-    const url = import.meta.env.DEV ? localMediaUrl(path) : mediaUrl(path)
-    fetchActivityProfile(url, controller.signal).then(profile => {
-      if (profile.excerptId !== currentExcerpt.id) throw new Error('Activity profile recording mismatch')
-      visualProfile.current = profile
-      sceneRef.current?.refreshActivity()
-    }).catch(() => { if (!controller.signal.aborted) setVisualProfileFallback(true) })
-    return () => controller.abort()
-  }, [])
   const debugRef = useRef(debug)
   const [sceneError, setSceneError] = useState(false)
-  // The scene builds and renders its first frame synchronously in its
-  // constructor (no async asset loading), so this simply tracks whether that
-  // mount attempt has resolved, success or failure, rather than a real load
-  // progress signal. Set on both paths so a WebGL failure still lets the app
-  // launch into its fallback UI instead of leaving the loader on-screen forever.
   const [sceneMounted, setSceneMounted] = useState(false)
-  // A page opened on an explore URL launches straight into the explorer:
-  // the launch overlay holds until the explorer has been presented behind
-  // it (the model may still be loading after the map is ready), so the map
-  // never flashes up first. Cleared once presented, or if preparing fails —
-  // then the map is the fallback.
-  const [initialExplorePending, setInitialExplorePending] = useState(() => {
-    const parsed = parseNavigationPath(window.location.pathname)
-    return parsed.rest[0] === 'explore' && canExplore(parsed.navigation)
-  })
-  const launched = sceneMounted && loadStatus !== 'loading' && !initialExplorePending
-  // The launch count's ceiling: the share of real loading stages finished
-  // (scene built, audio profile and manifest fetched, first audio chunk
-  // decoded, a deep-linked explorer presented). They are too coarse to count
-  // by, so the count stays time-paced, but it cannot pass what has actually
-  // loaded.
-  const audioLoaded = useListeningLoadStore(state => state.loaded)
-  const loadStages = [sceneMounted, audioLoaded >= 1 || loadStatus !== 'loading', loadStatus !== 'loading', !initialExplorePending]
-  const loadedShare = loadStages.filter(Boolean).length / loadStages.length
-  // The scene drops its own render quality on sustained slow frames; the
-  // decorative background video is a comparable GPU/CPU cost (full-screen
-  // video decode can fall back to software and spin up a fan the same way
-  // the bloom pass did), so it backs off on the same signal instead of
-  // staying at full quality on a device the scene has already given up on.
-  const [reducedQuality, setReducedQuality] = useState(false)
+  const launched = sceneMounted
   const [constellationSettled, setConstellationSettled] = useState(false)
-  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(() => Boolean(
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+  ))
   const uiReady = launched && (constellationSettled || prefersReducedMotion)
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -251,18 +235,7 @@ export function OrchestraMap() {
     preference.addEventListener('change', update)
     return () => preference.removeEventListener('change', update)
   }, [])
-  const hasStarted = usePlaybackStore(state => state.hasStarted)
-  const play = usePlaybackStore(state => state.play)
-  const [atmosphereTraveling, setAtmosphereTraveling] = useState(false)
-  const atmosphereWasRoot = useRef(canonicalNavigation.level === 'orchestra')
-  const [conductorExiting, setConductorExiting] = useState(false)
-  // The constellation invitation (the floating miniature with its ripples
-  // and pointer, ConstellationIllustration.tsx) teaches selection once per
-  // depth: the first selection made from a depth (into a family or
-  // instrument from the full orchestra, into an instrument from any family,
-  // opening the 3D inspector from an instrument) retires it there for the
-  // rest of the session, wherever the visitor returns. Nothing else (Play,
-  // hover, drags, empty clicks) affects it.
+  // The invitation is retired for each depth once the visitor navigates deeper.
   const [retiredInvitationLevels, setRetiredInvitationLevels] = useState<ReadonlySet<NavigationState['level']>>(() => new Set())
   const retireInvitation = useCallback((level: NavigationState['level']) => {
     setRetiredInvitationLevels(levels => levels.has(level) ? levels : new Set([...levels, level]))
@@ -282,11 +255,6 @@ export function OrchestraMap() {
   const handleIllustrationSize = useCallback((size: OverlaySize) => {
     setIllustrationSize(previous => previous?.width === size.width && previous.height === size.height ? previous : size)
   }, [])
-  // The preparing indicator's rendered size, likewise.
-  const [preparingSize, setPreparingSize] = useState<OverlaySize | null>(null)
-  const handlePreparingSize = useCallback((size: OverlaySize) => {
-    setPreparingSize(previous => previous?.width === size.width && previous.height === size.height ? previous : size)
-  }, [])
   const idleCycleTimeline = useRef<gsap.core.Timeline | null>(null)
   const idleStartTimer = useRef<gsap.core.Tween | null>(null)
   // Idle highlighting retires for good, per depth, the first time the visitor
@@ -295,28 +263,16 @@ export function OrchestraMap() {
   const [orchestraIdleRetired, setOrchestraIdleRetired] = useState(false)
   const [familyIdleRetired, setFamilyIdleRetired] = useState(false)
   useEffect(() => {
-    if (canonicalNavigation.level !== 'orchestra' || hasStarted) setOrchestraIdleRetired(true)
+    if (canonicalNavigation.level !== 'orchestra') setOrchestraIdleRetired(true)
     if (canonicalNavigation.level === 'instrument') setFamilyIdleRetired(true)
-  }, [canonicalNavigation, hasStarted])
-  useEffect(() => {
-    if (!conductorExiting) return
-    const timeout = window.setTimeout(() => setConductorExiting(false), prefersReducedMotion ? 0 : 420)
-    return () => window.clearTimeout(timeout)
-  }, [conductorExiting, prefersReducedMotion])
+  }, [canonicalNavigation])
 
   // Idle highlighting: after IDLE_HIGHLIGHT_TIMING.delaySeconds of no
   // hover/click, cycle the current depth's items — all five families in
   // order at orchestra level, or the current family's instruments while
   // zoomed into one — through the same highlighted-as-if-hovered/selected
-  // boost real hover uses (OrchestraScene.ts's setIdleHighlightFamily/
-  // setIdleHighlightInstrument), one item at a time. Runs regardless of
-  // playback state; not available mid-travel (navigation/canonicalNavigation
-  // unsettled) or at instrument depth.
-  // Orchestra-level cycling retires for good the first time the visitor
-  // zooms into anything or starts the music; family-level cycling retires
-  // for good the first time they zoom into an instrument. Neither comes
-  // back on a later return to that depth.
-  const idleEligible = uiReady && loadStatus === 'ready' && !prefersReducedMotion && !sceneError
+  // boost real hover uses. The cycle pauses during travel and retires when the visitor navigates deeper.
+  const idleEligible = uiReady && !prefersReducedMotion && !sceneError
     && sameNavigation(navigation, canonicalNavigation)
   const idleSequence: Array<{ kind: 'family'; id: FamilyId } | { kind: 'instrument'; id: OrchestraInstrument }> | null = !idleEligible ? null
     : canonicalNavigation.level === 'orchestra' ? (orchestraIdleRetired ? null : idleHighlightSequence(canonicalNavigation)!.map(id => ({ kind: 'family', id })))
@@ -378,209 +334,6 @@ export function OrchestraMap() {
   const [previewOpacity, setPreviewOpacity] = useState(1)
   const [previewActivity, setPreviewActivity] = useState(1)
 
-  const cancelExplorePreparation = useCallback(() => {
-    setInitialExplorePending(false)
-    preparingInstrumentRef.current = undefined
-    explorePresentedRef.current = false
-    setExplorePreparing(false)
-    setInstrumentModelActivated(false)
-    setExploreMounted(false)
-  }, [])
-
-  const handleModelError = useCallback(() => {
-    const instrumentId = preparingInstrumentRef.current
-    cancelExplorePreparation()
-    setExploreError(instrumentId)
-  }, [cancelExplorePreparation])
-
-  const completeExplorePreparation = useCallback(() => {
-    const selected = instrumentExperience(useNavigationStore.getState().navigation)
-    if (!preparingInstrumentRef.current || selected?.instrumentId !== preparingInstrumentRef.current) {
-      cancelExplorePreparation()
-      return
-    }
-    preparingInstrumentRef.current = undefined
-    explorePresentedRef.current = true
-    const entered = enterExplore()
-    setExplorePreparing(false)
-    if (!entered) cancelExplorePreparation()
-  }, [cancelExplorePreparation, enterExplore])
-
-  // Reduced motion has no wave to watch, a deep link enters behind the
-  // launch overlay, and a failed scene has no lights: none of them wait.
-  const waitsForWave = useCallback(() => !instantExploreRef.current && !!sceneRef.current
-    && !window.matchMedia('(prefers-reduced-motion: reduce)').matches, [])
-
-  const completeWhenSettled = useCallback(() => {
-    if (preparingInstrumentRef.current && preparationModelReadyRef.current && preparationWaveDoneRef.current) {
-      completeExplorePreparation()
-    }
-  }, [completeExplorePreparation])
-
-  const handleModelReady = useCallback(() => {
-    preparationModelReadyRef.current = true
-    completeWhenSettled()
-  }, [completeWhenSettled])
-
-  const handleWaveCycle = useCallback(() => {
-    preparationWaveDoneRef.current = true
-    completeWhenSettled()
-  }, [completeWhenSettled])
-
-  const beginExplore = useCallback(() => {
-    const selected = instrumentExperience(useNavigationStore.getState().navigation)
-    if (!selected || preparingInstrumentRef.current || explorePresentedRef.current) return
-    setExploreError(undefined)
-    setExploreMounted(true)
-    const waitForWave = waitsForWave()
-    if (!selected.modelUrl && !waitForWave) {
-      explorePresentedRef.current = true
-      enterExplore()
-      return
-    }
-    preparingInstrumentRef.current = selected.instrumentId
-    // Without a model there is nothing to load: only the wave.
-    preparationModelReadyRef.current = !selected.modelUrl
-    preparationWaveDoneRef.current = !waitForWave
-    setExplorePreparing(true)
-    if (selected.modelUrl) setInstrumentModelActivated(true)
-  }, [enterExplore, waitsForWave])
-
-  useEffect(() => {
-    if (experienceMode === 'explore' && !canExplore(canonicalNavigation)) exitExplore()
-  }, [canonicalNavigation, experienceMode, exitExplore])
-
-  // At instrument depth, clicking the instrument's own lights enters Explore
-  // — the map's primary way in. Not while it is already preparing.
-  useEffect(() => {
-    const explorable = canonicalNavigation.level === 'instrument' && canExplore(canonicalNavigation)
-    sceneRef.current?.setNavigationBlocked(explorePreparing)
-    sceneRef.current?.setSelectionAction(explorable && !explorePreparing ? beginExplore : null)
-    // The instrument's own lights are the loading indicator; ready, failure
-    // and cancellation all clear explorePreparing, which settles them.
-    sceneRef.current?.setLoadingInstrument(explorePreparing ? preparingInstrumentRef.current ?? null : null, handleWaveCycle)
-  }, [beginExplore, canonicalNavigation, explorePreparing, handleWaveCycle, sceneMounted])
-
-  // The hierarchy level survives a reload via useNavigationStore's own
-  // URL-seeded initial state, but experienceMode always starts at 'map' — it
-  // isn't URL-seeded the same way because entering explore can require
-  // preparing a 3D model first (beginExplore above), which a plain store
-  // default can't do. Re-derive the trailing `/explore` segment here instead,
-  // once for the page's initial URL and again on every popstate (browser
-  // back/forward) that changes it outside of an in-app beginExplore/
-  // exitExplore call. Only the very first, page-load call is marked instant —
-  // a later popstate happens mid-session, with the map already visible, so it
-  // travels the same as a live click.
-  useEffect(() => {
-    const syncExploreFromUrl = (initial: boolean) => {
-      const parsed = parseNavigationPath(window.location.pathname)
-      const wantsExplore = parsed.rest[0] === 'explore'
-      const mode = useExperienceStore.getState().experienceMode
-      if (wantsExplore && mode !== 'explore' && canExplore(parsed.navigation)) {
-        if (initial) instantExploreRef.current = true
-        beginExplore()
-      } else if (!wantsExplore) {
-        if (mode === 'explore') exitExplore()
-        else if (preparingInstrumentRef.current) cancelExplorePreparation()
-      }
-    }
-    syncExploreFromUrl(true)
-    const handlePopState = () => syncExploreFromUrl(false)
-    window.addEventListener('popstate', handlePopState)
-    return () => window.removeEventListener('popstate', handlePopState)
-  }, [beginExplore, cancelExplorePreparation, exitExplore])
-
-  useEffect(() => {
-    if (!preparingInstrumentRef.current) return
-    const selected = instrumentExperience(canonicalNavigation)
-    if (selected?.instrumentId !== preparingInstrumentRef.current) cancelExplorePreparation()
-  }, [cancelExplorePreparation, canonicalNavigation])
-
-  useEffect(() => {
-    if (experienceMode !== 'explore' || exploreMounted) return
-    const mountExplorer = window.setTimeout(() => setExploreMounted(true), 0)
-    return () => window.clearTimeout(mountExplorer)
-  }, [experienceMode, exploreMounted])
-
-  useLayoutEffect(() => {
-    if (!exploreMounted) return
-    const root = rootRef.current
-    const mapStage = stageRef.current
-    const exploreStage = exploreRef.current
-    const model = exploreStage?.querySelector<HTMLElement>('.instrument-explore__model')
-    const exploreUI = exploreStage?.querySelector<HTMLElement>('.instrument-explore__chrome')
-    const mapUI = mapUiRef.current
-    if (!root || !mapStage || !mapUI || !exploreStage || !model || !exploreUI) return
-    const motion = experienceMotionRef.current ?? new ExperienceMotion()
-    experienceMotionRef.current = motion
-    motion.bind({ root, mapStage, mapUI, exploreStage, model, exploreUI })
-    return () => motion.dispose()
-  }, [exploreMounted])
-
-  useLayoutEffect(() => {
-    if (!exploreMounted || !experienceMotionRef.current || explorePreparing
-      || (experienceMode === 'map' && !explorePresentedRef.current)) return
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const scene = sceneRef.current
-    // Keep both stages live only while they are participating in the handoff.
-    // The settled background stage can then release or suspend its WebGL work.
-    scene?.setActive(true)
-    scene?.setExperienceOverview(experienceMode === 'explore')
-    const instant = instantExploreRef.current
-    instantExploreRef.current = false
-    // The explorer's rotation affordance waits for the entrance to settle.
-    useExperienceStore.getState().setExploreSettled(false)
-    experienceMotionRef.current.transition(experienceMode, {
-      reduced: reduced.matches,
-      instant,
-      mapContentBounds: scene?.overviewBounds(),
-      onMapSettled: () => {
-        if (experienceMode !== 'explore') return
-        scene?.setActive(false)
-      },
-      onSettled: () => {
-        if (experienceMode === 'explore') {
-          useExperienceStore.getState().setExploreSettled(true)
-          setInitialExplorePending(false)
-          headerBackRef.current?.focus({ preventScroll: true })
-        } else {
-          setInstrumentModelActivated(false)
-          preparingInstrumentRef.current = undefined
-          explorePresentedRef.current = false
-          // The stage transform is back to full size here. Reproject the
-          // caption after that, so a layout measured on the miniature does
-          // not stick.
-          scene?.refreshAnnotationLayout()
-          contextRef.current?.focus({ preventScroll: true })
-          setExploreMounted(false)
-        }
-      },
-    })
-  }, [experienceMode, exploreMounted, explorePreparing])
-
-  useEffect(() => {
-    if (experienceMode !== 'explore' || !exploreMounted) return
-    let frame = 0
-    const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)')
-    const resize = () => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => experienceMotionRef.current?.transition('explore', {
-        reduced: true,
-        mapContentBounds: sceneRef.current?.overviewBounds(),
-        onMapSettled: () => {
-          sceneRef.current?.setActive(false)
-        },
-        onSettled: () => {},
-      }))
-    }
-    window.addEventListener('resize', resize)
-    motionPreference.addEventListener('change', resize)
-    return () => {
-      cancelAnimationFrame(frame)
-      window.removeEventListener('resize', resize)
-      motionPreference.removeEventListener('change', resize)
-    }
-  }, [experienceMode, exploreMounted])
 
   useLayoutEffect(() => {
     const container = containerRef.current
@@ -593,61 +346,45 @@ export function OrchestraMap() {
     // editing OrchestraScene.ts during development needs a manual reload.
     let scene: OrchestraScene | undefined
     let cancelled = false
+    let disconnectActivity: (() => void) | undefined
     import('../three/OrchestraScene').then(({ OrchestraScene }) => {
       if (cancelled) return
       try { scene = new OrchestraScene(
         container,
-        orchestraSceneConfig,
+        latestNavigation.current.connectActivity ? listeningMapConfig : mapConfig,
         debugRef.current,
         sections => {
           setHoveredSections(sections)
         },
         state => {
-          navigateTo(state)
+          latestNavigation.current.navigateTo(state)
         },
         (id, x, y) => {
           const element = labelElementsRef.current.get(id)
           if (element) element.style.transform = `translate(${x}px, ${y}px)`
         },
-        (x, y, diameter) => {
-          const element = conductorInvitationRef.current
-          const container = containerRef.current
-          if (!element) return
-          element.style.left = `${x}px`
-          element.style.top = `${y}px`
-          element.style.setProperty('--conductor-radius', `${diameter / 2}px`)
-          // Short/landscape viewports can leave too little room below the
-          // conductor for the invitation copy; pull it back up rather than
-          // letting it run off the bottom edge.
-          const copyBlock = element.querySelector<HTMLElement>('.orchestra-invitation__copy-block')
-          if (copyBlock && container) {
-            copyBlock.style.removeProperty('--invitation-shift-y')
-            const overflow = copyBlock.getBoundingClientRect().bottom - container.getBoundingClientRect().bottom + 8
-            if (overflow > 0) copyBlock.style.setProperty('--invitation-shift-y', `-${overflow}px`)
-          }
-        },
-        step => setReducedQuality(step > 0),
-        (id, placement) => (id === 'illustration' ? constellationIllustrationRef : preparingIndicatorRef).current?.place(placement),
+        undefined,
+        undefined,
+        (id, placement) => { if (id === 'illustration') constellationIllustrationRef.current?.place(placement) },
+        latestNavigation.current.composition,
       )
       } catch { setSceneError(true); setSceneMounted(true); return }
       scene.bindMotionUI({
         labels: labelsRef.current!, identity: identityRef.current!, actions: actionsRef.current!,
-        backdrop: backdropRef.current ?? undefined,
         resolve: state => { setDisplayedNavigation(state) },
         settled: () => {
           setTravelSettled(true)
-          setAtmosphereTraveling(false)
-          setBackReady(useNavigationStore.getState().navigation.level !== 'orchestra')
           contextRef.current?.focus({ preventScroll: true })
         },
       })
-      scene.setNavigation(useNavigationStore.getState().navigation)
-      scene.setExperienceOverview(useExperienceStore.getState().experienceMode === 'explore')
+      disconnectActivity = latestNavigation.current.connectActivity?.(scene)
+      scene.setNavigation(latestNavigation.current.state, latestNavigation.current.composition)
       sceneRef.current = scene
       setSceneMounted(true)
     }).catch(() => { if (!cancelled) { setSceneError(true); setSceneMounted(true) } })
     return () => {
       cancelled = true
+      disconnectActivity?.()
       scene?.dispose()
       sceneRef.current = null
     }
@@ -655,8 +392,8 @@ export function OrchestraMap() {
 
   useLayoutEffect(() => {
     debugRef.current = debug
-    sceneRef.current?.update(orchestraSceneConfig, debug)
-  }, [debug])
+    sceneRef.current?.update(sceneConfig, debug)
+  }, [debug, sceneConfig])
 
   useLayoutEffect(() => {
     // Before setNavigation: without travel it settles synchronously. The
@@ -666,48 +403,10 @@ export function OrchestraMap() {
     const forward = forwardFromLevel(invitationNavigationRef.current, canonicalNavigation)
     if (forward) retireInvitation(forward)
     invitationNavigationRef.current = canonicalNavigation
-    const leavingRoot = atmosphereWasRoot.current && canonicalNavigation.level !== 'orchestra'
-    atmosphereWasRoot.current = canonicalNavigation.level === 'orchestra'
-    if (leavingRoot) setAtmosphereTraveling(true)
-    if (canonicalNavigation.level === 'orchestra') setBackReady(false)
-    if (sceneRef.current) sceneRef.current.setNavigation(canonicalNavigation)
+    if (sceneRef.current) sceneRef.current.setNavigation(canonicalNavigation, composition)
     else setDisplayedNavigation(canonicalNavigation)
-  }, [canonicalNavigation, debug])
+  }, [canonicalNavigation, debug, composition])
 
-  useEffect(() => {
-    // No rings on the Explore miniature: clear them so they release instead
-    // of freezing at their last level. They follow the music again on return.
-    if (experienceMode !== 'map') {
-      sceneRef.current?.setAudibleActivity(new Map())
-      return
-    }
-    const scene = sceneRef.current
-    if (!scene) return
-    const signals = new Map<OrchestraInstrument, AudibleActivity>()
-    let lastProfile: ActivityProfile | null = null
-    let instruments: OrchestraInstrument[] = []
-    scene.setActivitySource(() => {
-      const profile = visualProfile.current ?? listeningEngine.activityProfile()
-      if (profile !== lastProfile) {
-        lastProfile = profile
-        instruments = Object.keys(profile?.instruments ?? {}) as OrchestraInstrument[]
-        signals.clear()
-      }
-      const time = listeningEngine.activityPosition()
-      const { status, epoch } = usePlaybackStore.getState()
-      const playing = status === 'playing'
-      for (const instrument of instruments) {
-        const signal = sampleBrightnessActivity(profile, instrument, time, playing, liquidOrbConfig.brightnessResponse)
-        signals.set(instrument, { ...signal, active: signal.intensity > 0 })
-      }
-      return { activity: signals, position: time, playing, epoch }
-    })
-    const unsubscribe = usePlaybackStore.subscribe((next, previous) => {
-      if (next.status !== previous.status || next.epoch !== previous.epoch) scene.refreshActivity()
-    })
-    return () => { unsubscribe(); scene.setActivitySource(null) }
-
-  }, [experienceMode, sceneMounted])
 
   useEffect(() => {
     if (!import.meta.env.DEV || !debug) return
@@ -722,8 +421,6 @@ export function OrchestraMap() {
   // effect — restarting would reset the elapsed clock and stall the count.
   const launchedRef = useRef(launched)
   useEffect(() => { launchedRef.current = launched }, [launched])
-  const loadedShareRef = useRef(loadedShare)
-  useEffect(() => { loadedShareRef.current = loadedShare }, [loadedShare])
 
   useEffect(() => {
     if (prefersReducedMotion) return
@@ -731,12 +428,9 @@ export function OrchestraMap() {
     const start = performance.now()
     const tick = (now: number) => {
       // Reaching 100 always takes at least LAUNCH_COUNT_MS, so the count is
-      // actually readable instead of jumping straight to 100 on a warm cache;
-      // it can't pass the share of loading stages actually finished (all of
-      // them, and so 100, only once the assets are genuinely ready), so a
-      // slower load holds it at its real stage rather than claiming more.
+      // readable on a warm cache. Hold below 100 until the scene resolves.
       const allowance = ((now - start) / LAUNCH_COUNT_MS) * 100
-      const next = Math.min(allowance, launchedRef.current ? 100 : loadedShareRef.current * 100)
+      const next = Math.min(allowance, launchedRef.current ? 100 : 95)
       setLaunchPercent(current => (next > current ? next : current))
       if (next < 100) frame = requestAnimationFrame(tick)
     }
@@ -755,34 +449,15 @@ export function OrchestraMap() {
   // did not ask for.
   const revealed = launched && (prefersReducedMotion || launchPercent >= 100)
   const constellationEntering = revealed && (launchOverlayFadedOut || prefersReducedMotion)
-  // Opening the inspector is the instrument depth's selection; a link that
-  // opens straight into it (initialExplorePending) is not one.
-  const openingInspector = explorePreparing || experienceMode === 'explore'
-  const wasOpeningInspector = useRef(openingInspector)
-  useEffect(() => {
-    if (openingInspector && !wasOpeningInspector.current && !initialExplorePending) retireInvitation('instrument')
-    wasOpeningInspector.current = openingInspector
-  }, [openingInspector, initialExplorePending, retireInvitation])
-  // Only once the view is settled and its lights are interactive: not
-  // during the launch reveal, camera travel, the inspector or its loading.
-  const invitationActive = uiReady && loadStatus === 'ready' && !sceneError && travelSettled
+  // Wait for the launch reveal and camera travel before showing the invitation.
+  const invitationActive = !composition && uiReady && !sceneError && travelSettled
     && sameNavigation(navigation, canonicalNavigation)
-    && experienceMode === 'map' && !exploreMounted && !explorePreparing
-    && !retiredInvitationLevels.has(canonicalNavigation.level)
+    && canonicalNavigation.level !== 'instrument' && !retiredInvitationLevels.has(canonicalNavigation.level)
 
-  // The conductor's light recedes once the orchestra has started playing.
-  useEffect(() => {
-    sceneRef.current?.setConductorPresence(!hasStarted)
-  }, [hasStarted, sceneMounted])
 
-  // Capture the miniature once the view's camera has arrived and its lights
-  // rest (not during the loading wave, which moves them), and again after
-  // the stage settles at a new size; never per frame. A capture made in
-  // Explore or while its model loads would show the moved lights, so the
-  // last one is kept until then.
-  const miniatureCapturable = uiReady && loadStatus === 'ready' && !sceneError && travelSettled
+  // Capture after camera travel or a settled resize, never per frame.
+  const miniatureCapturable = !composition && uiReady && !sceneError && travelSettled
     && sameNavigation(navigation, canonicalNavigation)
-    && experienceMode === 'map' && !exploreMounted && !explorePreparing
   useEffect(() => {
     const container = containerRef.current
     if (!miniatureCapturable || !container) return
@@ -817,17 +492,6 @@ export function OrchestraMap() {
     sceneRef.current?.setOverlay('illustration', illustrationActive && illustrationWidth && illustrationHeight
       ? { width: illustrationWidth, height: illustrationHeight, prefer: ILLUSTRATION_ANCHORS } : null)
   }, [illustrationActive, illustrationWidth, illustrationHeight, sceneMounted])
-  // "Preparing [instrument]…" floats while its 3D model prepares, the bottom
-  // center first.
-  const preparingActive = explorePreparing && experienceMode === 'map'
-  const preparingWidth = preparingSize?.width, preparingHeight = preparingSize?.height
-  useEffect(() => {
-    sceneRef.current?.setOverlay('preparing', preparingActive && preparingWidth && preparingHeight
-      ? { width: preparingWidth, height: preparingHeight, prefer: PREPARING_ANCHORS } : null)
-  }, [preparingActive, preparingWidth, preparingHeight, sceneMounted])
-  const showConductorInvitation = uiReady && loadStatus === 'ready' && !sceneError
-    && canonicalNavigation.level === 'orchestra' && navigation.level === 'orchestra'
-    && (!hasStarted || conductorExiting)
   // animationend/transitionend never fire when reduced motion turns the
   // transition off (see the stylesheet override), so this is also derived
   // rather than waiting on an event that would never come.
@@ -848,113 +512,29 @@ export function OrchestraMap() {
   // override), so animationend never fires — reveal labels as soon as
   // launched instead of leaving them permanently hidden.
   const labelsVisible = uiReady
+  useEffect(() => onReady?.(uiReady), [onReady, uiReady])
 
-  // The single Back control for Explore (header button + Escape) steps up
-  // one level of the visitor's conceptual path at a time — performance or
-  // demonstration ->
-  // technique action -> anatomy part -> general
-  // instrument -> leave Explore —
-  // rather than always exiting Explore outright. DemonstrationStage
-  // uses this shared Back control.
-  const stepBackFromExplore = useCallback(() => {
-    const anatomy = useAnatomyStore.getState()
-    if (anatomy.performanceOpen) {
-      resumeMainPlaybackAfterDemo()
-      anatomy.closePerformance()
-      return
+  const handleKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea, [contenteditable]')) return
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
+    if (event.key === 'Escape' && canonicalNavigation.level !== 'orchestra') {
+      event.preventDefault()
+      goBack()
+    } else if (import.meta.env.DEV && event.key.toLowerCase() === 'd') {
+      setDebug((current) => !current)
     }
-    if (anatomy.demonstrationOpen) {
-      resumeMainPlaybackAfterDemo()
-      anatomy.closeDemonstration()
-      return
-    }
-    if (anatomy.selectedActionId) {
-      anatomy.clearAction()
-      return
-    }
-    if (anatomy.selectedPartId) {
-      anatomy.returnToInstrument()
-      return
-    }
-    exitExplore()
-  }, [exitExplore])
-
-  // Keyboard/screen-reader users land back on this control after each step,
-  // same as it already receives focus once Explore itself settles.
-  useEffect(() => {
-    if (experienceMode !== 'explore') return
-    return useAnatomyStore.subscribe((state, previous) => {
-      if (state.selectedPartId === previous.selectedPartId
-        && state.selectedActionId === previous.selectedActionId
-        && state.demonstrationOpen === previous.demonstrationOpen
-        && state.performanceOpen === previous.performanceOpen) return
-      headerBackRef.current?.focus({ preventScroll: true })
-    })
-  }, [experienceMode])
-
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLElement && event.target.closest('input, select, textarea, [contenteditable]')) return
-      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
-      if (event.key === 'Escape' && useExperienceStore.getState().experienceMode === 'explore') {
-        event.preventDefault()
-        stepBackFromExplore()
-        return
-      }
-      if (event.key === 'Escape' && useNavigationStore.getState().navigation.level !== 'orchestra') {
-        event.preventDefault()
-        cancelExplorePreparation()
-        goBack()
-        return
-      }
-      if (!import.meta.env.DEV) return
-      if (event.key.toLowerCase() === 'd') setDebug((current) => !current)
-    }
-
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [cancelExplorePreparation, goBack, stepBackFromExplore])
+  }
 
   return (
     <main
-      ref={rootRef}
       className="orchestra-prototype relative grid w-full grid-cols-1 grid-rows-[var(--map-chrome-height)_minmax(0,1fr)_var(--map-footer-height)] overflow-hidden bg-canvas"
+      style={{ height }}
+      onKeyDown={handleKeyDown}
+      data-composed={Boolean(composition)}
       data-ui-ready={uiReady}
       data-scene-error={sceneError}
-      data-experience-mode={experienceMode}
-      data-demo-open={demonstrationOpen}
     >
-      <header className="map-chrome map-chrome--top pointer-events-none col-start-1 row-start-1 box-border grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,auto)_minmax(0,1fr)] items-stretch justify-stretch overflow-visible border-0 bg-transparent px-3 py-0 text-linen z-[3]" inert={!uiReady}>
-        <div className="flex min-w-0 items-center justify-start">
-          {experienceMode === 'explore' && backReady && (
-            <HeaderBackButton
-              ref={headerBackRef}
-              aria-keyshortcuts="Escape"
-              onClick={() => {
-                if (experienceMode === 'explore' || explorePresentedRef.current) {
-                  stepBackFromExplore()
-                  return
-                }
-                goBack()
-              }}
-            >
-              {/* Steps out one level at a time (stepBackFromExplore), so it
-                  names the action rather than a single destination. */}
-              Back
-            </HeaderBackButton>
-          )}
-        </div>
-        <div className="col-start-3 flex min-w-0 items-center justify-end">
-          <FullOrchestraLock />
-        </div>
-      </header>
-      {/* A sibling of the stage, not nested inside it — the stage (mapStage)
-          is what GSAP scales/translates into the Explore miniature, and a CSS
-          transform on an ancestor becomes the containing block for any
-          position:absolute descendant. Nested here, the loading screen would
-          shrink along with the map on any Explore transition, including one
-          skipped straight to its end state for a deep link — it needs its own
-          full-bleed grid area to stay independent of that transform. */}
+      <div aria-hidden="true" className="map-chrome--top pointer-events-none col-start-1 row-start-1" />
       {showLaunchOverlay && (
         <div
           className={`orchestra-launch absolute inset-0 z-20 grid place-items-center bg-canvas opacity-100 row-[1/4]${revealed ? ' orchestra-launch--complete' : ''}`}
@@ -966,9 +546,7 @@ export function OrchestraMap() {
           <OrchestraFanLoader size={140} label="Loading progress" progress={prefersReducedMotion ? undefined : launchPercent / 100} />
           <p className="orchestra-launch__status m-0 text-[0.8rem] tracking-[0.1em] text-fog uppercase" role="status" aria-label="Loading the orchestra">
             Loading
-            {/* The count is paced by rAF, which reduced motion skips — showing
-                a frozen 0% would read as broken, so omit it in that case. The
-                space is explicit because JSX strips whitespace across lines. */}
+
             {!prefersReducedMotion && (
               <>{' '}<span className="orchestra-launch__percent text-ivory tabular-nums" aria-hidden="true">
                 <span className="orchestra-launch__percent-pad opacity-0">{displayedPercentPad}</span>{displayedPercentStr}%
@@ -978,61 +556,40 @@ export function OrchestraMap() {
           </div>
         </div>
       )}
-      <div ref={stageRef} className="orchestra-prototype__stage origin-top-left will-change-[transform,opacity,clip-path] col-start-1 row-[1/4] relative z-[2] min-h-0 min-w-0 overflow-hidden bg-canvas">
+      <div className="orchestra-prototype__stage col-start-1 row-[1/4] relative z-[2] min-h-0 min-w-0 overflow-hidden bg-canvas">
 
         <div
           className={`orchestra-prototype__reveal absolute inset-0 isolate ${constellationSettled ? 'orchestra-prototype__reveal--settled' : constellationEntering ? 'orchestra-prototype__reveal--launched' : 'orchestra-prototype__reveal--launching'}`}
           onAnimationEnd={handleRevealAnimationEnd}
           inert={!uiReady}
         >
-        <AtmosphereBackdrop
-          ref={backdropRef}
-          active={canonicalNavigation.level === 'orchestra'}
-          playing={(canonicalNavigation.level === 'orchestra' || atmosphereTraveling) && !reducedQuality}
-          playbackReady={launched}
-          reducedMotion={prefersReducedMotion}
-        />
         <div ref={containerRef} className="orchestra-prototype__canvas absolute inset-0 z-0" />
-        {/* Captions and labels fade together during Explore. The canvas stays
-            outside this layer so the miniature map remains visible. */}
-        <div ref={mapUiRef} className="map-experience-ui pointer-events-none absolute inset-0 z-[3]">
+        <div className="map-experience-ui pointer-events-none absolute inset-0 z-[3]">
         {/* Keep the heading mounted for the scene's motion binding and bounds projection. */}
         <div ref={identityRef} className={`map-context pointer-events-none absolute inset-0 z-[1] block select-none${identityTransitioning ? ' map-context--incoming' : ''}`} inert={!uiReady}
+          data-custom-text={activeArt?.customText || undefined}
+          data-artwork-anchor={activeArt?.sections.illustration.anchor}
+          data-text-layout={activeArt?.customText ? JSON.stringify(activeArt.sections) : undefined}
           data-caption-layout={canonicalNavigation.level === 'orchestra' ? undefined : 'bounds'}
-          style={identityLayoutVariables(canonicalNavigation) as CSSProperties}>
+          style={captionStyle(canonicalNavigation, activeArt)}>
           <div className="map-identity-content absolute top-0 left-0 w-max">
             <div className="map-identity-stack contents">
             {canonicalNavigation.level !== 'orchestra' && (
-              <button ref={experienceMode === 'map' ? headerBackRef : undefined} type="button" className="contextual-back pointer-events-auto relative z-[2] box-border inline-flex items-center gap-[0.45em] border-0 bg-transparent p-0 font-sans text-[14px] leading-none tracking-[0.1em] text-navigation uppercase cursor-pointer hover:text-white focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]" aria-keyshortcuts="Escape"
+              <button data-map-text="parent" style={textStyle(activeArt, 'parent')} type="button" className="contextual-back pointer-events-auto relative z-[2] box-border inline-flex items-center gap-[0.45em] border-0 bg-transparent p-0 font-sans text-[14px] leading-none tracking-[0.1em] text-navigation uppercase cursor-pointer hover:text-white focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]" aria-keyshortcuts="Escape"
                 onClick={() => {
                   if (identityRef.current?.dataset.traveling) return
-                  cancelExplorePreparation()
                   goBack()
                 }}>
                 <BackArrow />{canonicalNavigation.level === 'family' ? 'Orchestra' : familyName(orchestraSceneConfig, canonicalNavigation.familyId)}
               </button>
             )}
-            <h1 className="pointer-events-auto focus:outline-none relative z-[1] m-0 p-0 font-identity text-(length:--identity-size) leading-[0.92] font-normal text-[hsl(230_40%_80%)] text-center normal-case whitespace-nowrap" ref={contextRef} tabIndex={-1}>{identityCaptionFor(canonicalNavigation)}</h1>
-            {canonicalNavigation.level === 'instrument' && exploreError === canonicalNavigation.instrumentId && <div className="exploration-error pointer-events-auto absolute top-[calc(100%+52px)] text-[12px] leading-[1.4] [font-family:sans-serif] text-[#ddd]" role="alert">Unable to prepare {contextName}. <button className="min-h-[44px] border-0 bg-transparent text-white underline cursor-pointer focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]" type="button" onClick={beginExplore}>Retry</button></div>}
-            {/* The visible "Preparing" floats separately (PreparingIndicator);
-                this status announces it. */}
-            {canonicalNavigation.level === 'instrument' && <p className="sr-only" role="status">{explorePreparing ? `Preparing ${contextName}` : ''}</p>}
+            <h1 data-map-text="title" style={textStyle(activeArt, 'title')} className="pointer-events-auto focus:outline-none relative z-[1] m-0 p-0 font-identity text-(length:--identity-size) leading-[0.92] font-normal text-[hsl(230_40%_80%)] text-center normal-case whitespace-nowrap" ref={contextRef} tabIndex={-1}>{identityCaptionFor(canonicalNavigation)}</h1>
+            {canonicalNavigation.level !== 'orchestra' && onTogglePin && <EnsemblePin art={activeArt} pinned={pinned} onToggle={onTogglePin} />}
+            {activeArt?.customText && canonicalNavigation.level === 'instrument' && instrumentDescriptions[canonicalNavigation.instrumentId] &&
+              <p data-map-text="description" className="map-composition-description" style={textStyle(activeArt, 'description')}>{instrumentDescriptions[canonicalNavigation.instrumentId]}</p>}
             </div>
-            <IdentityFigure state={canonicalNavigation} />
+            <IdentityFigure state={canonicalNavigation} art={activeArt} area={artworkArea} onLoad={() => sceneRef.current?.refreshAnnotationLayout()} />
           </div>
-          {canonicalNavigation.level === 'instrument' && canExplore(canonicalNavigation) && (
-            <nav className="map-identity-targets" aria-label="Instrument constellation">
-              <button type="button" disabled={explorePreparing || identityTransitioning}
-                aria-label={`Select ${contextName} lights to inspect in 3D`}
-                onFocus={() => sceneRef.current?.setHoveredTarget(canonicalNavigation)}
-                onBlur={() => sceneRef.current?.setHoveredTarget(null)}
-                onClick={() => {
-                  if (!identityRef.current?.dataset.traveling) beginExplore()
-                }}>
-                {contextName} lights
-              </button>
-            </nav>
-          )}
           {canonicalNavigation.level === 'family' && (
             <nav className="map-identity-targets" aria-label={`${familyName(orchestraSceneConfig, canonicalNavigation.familyId)} instruments`}
               inert={!sameNavigation(navigation, canonicalNavigation)}>
@@ -1049,37 +606,24 @@ export function OrchestraMap() {
         </div>
         {identityTransitioning && (
           <div className="map-context pointer-events-none absolute inset-0 z-[1] block select-none map-context--outgoing" aria-hidden="true" inert
+            data-custom-text={departingArt?.customText || undefined}
+          data-artwork-anchor={departingArt?.sections.illustration.anchor}
+            data-text-layout={departingArt?.customText ? JSON.stringify(departingArt.sections) : undefined}
             data-caption-layout={navigation.level === 'orchestra' ? undefined : 'bounds'}
-            style={identityLayoutVariables(navigation) as CSSProperties}>
+            style={captionStyle(navigation, departingArt)}>
             <div className="map-identity-content absolute top-0 left-0 w-max">
               <div className="map-identity-stack contents">
-              {navigation.level !== 'orchestra' && <span className="contextual-back pointer-events-auto relative z-[2] box-border inline-flex items-center gap-[0.45em] border-0 bg-transparent p-0 font-sans text-[14px] leading-none tracking-[0.1em] text-navigation uppercase cursor-pointer hover:text-white focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]"><BackArrow />{navigation.level === 'family' ? 'Orchestra' : familyName(orchestraSceneConfig, navigation.familyId)}</span>}
-              <div className="map-identity-departing relative z-[1] m-0 p-0 font-identity text-(length:--identity-size) leading-[0.92] font-normal text-[hsl(230_40%_80%)] text-center normal-case whitespace-nowrap">{identityCaptionFor(navigation)}</div>
+              {navigation.level !== 'orchestra' && <span data-map-text="parent" style={textStyle(departingArt, 'parent')} className="contextual-back pointer-events-auto relative z-[2] box-border inline-flex items-center gap-[0.45em] border-0 bg-transparent p-0 font-sans text-[14px] leading-none tracking-[0.1em] text-navigation uppercase cursor-pointer hover:text-white focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]"><BackArrow />{navigation.level === 'family' ? 'Orchestra' : familyName(orchestraSceneConfig, navigation.familyId)}</span>}
+              <div data-map-text="title" style={textStyle(departingArt, 'title')} className="map-identity-departing relative z-[1] m-0 p-0 font-identity text-(length:--identity-size) leading-[0.92] font-normal text-[hsl(230_40%_80%)] text-center normal-case whitespace-nowrap">{identityCaptionFor(navigation)}</div>
+              {composition && navigation.level !== 'orchestra' && <EnsemblePin art={departingArt} pinned={outgoingPinned} />}
+              {departingArt?.customText && navigation.level === 'instrument' && instrumentDescriptions[navigation.instrumentId] &&
+                <p data-map-text="description" className="map-composition-description" style={textStyle(departingArt, 'description')}>{instrumentDescriptions[navigation.instrumentId]}</p>}
               </div>
-              <IdentityFigure state={navigation} />
+              <IdentityFigure state={navigation} art={departingArt} area={artworkArea} />
             </div>
           </div>
         )}
         <ConstellationIllustration ref={constellationIllustrationRef} active={illustrationActive} miniature={currentMiniature} scale={miniatureScale} onSize={handleIllustrationSize} />
-        <PreparingIndicator ref={preparingIndicatorRef} name={preparingActive ? contextName : undefined} onSize={handlePreparingSize} />
-        <div ref={conductorInvitationRef}
-          className={`orchestra-invitation pointer-events-none invisible absolute z-[3] size-0 text-center opacity-0${showConductorInvitation ? ' orchestra-invitation--visible' : ''}${conductorExiting ? ' orchestra-invitation--departing' : ''}`}
-          inert={!showConductorInvitation || conductorExiting}>
-          <button type="button" className="orchestra-invitation__play pointer-events-auto absolute top-0 left-0 grid size-[56px] place-items-center rounded-full border-0 text-bone cursor-pointer hover:text-white focus-visible:text-white focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-bone focus-visible:outline-offset-2" data-invitation-obstacle
-            onClick={event => {
-              const keyboardFocus = event.currentTarget.matches(':focus-visible')
-              setConductorExiting(true)
-              play()
-              if (keyboardFocus) window.setTimeout(() => {
-                document.querySelector<HTMLButtonElement>('.playback__toggle')?.focus({ preventScroll: true })
-              }, prefersReducedMotion ? 0 : 420)
-            }} aria-label="Play orchestra">
-            <svg className="relative z-[1] block size-[22px] fill-current [filter:drop-shadow(0_0_3px_#0c0e10)]" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16l13-8z" /></svg>
-          </button>
-            <div className="orchestra-invitation__copy-block absolute left-1/2 w-[min(94vw,30rem)] uppercase" data-invitation-obstacle>
-              <p className="orchestra-invitation__copy m-0 text-[1rem] font-normal tracking-[0.08em] text-navigation [@media(max-width:600px)]:text-[0.9375rem]">{INVITATION_COPY.primary}</p>
-            </div>
-          </div>
         <div
           ref={labelsRef}
           className={`map-labels pointer-events-none absolute inset-0 z-[2]${navigation.level === 'orchestra' ? ' map-labels--orchestra' : ''}${sceneError ? ' map-labels--fallback flex flex-wrap content-center justify-center gap-4' : ''}${labelsVisible ? ' map-labels--revealed' : ''}`}
@@ -1124,25 +668,12 @@ export function OrchestraMap() {
         })}
         </div>
         </div>
-        {visualProfileFallback && uiReady && <p className="absolute bottom-4 right-4 max-w-xs p-2 text-xs text-slate-400" role="status">Enhanced activity unavailable; using standard recording activity.</p>}
-        {sceneError && uiReady && <p className="absolute bottom-4 p-4" role="status">The illuminated map is unavailable. Use the labels to explore.</p>}
+        {sceneError && uiReady && <p className="absolute bottom-4 p-4" role="status">The illuminated map is unavailable. Use the labels to navigate.</p>}
         </div>
       </div>
-      <footer className="map-chrome map-chrome--bottom pointer-events-none col-start-1 row-start-3 box-border flex min-h-0 min-w-0 items-center justify-center overflow-hidden bg-transparent px-3 py-0 text-linen z-[3] [@media(max-width:600px)]:px-2" inert={!uiReady || demonstrationOpen}>
-        {(hasStarted || loadStatus === 'error') && <PlaybackControls />}
-        {/* NavigationMotion still requires this element. It stays hidden while
-            its parent remains the footer for scene label layout exclusions. */}
+      <div className="pointer-events-none col-start-1 row-start-3" aria-hidden="true">
         <div ref={actionsRef} hidden />
-      </footer>
-
-      {exploreMounted && (
-        <InstrumentExplore ref={exploreRef}
-          experience={activeExperience}
-          loadModel={instrumentModelActivated}
-          onModelError={handleModelError}
-          onModelReady={handleModelReady}
-        />
-      )}
+      </div>
 
       {import.meta.env.DEV && debug && uiReady && (
         <aside
@@ -1195,20 +726,9 @@ export function OrchestraMap() {
             setPreviewOpacity(1)
             setPreviewActivity(1)
           }}>Reset appearance</button>
-          <ListeningDiagnostics />
         </aside>
       )}
 
-      {/* Same read-only panel as above, but reachable in production via
-          ?debug=true for on-device troubleshooting without devtools access —
-          see readInitialSettings()'s listeningDebug comment. Guarded on
-          !import.meta.env.DEV so a dev session with ?debug=true doesn't
-          render the diagnostics twice (the panel above already has it). */}
-      {!import.meta.env.DEV && initialSettings.listeningDebug && uiReady && (
-        <aside className="fixed top-[calc(var(--map-chrome-height)+0.5rem)] right-4 z-[4]" aria-label="Listening diagnostics">
-          <ListeningDiagnostics />
-        </aside>
-      )}
     </main>
   )
 }

@@ -1,14 +1,17 @@
+import { anchorPoint, textElements, typographyLayout, type TextMeasurement } from '../art-direction/typography'
+import { measureArtwork, suppressionEllipses } from '../art-direction/render'
+import { compositionCaptionPosition, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame } from '../utils/composition'
 import * as THREE from 'three'
 import { gsap } from 'gsap'
 import { labelCornerFor, layoutEntities, pickEntityNearMarks, union, type EntityLayout } from '../utils/entity-layout'
 import { layoutOrchestraFamilyLabels } from '../utils/orchestra-family-label-layout'
 import { NavigationMotion, type MotionUI, type MotionValue } from './navigation-motion'
-import { familySelection, highlightedInstrumentIds } from '../../../store/catalog'
+import { familySelection, highlightedInstrumentIds } from '../catalog'
 import { frameOutsideCaption } from './caption-framing'
 import { cameraFocus, contextualOverviewFocus, projectedNodeBounds } from './camera-focus'
-import { acceptCanvasNavigation, clickDestination, familySections, mapLabels, sectionFamily, travelingTargetId, type FamilyId, type NavigationState } from '../utils/navigation'
+import { acceptCanvasNavigation, clickDestination, familySections, mapLabels, sameNavigation, sectionFamily, travelingTargetId, type FamilyId, type NavigationState } from '../utils/navigation'
 import { placeCaption, resolveCaptionGap, projectWorldCircle } from '../../../lib/spatial-layout'
-import { identityCaptionPlacement } from '../identity-layout'
+import { composedCaptionAnchor, identityCaptionPlacement } from '../identity-layout'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
@@ -24,7 +27,7 @@ import { createOrchestraPositions, ringPoint } from './seating'
 import { createNodeMaterial, nodeSeed } from './node-material'
 import { disposeGroup } from './dispose-group'
 import { createLiquidNodes } from './liquid-node-material'
-import { liquidOrbConfig } from '../../liquid-orb'
+import { liquidOrbConfig } from '../../liquid-orb/config'
 import { configureOrbBloom, configureOrbBloomSource } from '../../liquid-orb/bloom'
 import { sectionNodeColors } from './section-palette'
 import { idleAppearance } from './idle-animation'
@@ -153,6 +156,15 @@ export class OrchestraScene {
   // resize — not on every frame idle material animation keeps rendering.
   // Seeded true so the first frame always computes positions.
   #labelLayoutDirty = true
+  #composition: CompositionFrame | undefined
+  readonly #suppression = new Map<string, number>()
+  readonly #maskPose = new THREE.Vector3(Infinity, Infinity, Infinity)
+  #maskFrame: CompositionFrame | undefined
+  #maskNavigation: NavigationState | undefined
+  #maskWidth = 0
+  #maskHeight = 0
+  #captionMeasurements = new WeakMap<HTMLElement, CompositionCaption>()
+  #textElements = new WeakMap<HTMLElement, { node: HTMLElement; x: number; y: number; id: TextMeasurement['id'] }[]>()
   #cameraCenter = new THREE.Vector3()
   #cameraDestination = new THREE.Vector3()
   #centerDestination = new THREE.Vector3()
@@ -207,7 +219,7 @@ export class OrchestraScene {
   // space between sparse/non-convex node clusters (e.g. the gap inside a
   // section's own curved seating arc) never claims a section or instrument
   // that isn't actually there, at any navigation depth.
-  #sectionHoverNodes: { sectionId: OrchestraSectionId; point: THREE.Vector2; radius: number }[] = []
+  #sectionHoverNodes: { id: string; sectionId: OrchestraSectionId; point: THREE.Vector2; radius: number }[] = []
   #instrumentHoverNodes: { id: string; sectionId: OrchestraSectionId; instrument: OrchestraInstrument; point: THREE.Vector2; radius: number }[] = []
   #sectionMaterials = new Map<OrchestraSectionId, Omit<ReturnType<typeof createNodeMaterial>, 'material'> & { material: THREE.Material }>()
   #activitySource: (() => { activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>; position: number; playing: boolean; epoch: number }) | null = null
@@ -263,7 +275,9 @@ export class OrchestraScene {
     onConductorPosition?: (x: number, y: number, diameter: number) => void,
     onQualityStep?: (step: 0 | 1 | 2) => void,
     onOverlayPlacement?: (id: OverlayId, placement: OverlayPlacement | null) => void,
+    composition?: CompositionFrame,
   ) {
+    this.#composition = composition
     this.#container = container
     this.#config = config
     this.#debug = debug
@@ -276,7 +290,7 @@ export class OrchestraScene {
     if (this.#qualityStep > 0) onQualityStep?.(this.#qualityStep)
     this.#state = createOrchestraVisualState(config.sections)
     this.#targetState = createOrchestraVisualState(config.sections)
-    // Empty canvas pixels stay transparent so the orchestra photograph can sit behind the lights.
+    // Empty canvas pixels stay transparent so the host controls the stage background.
     this.#scene.background = null
     this.#renderer.setClearColor(0x000000, 0)
     this.#renderer.setPixelRatio(1)
@@ -426,7 +440,9 @@ export class OrchestraScene {
     for (const hit of this.#raycaster.intersectObjects(this.#pickable, false)) {
       const sectionId = hit.object.userData.sectionId as OrchestraSectionId
       if (hit.instanceId === undefined || this.#state[sectionId].opacity < 0.01) continue
-      return { nodeId: hit.object.userData.nodeIds[hit.instanceId], sectionId }
+      const nodeId = hit.object.userData.nodeIds[hit.instanceId] as string
+      if ((this.#suppression.get(nodeId) ?? 1) <= .01) continue
+      return { nodeId, sectionId }
     }
     return null
   }
@@ -521,7 +537,7 @@ export class OrchestraScene {
       this.#sectionHoverNodes = positions
         .filter(node => node.visible !== false && node.sectionId !== 'conductor')
         .map(node => ({
-          sectionId: node.sectionId,
+          id: node.id, sectionId: node.sectionId,
           point: new THREE.Vector2(node.position[0], node.position[1]),
           radius: node.radius,
         }))
@@ -765,6 +781,7 @@ export class OrchestraScene {
     const height = this.#container.clientHeight
     if (!width || !height) return
     this.#labelLayoutDirty = true
+    this.#captionMeasurements = new WeakMap()
     this.#loadingPhasesDirty = true
     this.#motion.finish()
     this.#experienceCameraTimeline?.kill()
@@ -815,12 +832,15 @@ export class OrchestraScene {
     this.#motion.bind({ ...ui, settled: () => {
       this.#labelLayoutDirty = true
       this.#scheduleFrame()
+      this.#refreshCaptionFit()
       ui.settled()
     } })
     this.#annotationResize?.disconnect()
     this.#annotationMutation?.disconnect()
     this.#annotationResize = new ResizeObserver(() => {
-      if (!this.#experienceOverview && !this.#experienceCameraTimeline?.isActive() && !ui.identity.dataset.traveling) {
+      this.#maskFrame = undefined
+      this.#refreshCaptionFit()
+      if (!this.#composition && !this.#experienceOverview && !this.#experienceCameraTimeline?.isActive() && !ui.identity.dataset.traveling) {
         this.#updateCameraFocus()
         this.#camera.position.copy(this.#cameraDestination)
         this.#cameraCenter.copy(this.#centerDestination)
@@ -923,6 +943,7 @@ export class OrchestraScene {
   }
 
   refreshAnnotationLayout() {
+    this.#maskFrame = undefined
     this.#labelLayoutDirty = true
     this.#scheduleFrame()
   }
@@ -987,30 +1008,46 @@ export class OrchestraScene {
       .to(this.#ghostOverviewVisibility, { value: ghostVisibility, duration: 0.76, ease: 'power2.inOut' }, 0.05)
   }
 
-  setNavigation(state: NavigationState) {
+  setNavigation(state: NavigationState, composition?: CompositionFrame) {
+    const adjustingArt = this.#initializedNavigation && this.#composition !== composition &&
+      Boolean(this.#composition?.art || composition?.art) && sameNavigation(state, this.#navigation)
+      && !this.#annotationUI?.identity.dataset.traveling
+    this.#composition = composition
+    if (adjustingArt) {
+      this.#updateCameraFocus()
+      this.#camera.position.copy(this.#cameraDestination)
+      this.#cameraCenter.copy(this.#centerDestination)
+      this.#camera.lookAt(this.#cameraCenter)
+      this.#labelLayoutDirty = true
+      this.#scheduleFrame()
+      return
+    }
     this.#entityLayouts = []
     const previous = this.#navigation
     const interaction = this.#config.visuals.interaction
     const familyEmphasis = (interaction.familyIntensity - interaction.neutralIntensity)
       / Math.max(0.001, interaction.highlightedIntensity - interaction.neutralIntensity)
     const values: MotionValue[] = []
+    const union = composition?.groups?.length
+      ? new Set(nodesForTarget(this.#positions, { level: 'multiple', groups: composition.groups })) : null
+    const unionSections = union && new Set([...union].map(node => node.sectionId))
     for (const id of Object.keys(this.#config.sections) as OrchestraSectionId[]) {
-      const focused = state.level !== 'orchestra' && familySections(state.familyId).includes(id)
-      values.push({ target: this.#targetState[id], values: { emphasis: state.level === 'orchestra' ? 0 : focused ? familyEmphasis : -1 }, focused })
+      const focused = unionSections ? unionSections.has(id) : state.level !== 'orchestra' && familySections(state.familyId).includes(id)
+      values.push({ target: this.#targetState[id], values: { emphasis: state.level === 'orchestra' && !union ? 0 : focused ? familyEmphasis : -1 }, focused })
     }
     for (const node of this.#positions) {
       const inFamily = state.level !== 'orchestra' && familySections(state.familyId).includes(node.sectionId)
-      const focused = state.level === 'instrument' && inFamily && node.instrument === state.instrumentId
+      const focused = union ? union.has(node) : state.level === 'instrument' && inFamily && node.instrument === state.instrumentId
       // The selected instrument keeps the family view's glow (its peers dim
       // around it); brighter levels are left to hover alone (in #animateFrame).
-      const intensity = state.level === 'instrument' && inFamily && !focused
+      const intensity = (union ? !focused : state.level === 'instrument' && inFamily && !focused)
         ? interaction.dimmedIntensity : interaction.familyIntensity
       values.push({ target: this.#navigationFocus.get(node.id)!, values: { value: intensity / Math.max(interaction.familyIntensity, 0.001) }, focused })
     }
     // Apply the selected highlight before hover is cleared so the family does
     // not fall back to neutral for the first beats of travel.
     for (const value of values) {
-      if (value.focused) Object.assign(value.target, value.values)
+      if (value.focused && !composition) Object.assign(value.target, value.values)
     }
     this.#navigation = state
     this.#labelLayoutDirty = true
@@ -1036,6 +1073,8 @@ export class OrchestraScene {
       camera: this.#camera.position, center: this.#cameraCenter,
       destination: this.#cameraDestination.clone(), destinationCenter: this.#centerDestination.clone(),
       values, reduced,
+      planar: Boolean(composition),
+      cameraDuration: composition?.settings.cameraDuration,
       departingLabel,
       handoff: () => {
         this.#labelNavigation = state
@@ -1113,10 +1152,109 @@ export class OrchestraScene {
     return { ...config, gap: resolveCaptionGap(config.edge, config.gap, { width, height }), safe, size: { width: content.offsetWidth, height: content.offsetHeight } }
   }
 
+  #measureCompositionCaption(state: NavigationState, element: HTMLElement | null | undefined, width: number, height: number, groupUnit?: number) {
+    if (state.level === 'orchestra' || !element || !this.#composition) return
+    const content = element.querySelector<HTMLElement>('.map-identity-content')
+    if (!content) return
+    const composition = this.#composition
+    const { padded } = compositionRects(width, height, composition)
+    const anchor = composedCaptionAnchor(state, composition.art?.forced ?? (composition.portrait ? 'portrait' : 'landscape'))
+    const typography = composition.art?.sections.typography
+    const authored = element.dataset.textLayout ? JSON.parse(element.dataset.textLayout) : undefined
+    const text: TextMeasurement[] = []
+    const elements: { node: HTMLElement; x: number; y: number; id: TextMeasurement['id'] }[] = []
+    if (authored) {
+      const unit = groupUnit ?? Math.min(padded.width, padded.height) * .5
+      for (const id of textElements) {
+        const node = content.querySelector<HTMLElement>(`[data-map-text="${id}"]`)
+        if (!node) continue
+        const options = authored[id]
+        const baseScale = id === 'title' ? .19 * Number(authored.typography.scale) : id === 'description' ? .041 : .037
+        node.style.setProperty('--element-font-size', `${THREE.MathUtils.clamp(unit * baseScale * options.scale, id === 'title' ? 21 : 12, Math.max(21, padded.height * (id === 'title' ? .17 : .075)))}px`)
+        node.style.setProperty('--element-max-width', `${Math.min(padded.width * .86, Math.max(Math.min(135, padded.width), options.width * unit))}px`)
+        if (!options.visible || options.opacity <= 0) continue
+        text.push({ id, width: node.offsetWidth, height: node.offsetHeight, target: options.target,
+          targetPoint: options.targetPoint, elementPoint: options.elementPoint, x: options.x, y: options.y })
+        elements.push({ node, id, x: node.offsetLeft, y: node.offsetTop })
+      }
+      this.#textElements.set(element, elements)
+    }
+
+    const measure = (edge: CompositionCaption['edge']) => {
+      const horizontal = edge === 'left' || edge === 'right'
+      const widthShare = (typography?.width as number | undefined) ?? 1
+      const maxWidth = Math.max(1, padded.width * (horizontal ? .48 : 1))
+      const limitedWidth = Math.min(maxWidth, Math.max(148, widthShare * padded.width))
+      content.style.setProperty('--caption-max-width', `${limitedWidth}px`)
+      if (typography) {
+        const titleRoom = Math.max(18, (padded.height - 88 - Number(typography.spacing) * 2) / 3)
+        content.style.setProperty('--art-title-limit', `${titleRoom}px`)
+      } else content.style.removeProperty('--art-title-limit')
+      const gap = Math.min(Math.max(8, resolveCaptionGap(edge, anchor.gap, { width, height })),
+        (horizontal ? padded.width : padded.height) * 0.1)
+      const size = { width: content.offsetWidth, height: content.offsetHeight }
+      const limitX = Math.max(0, (padded.width - size.width - (horizontal ? gap : 0)) * .45)
+      const limitY = Math.max(0, (padded.height - size.height - (horizontal ? 0 : gap)) * .45)
+      const shiftX = THREE.MathUtils.clamp((Number(typography?.x) || 0) * padded.width, -limitX, limitX)
+      const shiftY = THREE.MathUtils.clamp((Number(typography?.y) || 0) * padded.height, -limitY, limitY)
+      return { edge, align: anchor.align, gap, size, text: authored ? text : undefined,
+        offsetX: edge === 'left' ? Math.min(0, shiftX) : edge === 'right' ? Math.max(0, shiftX) : shiftX,
+        offsetY: edge === 'top' ? Math.min(0, shiftY) : edge === 'bottom' ? Math.max(0, shiftY) : shiftY }
+
+    }
+    let caption = measure(anchor.edge)
+    if ((caption.edge === 'left' || caption.edge === 'right') && caption.size.height > padded.height * 0.8) {
+      caption = measure('top')
+    }
+    this.#captionMeasurements.set(element, caption)
+    return caption
+  }
+
+  #refreshCaptionFit() {
+    const identity = this.#annotationUI?.identity
+    if (!this.#composition || !identity || identity.dataset.traveling || this.#navigation.level === 'orchestra') return
+    const content = identity.querySelector<HTMLElement>('.map-identity-content')
+    const measurement = this.#captionMeasurements.get(identity)
+    if (!content || !measurement || (content.offsetWidth === measurement.size.width && content.offsetHeight === measurement.size.height)) return
+    this.#updateCameraFocus()
+    this.#camera.position.copy(this.#cameraDestination)
+    this.#cameraCenter.copy(this.#centerDestination)
+    this.#camera.lookAt(this.#cameraCenter)
+    this.#labelLayoutDirty = true
+    this.#scheduleFrame()
+  }
+
   #navigationCameraFocus() {
     const width = this.#container.clientWidth, height = this.#container.clientHeight
     const base = cameraFocus(this.#positions, this.#navigation, this.#camera.aspect, this.#camera.fov,
       width, height, this.#config.camera.desktopOccupancy)
+    const composition = this.#composition
+    if (composition && width > 0 && height > 0) {
+      // Keep the overview's reference size based on the area above playback.
+      // The full-height camera needs proportionally more distance for the same pixel scale.
+      const framingHeight = Math.max(1, height - composition.insets.bottom)
+      const overview = cameraFocus(this.#positions, { level: 'orchestra' }, width / framingHeight, this.#camera.fov,
+        width, framingHeight, this.#config.camera.desktopOccupancy)
+      const target = composition.groups?.length ? { level: 'multiple' as const, groups: composition.groups } : this.#navigation
+      const idle = this.#config.visuals.idleAnimation
+      const bounds = groupBounds(nodesForTarget(this.#positions, target), idle.enabled ? 1 + idle.scaleAmount : 1)
+      if (!bounds) return base
+      const { stage, padded } = compositionRects(width, height, composition)
+      const overviewDistance = (overview.position.z - overview.center.z) * height / framingHeight
+      const identity = this.#annotationUI?.identity
+      const fitWithCaption = (caption?: CompositionCaption) => fitComposition(bounds, stage, padded, this.#camera.fov, overviewDistance,
+        target.level === 'orchestra' ? 1 : (composition.art?.sections.focus.maxZoom as number | undefined) ?? composition.settings.maxZoom,
+        target.level === 'orchestra' ? 1 : Math.min(1, composition.settings.selectionScale * (Number(composition.art?.sections.focus.zoom) || 1)), caption)
+      const nominal = fitWithCaption()
+      let fit = nominal
+      const passes = identity?.dataset.textLayout ? 3 : 1
+      for (let pass = 0; pass < passes; pass++) {
+        const caption = this.#measureCompositionCaption(this.#navigation, identity, width, height, Math.max(fit.bounds.width, fit.bounds.height))
+        fit = fitWithCaption(caption)
+      }
+      composition.onFrame?.(fit)
+      return { position: new THREE.Vector3(...fit.position), center: new THREE.Vector3(...fit.center) }
+    }
     return frameOutsideCaption(this.#positions, this.#navigation, base, { width, height }, this.#camera.fov, this.#captionFrame(this.#navigation))
   }
 
@@ -1410,6 +1548,7 @@ export class OrchestraScene {
     let best: typeof candidates[number] | undefined
     let bestDistance = Infinity
     for (const node of candidates) {
+      if ((this.#suppression.get(node.id) ?? 1) <= .01) continue
       const distance = node.point.distanceTo(this.#pointerPoint) - node.radius
       if (distance <= padding && distance < bestDistance) {
         bestDistance = distance
@@ -1427,6 +1566,7 @@ export class OrchestraScene {
     let bestSection: OrchestraSectionId | null = null
     let bestDistance = Infinity
     for (const node of this.#sectionHoverNodes) {
+      if ((this.#suppression.get(node.id) ?? 1) <= .01) continue
       const distance = node.point.distanceTo(point) - node.radius
       if (distance <= padding && distance < bestDistance) {
         bestDistance = distance
@@ -1496,7 +1636,71 @@ export class OrchestraScene {
     if (this.#active && !document.hidden && this.#animationFrame === null) this.#animationFrame = requestAnimationFrame(this.#animateFrame)
   }
 
+  #updateSuppression() {
+    const composition = this.#composition
+    const sections = composition?.art?.sections
+    if (!sections?.illustrationMask.enabled && !sections?.typographyMask.enabled) {
+      this.#suppression.clear()
+      if (import.meta.env.DEV && this.#maskFrame) delete this.#container.dataset.maskGeometry
+      this.#maskFrame = undefined
+      return
+    }
+    if (!composition) return
+    const width = this.#container.clientWidth, height = this.#container.clientHeight
+    if (this.#maskFrame === composition && this.#maskNavigation === this.#navigation &&
+      this.#maskWidth === width && this.#maskHeight === height && this.#maskPose.equals(this.#camera.position)) return
+    this.#maskFrame = composition
+    this.#maskNavigation = this.#navigation
+    this.#maskWidth = width
+    this.#maskHeight = height
+    this.#maskPose.copy(this.#camera.position)
+    this.#suppression.clear()
+    const target = composition.groups?.length ? { level: 'multiple' as const, groups: composition.groups } : this.#navigation
+    if (target.level === 'orchestra') return
+    const selected = nodesForTarget(this.#positions, target)
+    if (!selected.length) return
+    const active = new Set(selected)
+    this.#camera.updateMatrixWorld()
+    const group = union(selected.map(node => projectWorldCircle(node.position, node.radius, this.#camera, { width, height })))
+    this.#labelLayoutDirty = true
+    this.#layoutAnnotations()
+    const identity = this.#annotationUI?.identity
+    const origin = this.#container.getBoundingClientRect()
+    const artwork = measureArtwork(identity?.querySelector<HTMLImageElement>('.map-identity-figure') ?? null, origin)
+    const text: Partial<Record<TextMeasurement['id'], ReturnType<typeof union>>> = {}
+    for (const id of textElements) {
+      const element = identity?.querySelector<HTMLElement>(`[data-map-text="${id}"]`)
+      if (!element?.offsetWidth || !element.offsetHeight) continue
+      const box = element.getBoundingClientRect()
+      text[id] = { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height }
+    }
+    const ellipses = suppressionEllipses(composition.art, { group, artwork, text })
+    if (import.meta.env.DEV && composition.onFrame) {
+      this.#container.dataset.maskGeometry = JSON.stringify({ group, ellipses })
+    }
+    const masks = ellipses.map(mask => {
+      const angle = mask.rotation * Math.PI / 180
+      return { ...mask, cos: Math.cos(angle), sin: Math.sin(angle) }
+    })
+    if (!masks.length) return
+    for (const node of this.#positions) {
+      if (node.visible === false || active.has(node)) continue
+      const point = this.#projectScratch.set(...node.position).project(this.#camera)
+      const x = (1 + point.x) * width / 2, y = (1 - point.y) * height / 2
+      let opacity = 1
+      for (const mask of masks) {
+        const dx = x - mask.x, dy = y - mask.y
+        const radius = Math.hypot((dx * mask.cos + dy * mask.sin) / (mask.width / 2),
+          (-dx * mask.sin + dy * mask.cos) / (mask.height / 2))
+        const fade = THREE.MathUtils.smoothstep(radius, 1 - mask.softness, 1)
+        opacity *= 1 - mask.strength * (1 - fade)
+      }
+      if (opacity < 1) this.#suppression.set(node.id, opacity)
+    }
+  }
+
   #animateFrame = (time: number) => {
+    this.#updateSuppression()
     this.#animationFrame = null
     const interval = 1000 / Math.max(1, this.#config.visuals.performance.frameRate)
     if (this.#lastFrameTime !== null && time - this.#lastFrameTime < interval - 1) {
@@ -1696,7 +1900,7 @@ export class OrchestraScene {
       const family = sectionFamily(id)
       const rootHighlighted = this.#navigation.level === 'orchestra' && !!family
         && (idleHighlightFamily === family || [...this.#hoveredSections].some(section => sectionFamily(section) === family))
-      stateChanging = (this.#liquidNodes.get(id)?.update(delta, state, reducedMotion, this.#audibleActivity, this.#navigation, rootHighlighted, wavingInstrument ?? undefined) ?? false) || stateChanging
+      stateChanging = (this.#liquidNodes.get(id)?.update(delta, state, reducedMotion, this.#audibleActivity, this.#navigation, rootHighlighted, wavingInstrument ?? undefined, this.#composition?.settings.inactiveOpacity, this.#suppression) ?? false) || stateChanging
       if (legacyIdleEnabled) this.#sectionMaterials.get(id)?.setTime(this.#materialTime, amount)
       const ghosts = this.#ghosts.get(id)
       if (ghosts) {
@@ -1706,7 +1910,7 @@ export class OrchestraScene {
           const node = group.nodes[index]
           ghosts.lives[index] = ghostLiveWeight(
             node, this.#navigationFocus.get(node.id)?.value ?? 1, state.emphasis, interaction,
-          ) * (node.instrument === wavingInstrument ? 1 - waveWeight : 1)
+          ) * (node.instrument === wavingInstrument ? 1 - waveWeight : 1) * (this.#suppression.get(node.id) ?? 1)
           ghosts.focuses[index] = this.#ghostFocusForNode(node)
         }
         // setActivity must run every frame regardless of stateChanging so far —
@@ -1822,6 +2026,10 @@ export class OrchestraScene {
       }
     } else this.#bloomPass.dirty = true
     this.#composer.render(0)
+    this.#layoutAnnotations()
+  }
+
+  #layoutAnnotations() {
     // Label positions only depend on the camera and the visible label set,
     // both of which only change during navigation/travel, on resize, or on
     // annotation content changes (all of which set #labelLayoutDirty) — skip
@@ -1873,13 +2081,32 @@ export class OrchestraScene {
       if (!selected.length || !content) return
       const bounds = union(selected.map(projectNode))
       const config = identityCaptionPlacement(identityNavigation, orientation)
+      const composedCaption = this.#composition && identityNavigation.level !== 'orchestra'
+        ? this.#captionMeasurements.get(element) ?? this.#measureCompositionCaption(identityNavigation, element, width, height)
+        : undefined
       const frame = identityNavigation.level === 'orchestra'
         ? { ...config, gap: resolveCaptionGap(config.edge, config.gap, { width, height }), size: { width: content.offsetWidth, height: content.offsetHeight } }
-        : this.#captionFrame(identityNavigation, element)!
-      const position = placeCaption(bounds, frame.size, frame.edge, frame.align, frame.gap, frame.side)
+        : composedCaption ? { ...composedCaption, side: 'outside' as const } : this.#captionFrame(identityNavigation, element)!
+      const position = composedCaption ? compositionCaptionPosition(bounds, composedCaption) : placeCaption(bounds, frame.size, frame.edge, frame.align, frame.gap, frame.side)
       captionWrites.push(() => {
         content.style.setProperty('--identity-anchor-left-px', `${position.x}px`)
         content.style.setProperty('--identity-anchor-top-px', `${position.y}px`)
+        content.style.setProperty('--composition-group-unit', `${Math.max(bounds.width, bounds.height)}px`)
+        if (this.#composition && identityNavigation.level !== 'orchestra') {
+          const anchor = anchorPoint(bounds, element.dataset.artworkAnchor ?? 'center')
+          content.style.setProperty('--group-artwork-x', `${anchor.x - position.x}px`)
+          content.style.setProperty('--group-artwork-y', `${anchor.y - position.y}px`)
+        }
+        if (composedCaption?.text) {
+          const layout = typographyLayout(bounds, { ...position, ...composedCaption.size }, composedCaption.text,
+            composedCaption.offsetX, composedCaption.offsetY)
+          for (const { id, node, x, y } of this.#textElements.get(element) ?? []) {
+            const rect = layout.get(id)
+            if (!rect) continue
+            node.style.setProperty('--element-x', `${rect.x - position.x - x}px`)
+            node.style.setProperty('--element-y', `${rect.y - position.y - y}px`)
+          }
+        }
       })
     }
     positionIdentity(identity, this.#navigation)

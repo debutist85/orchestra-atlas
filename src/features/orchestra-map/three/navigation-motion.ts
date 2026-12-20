@@ -17,19 +17,17 @@ export function motionDirection(from: NavigationState, to: NavigationState) {
 type Point = { x: number; y: number; z: number }
 export type MotionUI = {
   labels: HTMLElement; identity: HTMLElement; actions: HTMLElement
-  backdrop?: HTMLElement
   resolve: (state: NavigationState) => void
   settled: () => void
 }
 
-function orchestraBackdropOpacity(state: NavigationState) {
-  return state.level === 'orchestra' ? 1 : 0
-}
 export type MotionValue = { target: object; values: Record<string, number>; focused: boolean }
 type Travel = {
   from: NavigationState; to: NavigationState
   camera: Point; center: Point; destination: Point; destinationCenter: Point
   values: MotionValue[]; reduced: boolean; update: () => void
+  planar?: boolean
+  cameraDuration?: number
   departingLabel?: HTMLElement
   handoff?: () => void
 }
@@ -83,7 +81,6 @@ export class NavigationMotion {
         ui.labels.inert = false
         ui.actions.inert = false
         gsap.set([ui.labels, ui.identity, ui.actions], { opacity: 1 })
-        if (ui.backdrop) gsap.set(ui.backdrop, { opacity: orchestraBackdropOpacity(request.to) })
         if (outgoingIdentity) gsap.set(outgoingIdentity, { opacity: 0 })
         gsap.set(ui.actions, { y: 0 })
         heading?.style.removeProperty('--identity-tracking')
@@ -111,9 +108,11 @@ export class NavigationMotion {
     // the controller also accepts plain objects for mechanical tests.
     const cameraStart = { x: request.camera.x, y: request.camera.y, z: request.camera.z }
     Object.assign(pose, cameraStart)
+    const cameraDuration = request.cameraDuration ?? navigationTiming.travelDuration
+    const swap = navigationTiming.travelStart + cameraDuration
     const direction = motionDirection(request.from, request.to)
     const drift = Math.abs(request.camera.z - request.destination.z) * navigationTiming.parallaxFraction
-      * (direction === 'approach' ? 1 : -1)
+      * (request.planar ? 0 : 1) * (direction === 'approach' ? 1 : -1)
     this.#context.add(() => {
       const timeline = gsap.timeline({
         onUpdate: () => {
@@ -138,14 +137,8 @@ export class NavigationMotion {
         // Both captions travel with the camera; the old one expands and fades
         // while the destination contracts and brightens.
         timeline.fromTo(ui.identity, { opacity: 0 }, { opacity: 1, duration: navigationTiming.travelDuration, ease: navigationTiming.travelEase }, navigationTiming.travelStart)
-        if (ui.backdrop) {
-          const fromOpacity = orchestraBackdropOpacity(request.from)
-          const toOpacity = orchestraBackdropOpacity(request.to)
-          if (fromOpacity === toOpacity) gsap.set(ui.backdrop, { opacity: toOpacity })
-          else timeline.fromTo(ui.backdrop, { opacity: fromOpacity }, { opacity: toOpacity, duration: navigationTiming.travelDuration, ease: navigationTiming.travelEase }, navigationTiming.travelStart)
-        }
         if (outgoingIdentity) timeline.fromTo(outgoingIdentity, { opacity: 1 }, { opacity: 0, duration: navigationTiming.travelDuration, ease: navigationTiming.travelEase }, navigationTiming.travelStart)
-        if (heading) {
+        if (heading && !request.planar) {
           const tracking = { px: expandedTrackingPx }
           heading.style.setProperty('--identity-tracking', `${tracking.px}px`)
           timeline.to(tracking, {
@@ -155,7 +148,7 @@ export class NavigationMotion {
             onUpdate: () => { heading.style.setProperty('--identity-tracking', `${tracking.px}px`) },
           }, navigationTiming.travelStart)
         }
-        if (outgoingHeading) {
+        if (outgoingHeading && !request.planar) {
           const tracking = { px: outgoingRestingTrackingPx }
           outgoingHeading.style.setProperty('--identity-tracking', `${tracking.px}px`)
           timeline.to(tracking, {
@@ -167,21 +160,21 @@ export class NavigationMotion {
         }
         timeline.to(ui.actions, { opacity: 0, y: 5, duration: 0.12 }, 0)
       }
-      timeline.call(resolve, [], navigationTiming.swap)
-      timeline.to(pose, { ...request.destination, progress: 1, duration: navigationTiming.travelDuration, ease: navigationTiming.travelEase }, navigationTiming.travelStart)
-      timeline.to(request.center, { ...request.destinationCenter, duration: navigationTiming.travelDuration, ease: navigationTiming.travelEase }, navigationTiming.travelStart)
+      timeline.call(resolve, [], swap)
+      timeline.to(pose, { ...request.destination, progress: 1, duration: cameraDuration, ease: navigationTiming.travelEase }, navigationTiming.travelStart)
+      timeline.to(request.center, { ...request.destinationCenter, duration: cameraDuration, ease: navigationTiming.travelEase }, navigationTiming.travelStart)
       for (const value of request.values) {
-        // Peripheral dimming shares the camera travel so nodes fall with the zoom
-        // instead of trailing it. Focused values are already at their destination.
-        if (value.focused) continue
+        // Standalone focus is applied before travel. In the composed layout,
+        // both highlights and dimming interpolate while the camera moves.
+        if (value.focused && !request.planar) continue
         timeline.to(value.target, {
           ...value.values,
-          duration: navigationTiming.travelDuration,
+          duration: request.planar ? 0.32 : navigationTiming.travelDuration,
           ease: navigationTiming.travelEase,
         }, navigationTiming.travelStart)
       }
       if (ui) {
-        timeline.to(ui.actions, { opacity: 1, y: 0, duration: 0.2 }, navigationTiming.controlsResolve)
+        timeline.to(ui.actions, { opacity: 1, y: 0, duration: 0.2 }, swap + 0.02)
       }
     })
   }
@@ -194,7 +187,7 @@ export class NavigationMotion {
     if (this.#ui) {
       this.#ui.labels.inert = false
       this.#ui.actions.inert = false
-      for (const element of [this.#ui.labels, this.#ui.identity, this.#ui.actions, this.#ui.backdrop]) element?.style.removeProperty('opacity')
+      for (const element of [this.#ui.labels, this.#ui.identity, this.#ui.actions]) element?.style.removeProperty('opacity')
       this.#ui.actions.style.removeProperty('transform')
       this.#ui.identity.querySelector('h1')?.style.removeProperty('--identity-tracking')
       const outgoing = this.#ui.identity.parentElement?.querySelector<HTMLElement>('.map-context--outgoing')

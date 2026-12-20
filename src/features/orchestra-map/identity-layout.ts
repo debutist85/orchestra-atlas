@@ -87,3 +87,11 @@ export function identityCaptionPlacement(navigation: NavigationState, orientatio
   const layout = layouts[orientation]
   return { edge: layout.edge ?? 'top', align: layout.align ?? 'center', gap: layout.gap ?? 2, side: layout.side ?? 'outside' }
 }
+
+// The new action adds a second line of controls. Keep the authored edge and
+// alignment, and give nested captions clearance from the outermost lights.
+export function composedCaptionAnchor(navigation: NavigationState, orientation: keyof IdentityLayouts) {
+  const anchor = identityCaptionPlacement(navigation, orientation)
+  const edge = anchor.edge === 'center' ? 'top' : anchor.edge
+  return { edge, align: anchor.align, gap: anchor.side === 'inside' ? 0 : anchor.gap }
+}

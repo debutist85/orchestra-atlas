@@ -43,12 +43,15 @@ export function PlaybackControls() {
 
   useEffect(() => {
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const bars = pulsesRef.current?.children
+    if (!playing || !bars) return
     let frame = 0
+    const reset = () => {
+      for (const bar of bars) (bar as HTMLElement).style.removeProperty('scale')
+    }
     const draw = () => {
       frame = requestAnimationFrame(draw)
-      const levels = listeningEngine.pulseLevels(reduced.matches)
-      const bars = pulsesRef.current?.children
-      if (!bars) return
+      const levels = listeningEngine.pulseLevels()
       for (let index = 0; index < bars.length; index++) {
         // Tailwind's scale-y-* utility sets the CSS `scale` property, not a
         // `transform: scaleY(...)` function — the two compose independently
@@ -60,9 +63,19 @@ export function PlaybackControls() {
         (bars[index] as HTMLElement).style.scale = `1 ${levels[index] ?? 0.16}`
       }
     }
-    frame = requestAnimationFrame(draw)
-    return () => cancelAnimationFrame(frame)
-  }, [])
+    const updateMotion = () => {
+      cancelAnimationFrame(frame)
+      if (reduced.matches) reset()
+      else frame = requestAnimationFrame(draw)
+    }
+    reduced.addEventListener('change', updateMotion)
+    updateMotion()
+    return () => {
+      reduced.removeEventListener('change', updateMotion)
+      cancelAnimationFrame(frame)
+      reset()
+    }
+  }, [playing])
 
   // Rendering the toggle/pulses immediately but the scrubber only once ready
   // shifted the transport layout the moment loading finished. Wait for a

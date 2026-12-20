@@ -4,10 +4,6 @@
 .orchestra-prototype {
   --map-chrome-height: 40px;
   --map-footer-height: 50px;
-  /* Matches --color-canvas exactly (not a separately-chosen black) — the
-     header/footer bars are transparent and show --color-canvas through from
-     <main>, so this has to be the same value or the seam between them and
-     the explore stage is visible. */
   --stage-background: var(--color-canvas);
   height: 100vh;
   height: 100dvh;
@@ -37,22 +33,6 @@
   }
 }
 
-/* The stage is full-bleed and overflow-hidden for the map. During Explore the
-   same element is the miniature, and that clip was slicing lights that sit
-   on the scaled box. */
-.orchestra-prototype[data-experience-mode="explore"] .orchestra-prototype__stage {
-  overflow: visible;
-  /* The canvas is already transparent. Drop the stage fill so the miniature
-     lights sit on the exploration stage instead of a dark plate. */
-  background-color: transparent;
-}
-/* The miniature stays visible, but it is not a control. Descendants ignore
-   the pointer so a click cannot zoom or leave Explore; the stage box still
-   catches the event so it does not fall through onto the model. */
-.orchestra-prototype[data-experience-mode="explore"] .orchestra-prototype__stage * {
-  pointer-events: none;
-}
-
 .orchestra-launch {
   transition: opacity 0.5s ease-out;
 }
@@ -66,20 +46,6 @@
   .orchestra-launch { transition: none; }
 }
 
-/* Utility classes on the wrapper handle layout/opacity now; this rule only
-   exists to hook the vignette pseudo-element, which needs a real selector. */
-.orchestra-backdrop::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    circle at 50% 100%,
-    rgb(0 0 0 / 0.8) 0%,
-    rgb(0 0 0 / 0.6) 50%,
-    rgb(0 0 0 / 0) 60%
-  );
-}
-
 /* Its own layout is now utility classes on the div in OrchestraMap.tsx; this
    rule remains to style the <canvas> Three.js appends outside JSX's control. */
 .orchestra-prototype__canvas canvas {
@@ -88,50 +54,6 @@
   height: 100%;
 }
 
-.orchestra-invitation {
-  transition: opacity 0.42s ease-out, visibility 0.42s;
-}
-.orchestra-invitation--visible { opacity: 1; visibility: visible; }
-.orchestra-invitation--departing { opacity: 0; }
-.orchestra-invitation__copy-block {
-  top: calc(max(19px, var(--conductor-radius, 10px)) + 1rem);
-  transform: translateX(-50%) translateY(var(--invitation-shift-y, 0px));
-}
-
-.orchestra-invitation__play {
-  transform: translate(-50%, -50%);
-}
-.orchestra-invitation__play::before,
-.orchestra-invitation__play::after {
-  content: '';
-  position: absolute;
-  inset: 9px;
-  border: 2px solid rgb(240 244 247 / 90%);
-  border-radius: 50%;
-  box-shadow: 0 0 12px rgb(240 244 247 / 38%);
-  pointer-events: none;
-  animation: invitation-radiate 3.6s ease-out infinite both;
-}
-.orchestra-invitation__play::after { animation-delay: 1.8s; }
-
-@keyframes invitation-radiate {
-  0% { transform: scale(1); opacity: 0; }
-  8% { opacity: 0.9; }
-  100% { transform: scale(2); opacity: 0; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .orchestra-invitation { transition: none; }
-  .orchestra-invitation__play::before,
-  .orchestra-invitation__play::after { display: none; }
-}
-
-/* Constellation invitation (ConstellationInvitation.tsx): the Play button's
-   ripple language on one light of the floating miniature, quieter. The
-   wrapper sits on the light's center; --invitation-radius is its radius in
-   the miniature (constellation-invitation.ts sizes the pointer to match). One 3.6s cycle
-   (INVITATION_CYCLE_MS): the pointer approaches and rests, then two thin
-   rings leave the node 350ms apart (INVITATION_RING_*); --invitation-delay
-   phases it between the Play button's own rings. */
 .constellation-invitation {
   --invitation-radius: 6px;
   /* How far the rings grow, in node radii (fit to the room around it). */
@@ -256,22 +178,6 @@
    The hard toggle wins over any inline opacity left by navigation motion. */
 .map-chrome--top[inert] > * {
   opacity: 0 !important;
-}
-
-.map-chrome--bottom .playback { animation: playback-appear 0.4s ease-out both; }
-@keyframes playback-appear { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-.map-chrome--bottom .playback {
-  animation: none;
-}
-}
-/* The playback controls fade rather than blink when the footer goes inert
-   (an open demonstration or performance panel) and back. */
-.map-chrome--bottom > * { transition: opacity 0.3s ease-out; }
-.map-chrome--bottom[inert] > * { opacity: 0 !important; }
-.orchestra-prototype[data-demo-open="true"] .map-chrome--bottom .playback {
-  visibility: hidden;
-  pointer-events: none;
 }
 
 .map-context h1,
@@ -646,4 +552,74 @@
   animation: none;
   text-shadow: none;
   mix-blend-mode: normal;
+}
+
+/* Decorative artwork follows the caption underneath its text and controls. */
+.orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] .map-identity-stack {
+  z-index: 1;
+  gap: var(--art-text-spacing, 0px);
+  align-items: var(--art-text-align, flex-start);
+}
+
+/* The composed caption keeps the authored type sizes and wraps in narrow slots. */
+.orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] .map-identity-content {
+  max-width: var(--caption-max-width, calc(100% - 32px));
+}
+.orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] :is(h1, .map-identity-departing) {
+  max-width: 100%;
+  font-size: min(calc(var(--identity-size) * var(--art-title-scale, 1)), var(--art-title-limit, 14dvh), 14dvh);
+  text-align: var(--art-text-align, left);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] .contextual-back {
+  min-height: 44px;
+  margin-bottom: 0;
+  align-self: var(--art-text-align, flex-start);
+}
+.map-ensemble-pin {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-bone);
+  font: inherit;
+  font-size: 0.8rem;
+  text-align: left;
+  cursor: pointer;
+}
+.map-ensemble-pin > span {
+  grid-area: 1 / 1;
+  transition: opacity 0.18s ease;
+}
+.map-ensemble-pin[data-pinned="true"] > :first-child,
+.map-ensemble-pin[data-pinned="false"] > :last-child { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .map-ensemble-pin > span { transition: none; }
+}
+.map-ensemble-pin:hover { color: white; }
+.map-ensemble-pin:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+
+.map-composition-description {
+  margin: 0;
+  color: var(--color-bone);
+  font-size: .85rem;
+}
+.orchestra-prototype[data-composed="true"] .map-context[data-custom-text="true"][data-caption-layout="bounds"] [data-map-text] {
+  font-size: var(--element-font-size, revert-layer);
+  max-width: var(--element-max-width, 100%);
+  translate: var(--element-x, 0px) var(--element-y, 0px);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.orchestra-prototype[data-composed="true"] .map-identity-figure {
+  --figure-x: 0px;
+  --figure-y: 0px;
+  --figure-rotation: 0deg;
+  left: var(--group-artwork-x, 50%);
+  top: var(--group-artwork-y, 50%);
 }

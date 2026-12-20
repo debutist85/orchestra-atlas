@@ -1,3 +1,4 @@
+import '../listening/playback-controls.css'
 import { useEffect, useState } from 'react'
 import { liquidOrbConfig, type FilledNodeSettings, type BrightnessResponseSettings, type OrbRimSettings, type OrbSize } from './config'
 import { orbStates, type OrbState } from './orb-states'
@@ -68,6 +69,13 @@ export default function LiquidOrb() {
   const [size, setSize] = useState<OrbSize>('medium')
   const [zoom, setZoom] = useState(liquidOrbConfig.prototype.zoom.default)
   const [reset, setReset] = useState(0)
+  useEffect(() => {
+    const disconnect = listeningEngine.connect()
+    return () => {
+      disconnect()
+      listeningEngine.dispose()
+    }
+  }, [])
   useEffect(() => {
     listeningEngine.setPreviewSelection(track === 'orchestra'
       ? { selectedInstrumentIds: [], effectiveListeningMode: 'normal' }

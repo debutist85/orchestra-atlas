@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { createLiquidMaterial, liquidOrbConfig } from '../../liquid-orb'
-import { advanceBrightnessEnvelope, brightnessSignal } from '../../liquid-orb/brightness-response'
+import { liquidOrbConfig } from '../../liquid-orb/config'
+import { createLiquidMaterial } from '../../liquid-orb/shader'
+import { advanceBrightnessEnvelope, brightnessSignal } from '../../liquid-orb/brightness-envelope'
 import type { OrchestraVisualSettings, OrchestraInstrument } from '../config'
 import type { OrchestraPosition } from './seating'
 import type { SectionVisualState } from './visual-state'
@@ -68,7 +69,7 @@ export function createLiquidNodes(source: THREE.InstancedMesh, nodes: OrchestraP
   return {
     mesh, bloomMesh, discMesh, foreground,
     reset() { for (const envelope of tracks.values()) { envelope.intensity = 0; envelope.pulse = 0 } },
-    update(delta: number, state: SectionVisualState, reducedMotion: boolean, activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>, navigation: NavigationState = { level: 'orchestra' }, rootHighlighted = false, wavingInstrument?: OrchestraInstrument) {
+    update(delta: number, state: SectionVisualState, reducedMotion: boolean, activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>, navigation: NavigationState = { level: 'orchestra' }, rootHighlighted = false, wavingInstrument?: OrchestraInstrument, inactiveOpacity = 1, suppression?: ReadonlyMap<string, number>) {
       const { filled, brightnessResponse } = liquidOrbConfig
       let changing = false
       let dirty = false
@@ -113,7 +114,7 @@ export function createLiquidNodes(source: THREE.InstancedMesh, nodes: OrchestraP
         // including the envelope's release tail after their gate closes.
         const rimSignal = envelope.active && dim < .001 ? signal : 0
         const x = Math.fround(brightness), y = Math.fround(rimSignal)
-        const z = Math.fround(bloom), w = Math.fround(state.opacity)
+        const z = Math.fround(bloom), w = Math.fround(state.opacity * (1 + (inactiveOpacity - 1) * dim) * (suppression?.get(node.id) ?? 1))
         if (light.getX(i) !== x || light.getY(i) !== y || light.getZ(i) !== z || light.getW(i) !== w) {
           light.setXYZW(i, x, y, z, w)
           dirty = true

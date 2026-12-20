@@ -1,0 +1,132 @@
+.atlas-experience {
+  position: relative;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  height: 100vh;
+  height: 100dvh;
+  background: var(--color-canvas);
+  overflow: hidden;
+}
+
+.atlas-stage {
+  grid-area: 1 / 1 / 3 / 2;
+  position: relative;
+  min-height: 0;
+  isolation: isolate;
+}
+
+.atlas-stage .orchestra-prototype { --map-footer-height: var(--atlas-playback-height, 0px); }
+
+.atlas-safe-area {
+  position: absolute;
+  visibility: hidden;
+  pointer-events: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+.atlas-ensemble {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  pointer-events: none;
+  min-width: 0;
+  min-height: 0;
+  animation: atlas-zone-in var(--atlas-transition) ease-out both;
+}
+
+.atlas-ensemble {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: clamp(0.4rem, 1vw, 1.2rem);
+  padding-block-start: clamp(0.5rem, 5vh, 4rem);
+}
+.atlas-ensemble h2 {
+  margin: 0;
+  color: var(--color-ivory);
+  font-size: clamp(0.59rem, 0.85vw, 0.72rem);
+  font-weight: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.atlas-ensemble-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0.2rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.atlas-ensemble-list:has(li) { pointer-events: auto; }
+.atlas-ensemble li { flex: none; animation: atlas-zone-in var(--atlas-transition) ease-out both; }
+.atlas-ensemble li[data-exiting='true'] { animation: atlas-zone-out var(--atlas-transition) ease-in both; }
+.atlas-ensemble li[data-muted='true'] { opacity: 0.45; }
+.atlas-ensemble button {
+  display: grid;
+  place-items: center;
+  gap: 0.15rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.3rem;
+  font: inherit;
+  font-size: clamp(0.63rem, 0.85vw, 0.76rem);
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--color-ivory);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.atlas-ensemble svg { width: 100%; height: clamp(2.4rem, 7vh, 5rem); }
+
+.atlas-transport {
+  grid-area: 2 / 1;
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.2rem, 2vw, 1.3rem);
+  min-height: calc(3.3rem + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+  padding-inline: max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-right));
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.atlas-transport-status { color: var(--color-ivory); font-size: 0.8rem; }
+.atlas-transport .full-orchestra-lock { flex: none; min-height: 44px; }
+
+[data-orientation='portrait'] .atlas-ensemble { padding: 0.35rem max(0.8rem, 4vw) 0; }
+[data-orientation='portrait'] .atlas-ensemble-list { flex-direction: row; }
+[data-orientation='portrait'] .atlas-ensemble li { width: clamp(3.75rem, 16vw, 5.6rem); }
+[data-orientation='portrait'] .atlas-ensemble button { padding: 0.1rem; }
+[data-orientation='portrait'] .atlas-ensemble svg { height: clamp(1.5rem, 4vh, 2.4rem); }
+
+@keyframes atlas-zone-in { from { opacity: 0; } }
+@keyframes atlas-zone-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .atlas-ensemble, .atlas-ensemble li { animation: none; }
+}
+
+.atlas-guides { position: absolute; inset: 0; z-index: 6; pointer-events: none; font-size: 0.72rem; }
+.atlas-guides > div { position: absolute; box-sizing: border-box; border: 1px dashed currentColor; }
+.atlas-guides span, .atlas-guides output { background: #111; padding: 0.1em 0.25em; }
+.atlas-guides output { position: absolute; bottom: 0.3rem; left: 0.8rem; }
+.atlas-tuner {
+  position: absolute;
+  z-index: 7;
+  right: 0.6rem;
+  bottom: 4rem;
+  max-height: 40dvh;
+  overflow: auto;
+  padding: 0.45rem;
+  background: #181a1d;
+  font-size: 0.75rem;
+}
+.atlas-tuner summary { cursor: pointer; }
+.atlas-tuner label { display: block; margin-top: 0.3rem; }
+.atlas-tuner input[type='range'] { display: block; width: 100%; }

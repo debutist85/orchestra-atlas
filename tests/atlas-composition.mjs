@@ -1,0 +1,151 @@
+import assert from 'node:assert/strict'
+import { createServer } from 'vite'
+
+const server = await createServer({
+  mode: 'test',
+  configFile: false,
+  optimizeDeps: { noDiscovery: true, include: [] },
+  server: { middlewareMode: true, hmr: false, ws: false },
+  appType: 'custom',
+})
+try {
+  const { compositionDefaults, compositionRects, fitComposition, groupBounds, nodesForTarget } =
+    await server.ssrLoadModule('/src/features/orchestra-map/utils/composition.ts')
+  const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
+  const { createOrchestraPositions } = await server.ssrLoadModule('/src/features/orchestra-map/three/seating.ts')
+  const { familyIds, familyInstruments } = await server.ssrLoadModule('/src/features/orchestra-map/utils/navigation.ts')
+  const { updateEnsemble, ensembleStemIds, miniatureFor } = await server.ssrLoadModule('/src/features/atlas-composition/ensemble.ts')
+  const nodes = createOrchestraPositions(config)
+  const families = familyIds.map(familyId => ({ level: 'family', familyId }))
+  const instruments = families.flatMap(({ familyId }) => familyInstruments(config, familyId)
+    .map(({ instrument }) => ({ level: 'instrument', familyId, instrumentId: instrument })))
+  const targets = [{ level: 'orchestra' }, ...families, ...instruments,
+    { level: 'multiple', groups: [families[0], instruments[0], families[2]] }]
+  for (const [width, viewportHeight] of [[1920, 1080], [1440, 900], [1024, 768], [768, 1024], [390, 844], [360, 640]]) {
+    const portrait = width < viewportHeight
+    const insets = { left: 3, right: 7, top: portrait ? 38 : 0, bottom: 55 + (portrait ? 20 : 0) }
+    const settings = compositionDefaults
+    const height = viewportHeight
+    const { stage, focus, padded, ensemble } = compositionRects(width, height,
+      { settings, insets, portrait, reserved: true })
+    assert.deepEqual(stage, { x: 0, y: 0, width, height })
+    assert.ok(padded.y + padded.height <= height - insets.bottom + 1e-8)
+    if (portrait) assert.ok(ensemble.y + ensemble.height <= padded.y)
+    else {
+      assert.equal(focus.x - insets.left, ensemble.width)
+      assert.ok(Math.abs(focus.x + focus.width - ensemble.x) < 1e-8)
+      assert.ok(Math.abs(focus.x + focus.width / 2 - (width + insets.left - insets.right) / 2) < 1e-8)
+    }
+    const frames = targets.map(target => fitComposition(groupBounds(nodesForTarget(nodes, target)), stage, padded, config.camera.fov, 40, settings.maxZoom))
+    for (const { bounds, center, position, zoom } of frames) {
+      const epsilon = 1e-8
+      assert.ok(bounds.x >= padded.x - epsilon && bounds.y >= padded.y - epsilon)
+      assert.ok(bounds.x + bounds.width <= padded.x + padded.width + epsilon)
+      assert.ok(bounds.y + bounds.height <= padded.y + padded.height + epsilon)
+      assert.ok(Math.abs(bounds.x + bounds.width / 2 - padded.x - padded.width / 2) < epsilon)
+      assert.ok(Math.abs(bounds.y + bounds.height / 2 - padded.y - padded.height / 2) < epsilon)
+      assert.deepEqual(position.slice(0, 2), center.slice(0, 2))
+      assert.ok(zoom <= settings.maxZoom + epsilon)
+    }
+    for (const [index, target] of targets.entries()) {
+      if (target.level === 'orchestra') continue
+      const edge = portrait ? 'top' : ['left', 'bottom', 'right'][index % 3]
+      const caption = { edge, align: ['start', 'center', 'end'][index % 3], gap: 12,
+        size: { width: Math.min(padded.width * 0.45, 295), height: index % 2 ? 100 : 170 } }
+      const world = groupBounds(nodesForTarget(nodes, target))
+      const fitted = fitComposition(world, stage, padded, config.camera.fov, 40, settings.maxZoom, settings.selectionScale, caption)
+      const { combined, bounds, label } = fitted
+      const eps = 1e-8
+      assert.ok(combined.x >= padded.x - eps && combined.y >= padded.y - eps)
+      assert.ok(combined.x + combined.width <= padded.x + padded.width + eps)
+      assert.ok(combined.y + combined.height <= padded.y + padded.height + eps)
+      assert.ok(label.x + label.width <= bounds.x || bounds.x + bounds.width <= label.x
+        || label.y + label.height <= bounds.y || bounds.y + bounds.height <= label.y)
+      assert.deepEqual(fitComposition(world, stage, padded, config.camera.fov, 40, settings.maxZoom, settings.selectionScale, caption), fitted)
+    }
+    const family = families.find(item => item.familyId === 'woodwinds')
+    const familyBounds = groupBounds(nodesForTarget(nodes, family))
+    const tight = frames[targets.indexOf(family)]
+    const pulledBack = fitComposition(familyBounds, stage, padded, config.camera.fov, 40, settings.maxZoom, settings.selectionScale)
+    assert.ok(Math.abs(pulledBack.bounds.width / tight.bounds.width - 0.8) < 1e-8)
+    assert.ok(Math.abs(pulledBack.bounds.x + pulledBack.bounds.width / 2 - padded.x - padded.width / 2) < 1e-8)
+    assert.deepEqual(fitComposition(familyBounds, stage, padded, config.camera.fov, 40, settings.maxZoom), tight)
+  }
+
+  const strings = families[0]
+  const violin = instruments.find(item => item.instrumentId === 'violin')
+  const entries = updateEnsemble(updateEnsemble([], strings, true), violin, true)
+  assert.equal(updateEnsemble(entries, strings, true), entries)
+  assert.deepEqual(ensembleStemIds(entries), new Set(['violin', 'viola', 'cello', 'contrabass']))
+  assert.deepEqual(ensembleStemIds(entries), ensembleStemIds(entries.slice(0, 1)))
+  assert.deepEqual(ensembleStemIds([{ group: strings, muted: true }, entries[1]]), new Set(['violin']))
+  assert.deepEqual(updateEnsemble(entries, strings, false), [{ group: violin, muted: false }])
+  const mini = miniatureFor(strings)
+  for (const node of nodesForTarget(nodes, strings)) {
+    const light = mini.lights.find(item => item.id === node.id)
+    assert.deepEqual([light.x, light.y, light.radius], [node.position[0], -node.position[1], node.radius])
+    assert.match(light.color, /^#[a-f\d]{6}$/i)
+  }
+  const { readDefinitions, resolveComposition } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/model.ts')
+  const { tintMatrix, migrateMask, suppressionEllipses } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/render.ts')
+  const authored = readDefinitions({
+    default: { treatment: { brightness: 1.2 }, landscape: { illustration: { scale: 1.25 } } },
+    'instrument:violin': {
+      treatment: { tint: true, color: '#91aebc', opacity: 5 },
+      landscape: { illustration: { x: .3, rotation: -170, flipX: true }, focus: { x: 1, width: .3 } },
+      portrait: { illustration: { x: -.3, rotation: 170 }, illustrationMask: { enabled: true, width: .5, height: .4 } },
+    },
+    nonexistent: { landscape: { illustration: { scale: 4 } } },
+  })
+  assert.equal(authored.nonexistent, undefined)
+  assert.deepEqual(readDefinitions({ 'family:strings': { landscape: {} } }), {})
+  const midpoint = resolveComposition(authored, 'instrument:violin', 1175, 1000)
+  assert.ok(Math.abs(midpoint.sections.illustration.x) < 1e-8)
+  assert.ok(Math.abs(Math.abs(midpoint.sections.illustration.rotation) - 180) < 1e-8)
+  assert.equal(midpoint.sections.treatment.brightness, 1.2)
+  assert.equal(midpoint.sections.treatment.opacity, 1)
+  assert.equal(midpoint.sections.illustration.flipX, true)
+  const forced = resolveComposition(authored, 'instrument:violin', 1800, 900, 'portrait')
+  assert.equal(forced.sections.illustration.rotation, 170)
+  const maskGroup = { x: 100, y: 120, width: 200, height: 100 }
+  assert.deepEqual(suppressionEllipses(forced, { group: maskGroup, text: {} }), [], 'an illustration mask requires artwork')
+  const artwork = { x: 320, y: 180, width: 200, height: 100, a: 0, b: 2, c: -2, d: 0 }
+  const [following] = suppressionEllipses(forced, { group: maskGroup, artwork, text: {} })
+  assert.equal(following.width, 100)
+  assert.equal(following.height, 80)
+  assert.equal(following.rotation, 90)
+  const ref = { x: 30, y: 120, width: 400, height: 600 }
+  const converted = migrateMask({ enabled: true, x: .25, y: .5, width: .5, height: .25, softness: .3 }, maskGroup, ref)
+  const settingsForClarinet = readDefinitions({ 'instrument:clarinet': { landscape: { illustrationMask: converted,
+    typographyMask: { enabled: true, anchor: 'title', autoSize: true, padding: .1 } } } })
+  const titleRef = { x: 130, y: 60, width: 80, height: 20 }
+  const scaleRect = (rect, factor) => Object.fromEntries(Object.entries(rect).map(([key, value]) => [key, value * factor]))
+  for (const [width, height, factor] of [[1440, 900, 1], [1920, 1080, 1.5], [2560, 1080, 2]]) {
+    const landscape = resolveComposition(settingsForClarinet, 'instrument:clarinet', width, height, 'landscape')
+    const masks = suppressionEllipses(landscape, { group: scaleRect(maskGroup, factor), text: { title: scaleRect(titleRef, factor) } })
+    assert.deepEqual(masks[0], { x: 130 * factor, y: 420 * factor, width: 200 * factor, height: 150 * factor,
+      rotation: 0, softness: .3, strength: 1 })
+    assert.ok(Math.abs(masks[1].width / factor - 120) < 1e-8)
+    assert.ok(Math.abs(masks[1].height / factor - 60) < 1e-8)
+    assert.ok(Math.abs(masks[1].x / factor - 170) < 1e-8)
+  }
+  const constrained = compositionRects(1440, 900, { settings: compositionDefaults, insets: { top: 0, right: 0, bottom: 60, left: 0 },
+    portrait: false, reserved: true, art: resolveComposition(authored, 'instrument:violin', 1440, 900) })
+  assert.ok(constrained.focus.x + constrained.focus.width <= constrained.ensemble.x)
+  assert.ok(tintMatrix('#91aebc', .5).endsWith('0 0 0 1 0'), 'tint preserves source alpha')
+  const { typographyLayout } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/typography.ts')
+  const group = { x: 100, y: 120, width: 180, height: 110 }
+  const block = { x: 90, y: 10, width: 100, height: 92 }
+  const title = { id: 'title', target: 'group', targetPoint: 'top-left', elementPoint: 'bottom-left', width: 85, height: 24, x: 0, y: -.12 }
+  const parent = { id: 'parent', target: 'title', targetPoint: 'top-left', elementPoint: 'bottom-left', width: 60, height: 22, x: 0, y: 0 }
+  const before = typographyLayout(group, block, [title, parent])
+  const moved = typographyLayout(group, block, [{ ...title, x: .2 }, parent])
+  assert.equal(moved.get('parent').x - before.get('parent').x, 36)
+  const cyclic = [{ ...title, target: 'parent' }, parent]
+  assert.deepEqual(typographyLayout(group, block, cyclic), typographyLayout(group, block, [...cyclic].reverse()))
+  const profile = readDefinitions({ 'family:strings': { portrait: { title: { x: .2 }, description: { visible: true } } } })
+  assert.equal(resolveComposition(profile, 'family:strings', 390, 844).sections.title.x, .2)
+  console.log('Passed six responsive compositions, centered group and union framing, zoom cap, deterministic return, miniatures, ensemble deduplication, and responsive art direction.')
+} finally {
+  await server.close()
+}

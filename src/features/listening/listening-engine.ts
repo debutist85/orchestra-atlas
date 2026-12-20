@@ -8,7 +8,7 @@ import {
 } from './audio-selection'
 import { clampPlaybackPosition, pulseLevels } from './playback'
 import { currentExcerpt, fullOrchestraStemId } from './excerpt'
-import { localMediaUrl, mediaUrl } from '../../lib/media-url'
+import { mediaUrl } from '../../lib/media-url'
 import {
   fetchActivityProfile, intensityAt, orchestraIntensityAt, sharedIntensityAt, type ActivityProfile,
 } from './activity-profile'
@@ -508,9 +508,9 @@ export function createListeningEngine() {
     limiter.connect(context.destination)
     scheduler.attach(context, focusScope, { stemId: bedStemId, output: orchestraGain })
     // Gain runtime retains the original samples and both calibration scales.
-    // Development reads the generated local artifact; production uses R2.
+    // Route through the configured media origin in both development and production.
     const activityPath = currentExcerpt.gainActivityUrl ?? (import.meta.env.DEV ? currentExcerpt.localActivityUrl : undefined) ?? currentExcerpt.activityUrl
-    const activityUrl = import.meta.env.DEV ? localMediaUrl(activityPath) : mediaUrl(activityPath)
+    const activityUrl = mediaUrl(activityPath)
     const profilePromise = fetchActivityProfile(activityUrl, controller.signal).catch(() => null)
     const manifestPromise = scheduler.loadManifest(currentExcerpt).catch(error => {
       console.error(error)
