@@ -146,7 +146,9 @@ export default function CompositionEditor() {
         const pose = new DOMMatrix(doc.defaultView!.getComputedStyle(image).transform)
         const points = [[0, 0], [image.offsetWidth, 0], [0, image.offsetHeight], [image.offsetWidth, image.offsetHeight]]
           .map(([px, py]) => new DOMPoint(px - x, py - y).matrixTransform(pose))
-        return { x: box.x + pose.e - Math.min(...points.map(point => point.x)), y: box.y + pose.f - Math.min(...points.map(point => point.y)) }
+        const layer = image.closest('.map-identity-content')!
+        const cameraScale = new DOMMatrix(doc.defaultView!.getComputedStyle(layer).transform).a
+        return { x: box.x + cameraScale * (pose.e - Math.min(...points.map(point => point.x))), y: box.y + cameraScale * (pose.f - Math.min(...points.map(point => point.y))) }
       })() : undefined
       const text: Partial<Record<TextElement, Rect>> = {}
       for (const id of textElements) {
@@ -297,6 +299,12 @@ export default function CompositionEditor() {
           event.target.value = String(value)
           setDimensions(previous => ({ ...previous, [axis]: value }))
         }} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>)}
+      {frame?.diagnostics && <details>
+        <summary>Spatial diagnostics</summary>
+        <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          {JSON.stringify(frame.diagnostics, (_, value) => typeof value === 'number' ? Number(value.toFixed(5)) : value, 2)}
+        </pre>
+      </details>}
       <label><input type="checkbox" checked={guides} onChange={event => setGuides(event.target.checked)} /> Composition guides</label>
       {guides && <details><summary>Visible guides</summary>{guideNames.map(name => <label key={name}>
         <input type="checkbox" checked={shownGuides.has(name)} onChange={() => setShownGuides(previous => {

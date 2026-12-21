@@ -1,4 +1,5 @@
-import { rectUnion, typographyLayout, type TextMeasurement } from '../art-direction/typography'
+import { rectUnion, typographyLayout, type TextElement, type TextMeasurement } from '../art-direction/typography'
+import type { MaskGuide } from '../art-direction/render'
 import { numeric, type ResolvedComposition } from '../art-direction/model'
 import { placeCaption, type CaptionAlign, type CaptionEdge } from './caption-placement'
 import { familySections, type NavigationState } from './navigation'
@@ -7,6 +8,7 @@ import type { OrchestraPosition } from '../three/seating'
 export type GroupReference = Exclude<NavigationState, { level: 'orchestra' }>
 export type ExplorationTarget = NavigationState | { level: 'multiple'; groups: readonly GroupReference[] }
 export type Rect = { x: number; y: number; width: number; height: number }
+type FocusPlacement = { x: number; y: number; limits: Rect }
 export type Insets = { top: number; right: number; bottom: number; left: number }
 
 export const compositionDefaults = {
@@ -51,15 +53,17 @@ export function compositionRects(width: number, height: number, composition: Com
     width: Math.min(focus.width, Math.max(Math.min(185, focus.width), focus.width * numeric(authored, 'width'))),
     height: Math.min(focus.height, Math.max(Math.min(245, focus.height), focus.height * numeric(authored, 'height'))),
   } : focus
-  const fitted = authored ? {
-    ...area,
-    x: focus.x + clamp(focus.width * numeric(authored, 'x') - area.width / 2, 0, focus.width - area.width),
-    y: focus.y + clamp(focus.height * numeric(authored, 'y') - area.height / 2, 0, focus.height - area.height),
-  } : focus
+  const x = authored ? numeric(authored, 'x') : .5
+  const y = authored ? numeric(authored, 'y') : .5
+  const fitted = { ...area, x: focus.x + (focus.width - area.width) * x,
+    y: focus.y + (focus.height - area.height) * y }
   const pad = (authored?.padding as number | undefined) ?? (portrait ? settings.portraitPadding : settings.landscapePadding)
-  const padded = { x: fitted.x + fitted.width * pad, y: fitted.y + fitted.height * pad,
-    width: fitted.width * (1 - 2 * pad), height: fitted.height * (1 - 2 * pad) }
-  return { stage, safe, available: focus, ensemble: ensembleZone, focus: fitted, padded }
+  const inset = (rect: Rect) => ({ x: rect.x + rect.width * pad, y: rect.y + rect.height * pad,
+    width: rect.width * (1 - 2 * pad), height: rect.height * (1 - 2 * pad) })
+  // Focus width and height set the zoom budget. Place the actual fitted
+  // composition in the remaining safe space, even with a full-size budget.
+  const placement = authored && { x, y, limits: inset(focus) }
+  return { stage, safe, available: focus, ensemble: ensembleZone, focus: fitted, padded: inset(fitted), placement }
 }
 
 export function nodesForTarget(nodes: readonly OrchestraPosition[], target: ExplorationTarget) {
@@ -90,21 +94,62 @@ export type CompositionCaption = {
   text?: TextMeasurement[]
   offsetX?: number
   offsetY?: number
+  offsetUnit?: number
+  flow?: { elements: readonly { id: TextElement; rect: Rect }[]; align?: 'start' | 'center' | 'end' }
   size: Pick<Rect, 'width' | 'height'>
 }
 
-export type FocusDiagnostics = { bounds: Rect; label?: Rect; combined: Rect; position: [number, number, number]; zoom: number }
+export type FocusDiagnostics = { bounds: Rect; label?: Rect; combined: Rect; position: [number, number, number]; zoom: number
+  diagnostics?: {
+    group: NonNullable<ReturnType<typeof groupBounds>>
+    unit: number
+    profile: string
+    interpolation: number
+    illustration?: Rect
+    typography?: Rect
+    masks: MaskGuide[]
+    camera: { scale: number; translation: { x: number; y: number } }
+    illustrationToGroup?: number
+    typographyToGroup?: number
+  }
+}
 
 export function compositionCaptionPosition(bounds: Rect, caption: CompositionCaption) {
   const position = placeCaption(bounds, caption.size, caption.edge, caption.align, caption.gap)
   return { x: position.x + (caption.offsetX ?? 0), y: position.y + (caption.offsetY ?? 0) }
 }
 
+export function compositionCaptionLayout(group: Rect, caption: CompositionCaption) {
+  const scale = caption.offsetUnit ? Math.max(group.width, group.height) / caption.offsetUnit : 1
+  const offsetX = (caption.offsetX ?? 0) * scale
+  const offsetY = (caption.offsetY ?? 0) * scale
+  const title = caption.flow?.elements.find(item => item.id === 'title')?.rect
+  const titleHeightDelta = title ? title.height * (scale - 1) : 0
+  const size = title && caption.flow ? {
+    width: Math.max(...caption.flow.elements.map(item => item.rect.width * (item.id === 'title' ? scale : 1))),
+    height: caption.size.height + titleHeightDelta,
+  } : caption.size
+  const block = { ...compositionCaptionPosition(group, { ...caption, size, offsetX, offsetY }), ...size }
+  const measurements = caption.text?.map(item => item.id === 'title'
+    ? { ...item, width: item.width * scale, height: item.height * scale }
+    : item)
+  if (measurements) return { block, text: typographyLayout(group, block, measurements, offsetX, offsetY) }
+  const align = caption.flow?.align === 'center' ? .5 : caption.flow?.align === 'end' ? 1 : 0
+  const text = caption.flow && new Map(caption.flow.elements.map(({ id, rect }) => {
+    const itemScale = id === 'title' ? scale : 1
+    const width = rect.width * itemScale, height = rect.height * itemScale
+    const y = rect.y + (title && rect.y > title.y ? titleHeightDelta : 0)
+    return [id, { x: block.x + (size.width - width) * align, y: block.y + y, width, height }]
+  }))
+  return { block, text }
+}
+
 // The map lies in XY. Translate position and look-at by the same amount
 // so aiming at an offset screen rectangle never rotates the constellation.
 export function fitComposition(
   world: NonNullable<ReturnType<typeof groupBounds>>, stage: Rect, focus: Rect,
-  fov: number, overviewDistance: number, maxZoom: number, scale = 1, caption?: CompositionCaption,
+  fov: number, overviewDistance: number, maxZoom: number, scale = 1, caption?: CompositionCaption, canonical?: { group: Rect; framing: Rect },
+  placement?: FocusPlacement,
 ) {
   const midX = (world.left + world.right) / 2
   const midY = (world.bottom + world.top) / 2
@@ -121,12 +166,23 @@ export function fitComposition(
   const atDistance = (distance: number) => {
     const pixelsPerUnit = focalPixels / distance
     const projected = { x: 0, y: 0, width: width * pixelsPerUnit, height: height * pixelsPerUnit }
-    const block = caption && { ...compositionCaptionPosition(projected, caption), ...caption.size }
-    const text = caption?.text && block ? typographyLayout(projected, block, caption.text, caption.offsetX, caption.offsetY) : undefined
+    if (canonical) {
+      const factor = projected.width / canonical.group.width
+      const { framing } = canonical
+      const label = { x: framing.x * factor, y: framing.y * factor,
+        width: framing.width * factor, height: framing.height * factor }
+      return { projected, label, combined: rectUnion([projected, label]), pixelsPerUnit }
+    }
+    const { block, text } = caption ? compositionCaptionLayout(projected, caption) : {}
     const label = text ? (text.size ? rectUnion([...text.values()]) : undefined) : block
     return { projected, label, combined: label ? rectUnion([projected, label]) : projected, pixelsPerUnit }
   }
-  if (caption?.text) {
+  if (canonical) {
+    const combined = rectUnion([canonical.group, canonical.framing])
+    const factor = width / canonical.group.width
+    distance = Math.max(combined.width * factor * focalPixels / focus.width,
+      combined.height * factor * focalPixels / focus.height, overviewDistance / maxZoom, .2) / scale
+  } else if (caption?.text || caption?.offsetUnit) {
     distance = Math.max(width * focalPixels / focus.width, height * focalPixels / focus.height, overviewDistance / maxZoom, .2) / scale
     // At each candidate zoom, account for the actual measured screen-space text.
     let low = distance, high = distance * 64
@@ -140,8 +196,10 @@ export function fitComposition(
   }
   const fitted = atDistance(distance)
   const { pixelsPerUnit, projected, label } = fitted
-  const combined = { ...fitted.combined, x: focus.x + (focus.width - fitted.combined.width) / 2,
-    y: focus.y + (focus.height - fitted.combined.height) / 2 }
+  const limits = placement?.limits ?? focus
+  const combined = { ...fitted.combined,
+    x: limits.x + (limits.width - fitted.combined.width) * (placement?.x ?? .5),
+    y: limits.y + (limits.height - fitted.combined.height) * (placement?.y ?? .5) }
   const bounds = { ...projected, x: combined.x - fitted.combined.x, y: combined.y - fitted.combined.y }
   const center: [number, number, number] = [
     midX - (bounds.x + bounds.width / 2 - stage.width / 2) / pixelsPerUnit,

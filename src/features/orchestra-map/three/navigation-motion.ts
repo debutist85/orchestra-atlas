@@ -30,6 +30,7 @@ type Travel = {
   cameraDuration?: number
   departingLabel?: HTMLElement
   handoff?: () => void
+  onTravelProgress?: (progress: number) => void
 }
 
 // Discrete navigation only. Camera and navigation emphasis are presentation
@@ -58,15 +59,17 @@ export class NavigationMotion {
     const outgoingHeading = outgoingIdentity?.querySelector<HTMLElement>('.map-identity-departing')
     // Read the resting CSS after clearing any interrupted transition override.
     heading?.style.removeProperty('--identity-tracking')
+    heading?.removeAttribute('data-tracking-single-line')
     const headingStyle = heading ? getComputedStyle(heading) : undefined
     const restingTrackingPx = Number.parseFloat(headingStyle?.letterSpacing ?? '0') || 0
     // Resolve the original 0.18em expansion against the incoming font size.
     // A numeric tween avoids switching CSS units while the heading contracts.
-    const expandedTrackingPx = (Number.parseFloat(headingStyle?.fontSize ?? '0') || 0) * identityTrackingExpansionEm
+    const expandedTrackingPx = restingTrackingPx + (Number.parseFloat(headingStyle?.fontSize ?? '0') || 0) * identityTrackingExpansionEm
     outgoingHeading?.style.removeProperty('--identity-tracking')
+    outgoingHeading?.removeAttribute('data-tracking-single-line')
     const outgoingStyle = outgoingHeading ? getComputedStyle(outgoingHeading) : undefined
     const outgoingRestingTrackingPx = Number.parseFloat(outgoingStyle?.letterSpacing ?? '0') || 0
-    const outgoingExpandedTrackingPx = (Number.parseFloat(outgoingStyle?.fontSize ?? '0') || 0) * identityTrackingExpansionEm
+    const outgoingExpandedTrackingPx = outgoingRestingTrackingPx + (Number.parseFloat(outgoingStyle?.fontSize ?? '0') || 0) * identityTrackingExpansionEm
     if (ui) { ui.labels.inert = true; ui.actions.inert = true }
     let resolved = false
     const resolve = () => {
@@ -85,6 +88,8 @@ export class NavigationMotion {
         gsap.set(ui.actions, { y: 0 })
         heading?.style.removeProperty('--identity-tracking')
         outgoingHeading?.style.removeProperty('--identity-tracking')
+        heading?.removeAttribute('data-tracking-single-line')
+        outgoingHeading?.removeAttribute('data-tracking-single-line')
         delete ui.identity.dataset.traveling
         for (const button of ui.identity.querySelectorAll<HTMLButtonElement>('button.contextual-back')) button.disabled = false
         for (const button of ui.labels.querySelectorAll<HTMLElement>('[data-target]')) button.style.removeProperty('opacity')
@@ -97,11 +102,20 @@ export class NavigationMotion {
       request.values.forEach(value => Object.assign(value.target, value.values))
       resolve()
       restore()
+      request.onTravelProgress?.(1)
       request.update()
       ui?.settled()
       this.#finish = undefined
     }
     if (request.reduced) { this.#finish(); return }
+    // Tracking can expand beyond the measured slot. Keep resting single-line
+    // titles on that line for the duration of the animation.
+    if (heading && heading.offsetHeight <= Math.ceil(Number.parseFloat(headingStyle?.lineHeight ?? ''))) {
+      heading.dataset.trackingSingleLine = 'true'
+    }
+    if (outgoingHeading && outgoingHeading.offsetHeight <= Math.ceil(Number.parseFloat(outgoingStyle?.lineHeight ?? ''))) {
+      outgoingHeading.dataset.trackingSingleLine = 'true'
+    }
 
     const pose = { ...request.camera, progress: 0 }
     // Copy coordinates explicitly: Three.Vector3 properties are enumerable but
@@ -119,6 +133,7 @@ export class NavigationMotion {
           request.camera.x = pose.x + Math.sin(pose.progress * Math.PI) * drift
           request.camera.y = pose.y
           request.camera.z = pose.z
+          request.onTravelProgress?.(pose.progress)
           request.update()
         },
         onComplete: () => { resolve(); restore(); ui?.settled(); this.#finish = undefined },
@@ -134,26 +149,28 @@ export class NavigationMotion {
           gsap.set(incoming, { opacity: 0 })
           timeline.to(incoming, { opacity: 1, duration: navigationTiming.incomingDuration, ease: 'power2.out' }, navigationTiming.incomingResolve)
         }
-        // Both captions travel with the camera; the old one expands and fades
-        // while the destination contracts and brightens.
-        timeline.fromTo(ui.identity, { opacity: 0 }, { opacity: 1, duration: navigationTiming.travelDuration, ease: navigationTiming.travelEase }, navigationTiming.travelStart)
-        if (outgoingIdentity) timeline.fromTo(outgoingIdentity, { opacity: 1 }, { opacity: 0, duration: navigationTiming.travelDuration, ease: navigationTiming.travelEase }, navigationTiming.travelStart)
-        if (heading && !request.planar) {
+        timeline.fromTo(ui.identity, { opacity: 0 }, {
+          opacity: 1, duration: cameraDuration, ease: navigationTiming.travelEase,
+        }, navigationTiming.travelStart)
+        if (outgoingIdentity) timeline.fromTo(outgoingIdentity, { opacity: 1 }, {
+          opacity: 0, duration: cameraDuration, ease: navigationTiming.travelEase,
+        }, navigationTiming.travelStart)
+        if (heading) {
           const tracking = { px: expandedTrackingPx }
           heading.style.setProperty('--identity-tracking', `${tracking.px}px`)
           timeline.to(tracking, {
             px: restingTrackingPx,
-            duration: navigationTiming.travelDuration,
+            duration: cameraDuration,
             ease: navigationTiming.travelEase,
             onUpdate: () => { heading.style.setProperty('--identity-tracking', `${tracking.px}px`) },
           }, navigationTiming.travelStart)
         }
-        if (outgoingHeading && !request.planar) {
+        if (outgoingHeading) {
           const tracking = { px: outgoingRestingTrackingPx }
           outgoingHeading.style.setProperty('--identity-tracking', `${tracking.px}px`)
           timeline.to(tracking, {
             px: outgoingExpandedTrackingPx,
-            duration: navigationTiming.travelDuration,
+            duration: cameraDuration,
             ease: navigationTiming.travelEase,
             onUpdate: () => { outgoingHeading.style.setProperty('--identity-tracking', `${tracking.px}px`) },
           }, navigationTiming.travelStart)
@@ -189,10 +206,14 @@ export class NavigationMotion {
       this.#ui.actions.inert = false
       for (const element of [this.#ui.labels, this.#ui.identity, this.#ui.actions]) element?.style.removeProperty('opacity')
       this.#ui.actions.style.removeProperty('transform')
-      this.#ui.identity.querySelector('h1')?.style.removeProperty('--identity-tracking')
+      const heading = this.#ui.identity.querySelector('h1')
+      heading?.style.removeProperty('--identity-tracking')
+      heading?.removeAttribute('data-tracking-single-line')
       const outgoing = this.#ui.identity.parentElement?.querySelector<HTMLElement>('.map-context--outgoing')
       outgoing?.style.removeProperty('opacity')
-      outgoing?.querySelector<HTMLElement>('.map-identity-departing')?.style.removeProperty('--identity-tracking')
+      const outgoingHeading = outgoing?.querySelector<HTMLElement>('.map-identity-departing')
+      outgoingHeading?.style.removeProperty('--identity-tracking')
+      outgoingHeading?.removeAttribute('data-tracking-single-line')
       delete this.#ui.identity.dataset.traveling
       for (const button of this.#ui.identity.querySelectorAll<HTMLButtonElement>('button.contextual-back')) button.disabled = false
     }

@@ -37,8 +37,8 @@ const textFields = (id: TextElement): Field[] => {
     { ...select('targetPoint', 'Target anchor', anchorPoints), initial: above ? 'top-left' : 'bottom-left' },
     { ...select('elementPoint', 'Element anchor', anchorPoints), initial: above ? 'bottom-left' : 'top-left' },
     number('x', 'Group-relative X', 0, -2, 2), number('y', 'Group-relative Y', id === 'title' ? -.04 : 0, -2, 2),
-    number('scale', 'Font scale', 1, .35, 3), select('align', 'Text alignment', ['start', 'center', 'end'], true),
-    number('width', 'Maximum width', 1, .1, 3), number('lineHeight', 'Line height', 1.15, .8, 2.5, .01, true),
+    number('scale', 'Font scale', 1, .35, id === 'title' ? 6 : 3), select('align', 'Text alignment', ['start', 'center', 'end'], true),
+    number('width', 'Maximum width', 1, .1, id === 'title' ? 6 : 3), number('lineHeight', 'Line height', 1.15, .8, 2.5, .01, true),
     number('tracking', 'Letter spacing (em)', 0, -.1, .5, .01, true), number('opacity', 'Opacity', 1, 0, 1)]
 }
 export const sections = {
@@ -48,7 +48,7 @@ export const sections = {
     number('contrast', 'Contrast', 1, 0, 2), number('opacity', 'Opacity', .3, 0, 1, .01, true)],
   illustration: [{ ...select('anchor', 'Group anchor', anchorPoints), initial: 'center' }, number('x', 'Legacy horizontal offset', 0, -1.5, 1.5), number('y', 'Legacy vertical offset', 0, -1.5, 1.5),
     number('groupX', 'Group-relative X', 0, -2, 2), number('groupY', 'Group-relative Y', 0, -2, 2),
-    number('scale', 'Scale multiplier', 1, .1, 4), angle('rotation', 'Rotation offset'),
+    number('scale', 'Scale multiplier', 1, .1, 8), angle('rotation', 'Rotation offset'),
     toggle('flipX', 'Flip horizontally'), toggle('flipY', 'Flip vertically'),
     number('originX', 'Origin X', .5, 0, 1), number('originY', 'Origin Y', .5, 0, 1)],
   gradient: [select('mode', 'Gradient mask', ['original', 'off', 'custom']), angle('angle', 'Fade angle'),
@@ -120,7 +120,7 @@ export function inheritedValues(definitions: Definitions, key: string, profile: 
     : { ...definitions.default?.[profile]?.[section], ...definitions[key]?.[profile]?.[section] }
 }
 
-export const responsiveThresholds = { portrait: .85, landscape: 1.5 }
+export const responsiveThresholds = { portrait: .85, landscape: 4 / 3 }
 export function resolveComposition(definitions: Definitions, key: string, width: number, height: number, profile: PreviewProfile = 'auto') {
   if (!key || (profile === 'auto' && !definitions[key] && !definitions.default)) return undefined
   const ratio = width / Math.max(1, height)
@@ -145,7 +145,7 @@ export function resolveComposition(definitions: Definitions, key: string, width:
     }
     resolved[section] = values
   }
-  return { customText: textElements.some(id => profiles.some(side => Object.keys(inheritedValues(definitions, key, side, id)).length > 0)), sections: resolved, orientation: (t < .5 ? 'portrait' : 'landscape') as Orientation,
+  return { interpolation: t, customText: textElements.some(id => profiles.some(side => Object.keys(inheritedValues(definitions, key, side, id)).length > 0)), sections: resolved, orientation: (t < .5 ? 'portrait' : 'landscape') as Orientation,
     forced: profile !== 'auto' ? profile : undefined }
 }
 export type ResolvedComposition = NonNullable<ReturnType<typeof resolveComposition>>

@@ -1,12 +1,13 @@
 import { anchorPoint, rectUnion, type TextElement } from './typography'
 import type { CSSProperties } from 'react'
 import { numeric, type ResolvedComposition } from './model'
+import { designUnit } from './space'
 import type { Rect } from '../utils/composition'
 
-export function artworkStyle(art: ResolvedComposition, area: Rect, tintId: string): CSSProperties {
+export function artworkStyle(art: ResolvedComposition, tintId: string): CSSProperties {
   const { treatment, illustration, gradient } = art.sections
-  const x = numeric(illustration, 'x') * area.width
-  const y = numeric(illustration, 'y') * area.height
+  const x = numeric(illustration, 'x') * designUnit
+  const y = numeric(illustration, 'y') * designUnit
   const groupX = numeric(illustration, 'groupX')
   const groupY = numeric(illustration, 'groupY')
   const s = numeric(illustration, 'scale')
@@ -55,8 +56,10 @@ export function measureArtwork(image: HTMLImageElement | null, origin: { x: numb
   if (style.visibility === 'hidden' || Number(style.opacity) === 0) return
   const box = image.getBoundingClientRect()
   const matrix = new DOMMatrix(style.transform === 'none' ? undefined : style.transform)
+  const layer = image.closest('.map-identity-content')
+  const cameraScale = layer ? Number.parseFloat(image.ownerDocument.defaultView!.getComputedStyle(layer).getPropertyValue('--composition-camera-scale')) || 1 : 1
   return { x: box.x + box.width / 2 - origin.x, y: box.y + box.height / 2 - origin.y,
-    width: image.offsetWidth, height: image.offsetHeight, a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d }
+    width: image.offsetWidth, height: image.offsetHeight, a: matrix.a * cameraScale, b: matrix.b * cameraScale, c: matrix.c * cameraScale, d: matrix.d * cameraScale }
 }
 
 export type MaskReferences = { group: Rect; artwork?: ArtworkFrame; text: Partial<Record<TextElement, Rect>> }
@@ -120,4 +123,18 @@ export function migrateMask(values: Record<string, string | boolean | number>, g
     height: Number(values.height ?? .5) * (image ? image.height * Math.hypot(image.c, image.d) : area.height) / unit,
     rotation: ((Number(values.rotation ?? 0) + (image ? Math.atan2(image.b, image.a) * 180 / Math.PI : 0) + 540) % 360) - 180,
   }
+}
+
+// The image matrix is local to the composition layer. Its gradient is sized
+// against the same intrinsic-ratio box and inherits the same projection.
+export function localArtwork(image: HTMLImageElement | null, anchor: { x: number; y: number }): ArtworkFrame | undefined {
+  if (!image?.complete || !image.naturalWidth || !image.offsetWidth || !image.offsetHeight) return
+  const style = image.ownerDocument.defaultView!.getComputedStyle(image)
+  if (style.visibility === 'hidden' || Number(style.opacity) === 0) return
+  const width = image.offsetWidth, height = image.offsetHeight
+  const [ox, oy] = style.transformOrigin.split(' ').map(parseFloat)
+  const matrix = new DOMMatrix(style.transform === 'none' ? undefined : style.transform)
+  const center = matrix.transformPoint({ x: width / 2 - ox, y: height / 2 - oy })
+  return { x: anchor.x + ox + center.x, y: anchor.y + oy + center.y,
+    width, height, a: matrix.a, b: matrix.b, c: matrix.c, d: matrix.d }
 }

@@ -107,7 +107,7 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
       <div className="atlas-stage" ref={stage}>
         <div ref={safeArea} className="atlas-safe-area" aria-hidden="true" />
         <OrchestraMap height="100%" navigation={navigation} onNavigate={navigateTo} composition={composition}
-          artworkArea={rects.available} artFor={artFor} connectActivity={connectMapActivity} onReady={setReady} pinned={Boolean(pinnedEntry)}
+          artFor={artFor} connectActivity={connectMapActivity} onReady={setReady} pinned={Boolean(pinnedEntry)}
           onTogglePin={navigation.level !== 'orchestra' ? () => {
             if (pinnedEntry) setExiting(entries => [...entries, pinnedEntry])
             else setExiting(entries => entries.filter(entry => !sameNavigation(entry.group, navigation)))

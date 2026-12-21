@@ -97,14 +97,31 @@ try {
     },
     nonexistent: { landscape: { illustration: { scale: 4 } } },
   })
+  const enlarged = readDefinitions({ 'instrument:horn': {
+    landscape: { illustration: { scale: 8 }, title: { width: 6, scale: 6 } },
+    portrait: { illustration: { scale: 9 }, title: { width: 7, scale: 7 }, parent: { width: 7, scale: 7 } },
+  } })
+  assert.equal(resolveComposition(enlarged, 'instrument:horn', 1440, 900).sections.illustration.scale, 8)
+  assert.equal(enlarged['instrument:horn'].portrait.illustration.scale, 8)
+  assert.equal(resolveComposition(enlarged, 'instrument:horn', 1440, 900).sections.title.width, 6)
+  assert.equal(enlarged['instrument:horn'].portrait.title.width, 6)
+  assert.equal(enlarged['instrument:horn'].portrait.parent.width, 3)
+  assert.equal(resolveComposition(enlarged, 'instrument:horn', 1440, 900).sections.title.scale, 6)
+  assert.equal(enlarged['instrument:horn'].portrait.title.scale, 6)
+  assert.equal(enlarged['instrument:horn'].portrait.parent.scale, 3)
   assert.equal(authored.nonexistent, undefined)
   assert.deepEqual(readDefinitions({ 'family:strings': { landscape: {} } }), {})
-  const midpoint = resolveComposition(authored, 'instrument:violin', 1175, 1000)
+  const midpoint = resolveComposition(authored, 'instrument:violin', 131, 120)
+  const tabletLandscape = resolveComposition(authored, 'instrument:violin', 1024, 768)
+  assert.equal(tabletLandscape.interpolation, 1)
+  assert.deepEqual(tabletLandscape, resolveComposition(authored, 'instrument:violin', 1440, 900))
+  assert.equal(resolveComposition(authored, 'instrument:violin', 768, 1024).interpolation, 0)
+  assert.ok(resolveComposition(authored, 'instrument:violin', 1023, 768).interpolation < 1)
   assert.ok(Math.abs(midpoint.sections.illustration.x) < 1e-8)
   assert.ok(Math.abs(Math.abs(midpoint.sections.illustration.rotation) - 180) < 1e-8)
   assert.equal(midpoint.sections.treatment.brightness, 1.2)
   assert.equal(midpoint.sections.treatment.opacity, 1)
-  assert.equal(midpoint.sections.illustration.flipX, true)
+  assert.equal(tabletLandscape.sections.illustration.flipX, true)
   const forced = resolveComposition(authored, 'instrument:violin', 1800, 900, 'portrait')
   assert.equal(forced.sections.illustration.rotation, 170)
   const maskGroup = { x: 100, y: 120, width: 200, height: 100 }
@@ -145,6 +162,60 @@ try {
   assert.deepEqual(typographyLayout(group, block, cyclic), typographyLayout(group, block, [...cyclic].reverse()))
   const profile = readDefinitions({ 'family:strings': { portrait: { title: { x: .2 }, description: { visible: true } } } })
   assert.equal(resolveComposition(profile, 'family:strings', 390, 844).sections.title.x, .2)
+  const { compositionSpace, compositionCamera } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/space.ts')
+  for (const target of [...families, ...instruments]) {
+    const world = groupBounds(nodesForTarget(nodes, target))
+    const space = compositionSpace(world)
+    const framing = { x: -30, y: -90, width: 240, height: 75 }
+    for (const [width, height] of [[1440, 900], [1920, 1080], [2560, 1080], [3440, 1440], [390, 844]]) {
+      const { stage, padded } = compositionRects(width, height, {
+        settings: compositionDefaults, insets: { top: 40, right: 12, bottom: 60, left: 8 },
+        portrait: width < height, reserved: true,
+      })
+      const fit = fitComposition(world, stage, padded, config.camera.fov, 40, compositionDefaults.maxZoom,
+        compositionDefaults.selectionScale, undefined, { group: space.group, framing })
+      const [x, y, z] = fit.position
+      const camera = compositionCamera(stage, config.camera.fov, { x, y, z }, world.depth)
+      const label = space.toWorld(framing)
+      const epsilon = 1e-8
+      assert.ok(Math.abs(label.x * camera.scale + camera.translation.x - fit.label.x) < epsilon)
+      assert.ok(Math.abs(-label.y * camera.scale + camera.translation.y - fit.label.y) < epsilon)
+      assert.ok(Math.abs(label.width * camera.scale - fit.label.width) < epsilon)
+      assert.ok(Math.abs(label.height * camera.scale - fit.label.height) < epsilon)
+      assert.ok(fit.combined.x >= padded.x - epsilon && fit.combined.y >= padded.y - epsilon)
+      assert.ok(fit.combined.x + fit.combined.width <= padded.x + padded.width + epsilon)
+      assert.ok(fit.combined.y + fit.combined.height <= padded.y + padded.height + epsilon)
+    }
+  }
+  const horn = instruments.find(item => item.instrumentId === 'horn')
+  const hornWorld = groupBounds(nodesForTarget(nodes, horn))
+  const hornSpace = compositionSpace(hornWorld)
+  const canonical = { group: hornSpace.group, framing: { x: 0, y: -110, width: 200, height: 85 } }
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    const portrait = width < height
+    const orientation = portrait ? 'portrait' : 'landscape'
+    const frameAt = (x, y) => {
+      const art = resolveComposition({ 'instrument:horn': { [orientation]: { focus: { x, y } } } },
+        'instrument:horn', width, height)
+      const { stage, padded, placement } = compositionRects(width, height, {
+        settings: compositionDefaults, insets: { top: 40, right: 12, bottom: 60, left: 8 },
+        portrait, reserved: true, art,
+      })
+      return fitComposition(hornWorld, stage, padded, config.camera.fov, 40, compositionDefaults.maxZoom,
+        compositionDefaults.selectionScale, undefined, canonical, placement)
+    }
+    const center = frameAt(.5, .5)
+    const right = frameAt(.8, .5)
+    const down = frameAt(.5, .8)
+    assert.ok(right.combined.x > center.combined.x)
+    assert.equal(right.combined.y, center.combined.y)
+    assert.ok(down.combined.y > center.combined.y)
+    assert.equal(down.combined.x, center.combined.x)
+    assert.equal(right.zoom, center.zoom)
+    assert.equal(down.zoom, center.zoom)
+    assert.equal(right.bounds.width, center.bounds.width)
+    assert.equal(down.bounds.height, center.bounds.height)
+  }
   console.log('Passed six responsive compositions, centered group and union framing, zoom cap, deterministic return, miniatures, ensemble deduplication, and responsive art direction.')
 } finally {
   await server.close()

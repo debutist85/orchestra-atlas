@@ -46,6 +46,7 @@ export async function verifyNavigationMotion(server, readSelection) {
     const dimCamera = { x: 0, y: 0, z: 30 }
     const dimCenter = { x: 0, y: 0, z: 0 }
     const dimming = { emphasis: 0 }
+    let suppressionProgress = 0
     dimMotion.travel({
       from: orchestra, to: woodwinds,
       camera: dimCamera, center: dimCenter,
@@ -53,25 +54,30 @@ export async function verifyNavigationMotion(server, readSelection) {
       destinationCenter: { x: 2, y: 4, z: 0 },
       values: [{ target: dimming, values: { emphasis: -1 }, focused: false }],
       reduced: false, update: () => {},
+      onTravelProgress: progress => { suppressionProgress = progress },
     })
     await sleep(280)
     const cameraProgress = (30 - dimCamera.z) / 15
     const dimProgress = -dimming.emphasis
     assert.ok(cameraProgress > 0.05 && cameraProgress < 0.7, 'Camera should still be traveling')
     assert.ok(Math.abs(cameraProgress - dimProgress) < 0.08, 'Dimming must share the camera travel curve')
+    assert.ok(Math.abs(cameraProgress - suppressionProgress) < 1e-6, 'Suppression must use camera travel progress')
     await sleep(700)
     assert.ok(Math.abs(dimming.emphasis + 1) < 1e-4)
+    assert.equal(suppressionProgress, 1)
     dimMotion.dispose()
   }
   const camera = { x: 0, y: 0, z: 30 }
   const center = { x: 0, y: 0, z: 0 }
   const emphasis = { value: 0 }
   let frames = 0
+  let suppressionProgress = 1
   const selectionBeforeMotion = readSelection()
   const travel = (from, to, destination, reduced = false) => motion.travel({
     from, to, camera, center, destination, destinationCenter: { x: destination.x, y: destination.y, z: 0 },
     values: [{ target: emphasis, values: { value: to.level === 'orchestra' ? 0 : 1 }, focused: true }],
     reduced, update: () => frames++,
+    onTravelProgress: progress => { suppressionProgress = progress },
   })
   travel(orchestra, woodwinds, { x: 2, y: 4, z: 15 })
   await sleep(250)
@@ -104,6 +110,7 @@ export async function verifyNavigationMotion(server, readSelection) {
   travel(flute, orchestra, { x: 0, y: 0, z: 30 })
   motion.finish()
   assert.deepEqual(camera, { x: 0, y: 0, z: 30 }, 'Resize/preference changes settle the latest destination')
+  assert.equal(suppressionProgress, 1, 'Forced settlement completes the suppression fade')
   travel(orchestra, woodwinds, { x: 2, y: 4, z: 15 })
   motion.dispose()
   const disposed = { ...camera }

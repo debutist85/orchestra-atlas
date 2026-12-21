@@ -1,8 +1,8 @@
+import { designLength } from '../art-direction/space'
 import type { TextElement } from '../art-direction/typography'
 import { instrumentDescriptions } from '../instrument-descriptions'
 import { artworkStyle, tintMatrix } from '../art-direction/render'
 import { type ResolvedComposition } from '../art-direction/model'
-import { type Rect } from '../utils/composition'
 import type { CompositionFrame } from '../utils/composition'
 import { BackArrow } from './BackArrow'
 import { labelCornerFor } from '../utils/entity-layout'
@@ -56,14 +56,14 @@ function artworkSizes(width: string | undefined) {
   return width && width !== 'auto' ? width : undefined
 }
 
-function IdentityFigure({ state, art, area, onLoad }: Readonly<{ state: NavigationState; art?: ResolvedComposition; area?: Rect; onLoad?: () => void }>) {
+function IdentityFigure({ state, art, orientation: composedOrientation, onLoad }: Readonly<{ state: NavigationState; art?: ResolvedComposition; orientation?: 'portrait' | 'landscape'; onLoad?: () => void }>) {
   const filterId = useId()
   const figures = identityFigures(state)
   const { landscape, portrait } = figures
   if (!landscape && !portrait) return null
-  const orientation = art?.forced || (landscape && portrait) ? undefined : landscape ? 'landscape' : 'portrait'
-  const primary = ((art?.forced && figures[art.forced]) || landscape || portrait)!
-  const style = art && area ? artworkStyle(art, area, filterId) : undefined
+  const orientation = composedOrientation || (landscape && portrait) ? undefined : landscape ? 'landscape' : 'portrait'
+  const primary = ((composedOrientation && figures[composedOrientation]) || landscape || portrait)!
+  const style = art ? artworkStyle(art, filterId) : undefined
   const treatment = art?.sections.treatment
   const instrument = state.level === 'instrument' ? familyInstruments(orchestraSceneConfig, state.familyId)
     .find(group => group.instrument === state.instrumentId) : undefined
@@ -77,7 +77,7 @@ function IdentityFigure({ state, art, area, onLoad }: Readonly<{ state: Navigati
       style={style}
       src={primary.src}
       srcSet={artworkSrcSet(primary.src)}
-      sizes={artworkSizes(primary.width)}
+      sizes={artworkSizes(primary.width && composedOrientation ? designLength(primary.width, composedOrientation) : primary.width)}
       alt=""
       aria-hidden="true"
       decoding="async"
@@ -90,7 +90,7 @@ function IdentityFigure({ state, art, area, onLoad }: Readonly<{ state: Navigati
     {treatment?.tint && <svg aria-hidden="true" width="0" height="0" className="absolute pointer-events-none">
       <filter id={filterId} colorInterpolationFilters="sRGB"><feColorMatrix values={tintMatrix(color, Number(treatment.strength))} /></filter>
     </svg>}
-    {art?.forced || !landscape || !portrait || landscape.src === portrait.src ? image : <picture>
+    {composedOrientation || !landscape || !portrait || landscape.src === portrait.src ? image : <picture>
       <source media="(orientation: portrait)" srcSet={artworkSrcSet(portrait.src) ?? portrait.src} sizes={artworkSizes(portrait.width)} />
       {image}
     </picture>}
@@ -111,12 +111,15 @@ const mapConfig = {
 
 const listeningMapConfig = { ...orchestraSceneConfig, showConductor: false }
 
-function captionStyle(state: NavigationState, art?: ResolvedComposition): CSSProperties {
+function captionStyle(state: NavigationState, art?: ResolvedComposition, profile?: 'portrait' | 'landscape'): CSSProperties {
   const variables = identityLayoutVariables(state)
   const typography = art?.sections.typography
-  if (art?.forced) for (const [key, value] of Object.entries(variables)) {
-    const prefix = `--identity-${art.forced}-`
-    if (key.startsWith(prefix)) variables[key.replace(prefix, `--identity-${art.forced === 'landscape' ? 'portrait' : 'landscape'}-`)] = value
+  if (profile) for (const [key, value] of Object.entries(variables)) {
+    const prefix = `--identity-${profile}-`
+    if (key.startsWith(`${prefix}figure-`)) {
+      variables[key] = designLength(value, profile)
+      variables[key.replace(prefix, `--identity-${profile === 'landscape' ? 'portrait' : 'landscape'}-`)] = variables[key]
+    }
   }
   return { ...variables, '--art-title-scale': typography?.scale,
     '--art-text-align': typography?.align, '--art-text-spacing': typography ? `${typography.spacing}px` : undefined } as CSSProperties
@@ -129,10 +132,15 @@ function textStyle(art: ResolvedComposition | undefined, id: TextElement): CSSPr
     display: values.visible && Number(values.opacity) > 0 ? undefined : 'none', opacity: Number(values.opacity),
     textAlign: values.align as CSSProperties['textAlign'],
     lineHeight: values.lineHeight as number | undefined,
-    letterSpacing: values.tracking === undefined ? undefined : `${values.tracking}em`,
+    ...(values.tracking === undefined ? {} : id === 'title'
+      ? { '--identity-resting-tracking': `${values.tracking}em` }
+      : { letterSpacing: `${values.tracking}em` }),
     pointerEvents: Number(values.opacity) === 0 ? 'none' : undefined,
   }
 }
+
+// Hide the caption switches until group selection has a dedicated ensemble interaction.
+const showEnsemblePin = false
 
 function EnsemblePin({ pinned, onToggle, art }: { pinned: boolean; onToggle?: () => void; art?: ResolvedComposition }) {
   return (
@@ -155,14 +163,13 @@ export type OrchestraMapProps = {
   composition?: CompositionFrame
   connectActivity?: (scene: OrchestraScene) => () => void
   onReady?: (ready: boolean) => void
-  artworkArea?: Rect
-  artFor?: (state: NavigationState) => ResolvedComposition | undefined
+    artFor?: (state: NavigationState) => ResolvedComposition | undefined
   pinned?: boolean
   onTogglePin?: () => void
 }
 
 export function OrchestraMap({ initialNavigation = rootNavigation, navigation: controlledNavigation, onNavigate,
-  height, debug: initialDebug = false, composition, connectActivity, onReady, artworkArea, artFor, pinned = false, onTogglePin }: Readonly<OrchestraMapProps> = {}) {
+  height, debug: initialDebug = false, composition, connectActivity, onReady, artFor, pinned = false, onTogglePin }: Readonly<OrchestraMapProps> = {}) {
   const [localNavigation, setLocalNavigation] = useState(initialNavigation)
   const canonicalNavigation = controlledNavigation ?? localNavigation
   const navigateTo = useCallback((state: NavigationState) => {
@@ -203,6 +210,9 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
   const activeArt = composition?.art
   const identityTransitioning = !sameNavigation(navigation, canonicalNavigation)
   const departingArt = identityTransitioning ? artFor?.(navigation) : undefined
+  const defaultProfile = composition ? (composition.portrait ? 'portrait' : 'landscape') : undefined
+  const activeProfile = canonicalNavigation.level !== 'orchestra' ? activeArt?.orientation ?? defaultProfile : undefined
+  const departingProfile = navigation.level !== 'orchestra' ? departingArt?.orientation ?? defaultProfile : undefined
   const restingPin = useRef(false)
   const [outgoingPinned, setOutgoingPinned] = useState(false)
   useLayoutEffect(() => {
@@ -569,9 +579,10 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
         <div ref={identityRef} className={`map-context pointer-events-none absolute inset-0 z-[1] block select-none${identityTransitioning ? ' map-context--incoming' : ''}`} inert={!uiReady}
           data-custom-text={activeArt?.customText || undefined}
           data-artwork-anchor={activeArt?.sections.illustration.anchor}
-          data-text-layout={activeArt?.customText ? JSON.stringify(activeArt.sections) : undefined}
+          data-composition-profile={activeProfile}
+          data-text-layout={activeArt ? JSON.stringify(activeArt.sections) : undefined}
           data-caption-layout={canonicalNavigation.level === 'orchestra' ? undefined : 'bounds'}
-          style={captionStyle(canonicalNavigation, activeArt)}>
+          style={captionStyle(canonicalNavigation, activeArt, activeProfile)}>
           <div className="map-identity-content absolute top-0 left-0 w-max">
             <div className="map-identity-stack contents">
             {canonicalNavigation.level !== 'orchestra' && (
@@ -584,11 +595,11 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
               </button>
             )}
             <h1 data-map-text="title" style={textStyle(activeArt, 'title')} className="pointer-events-auto focus:outline-none relative z-[1] m-0 p-0 font-identity text-(length:--identity-size) leading-[0.92] font-normal text-[hsl(230_40%_80%)] text-center normal-case whitespace-nowrap" ref={contextRef} tabIndex={-1}>{identityCaptionFor(canonicalNavigation)}</h1>
-            {canonicalNavigation.level !== 'orchestra' && onTogglePin && <EnsemblePin art={activeArt} pinned={pinned} onToggle={onTogglePin} />}
+            {showEnsemblePin && canonicalNavigation.level !== 'orchestra' && onTogglePin && <EnsemblePin art={activeArt} pinned={pinned} onToggle={onTogglePin} />}
             {activeArt?.customText && canonicalNavigation.level === 'instrument' && instrumentDescriptions[canonicalNavigation.instrumentId] &&
               <p data-map-text="description" className="map-composition-description" style={textStyle(activeArt, 'description')}>{instrumentDescriptions[canonicalNavigation.instrumentId]}</p>}
             </div>
-            <IdentityFigure state={canonicalNavigation} art={activeArt} area={artworkArea} onLoad={() => sceneRef.current?.refreshAnnotationLayout()} />
+            <IdentityFigure state={canonicalNavigation} art={activeArt} orientation={activeProfile} onLoad={() => sceneRef.current?.refreshAnnotationLayout()} />
           </div>
           {canonicalNavigation.level === 'family' && (
             <nav className="map-identity-targets" aria-label={`${familyName(orchestraSceneConfig, canonicalNavigation.familyId)} instruments`}
@@ -607,19 +618,20 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
         {identityTransitioning && (
           <div className="map-context pointer-events-none absolute inset-0 z-[1] block select-none map-context--outgoing" aria-hidden="true" inert
             data-custom-text={departingArt?.customText || undefined}
-          data-artwork-anchor={departingArt?.sections.illustration.anchor}
-            data-text-layout={departingArt?.customText ? JSON.stringify(departingArt.sections) : undefined}
+            data-artwork-anchor={departingArt?.sections.illustration.anchor}
+            data-composition-profile={departingProfile}
+            data-text-layout={departingArt ? JSON.stringify(departingArt.sections) : undefined}
             data-caption-layout={navigation.level === 'orchestra' ? undefined : 'bounds'}
-            style={captionStyle(navigation, departingArt)}>
+            style={captionStyle(navigation, departingArt, departingProfile)}>
             <div className="map-identity-content absolute top-0 left-0 w-max">
               <div className="map-identity-stack contents">
               {navigation.level !== 'orchestra' && <span data-map-text="parent" style={textStyle(departingArt, 'parent')} className="contextual-back pointer-events-auto relative z-[2] box-border inline-flex items-center gap-[0.45em] border-0 bg-transparent p-0 font-sans text-[14px] leading-none tracking-[0.1em] text-navigation uppercase cursor-pointer hover:text-white focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]"><BackArrow />{navigation.level === 'family' ? 'Orchestra' : familyName(orchestraSceneConfig, navigation.familyId)}</span>}
               <div data-map-text="title" style={textStyle(departingArt, 'title')} className="map-identity-departing relative z-[1] m-0 p-0 font-identity text-(length:--identity-size) leading-[0.92] font-normal text-[hsl(230_40%_80%)] text-center normal-case whitespace-nowrap">{identityCaptionFor(navigation)}</div>
-              {composition && navigation.level !== 'orchestra' && <EnsemblePin art={departingArt} pinned={outgoingPinned} />}
+              {showEnsemblePin && composition && navigation.level !== 'orchestra' && <EnsemblePin art={departingArt} pinned={outgoingPinned} />}
               {departingArt?.customText && navigation.level === 'instrument' && instrumentDescriptions[navigation.instrumentId] &&
                 <p data-map-text="description" className="map-composition-description" style={textStyle(departingArt, 'description')}>{instrumentDescriptions[navigation.instrumentId]}</p>}
               </div>
-              <IdentityFigure state={navigation} art={departingArt} area={artworkArea} />
+              <IdentityFigure state={navigation} art={departingArt} orientation={departingProfile} />
             </div>
           </div>
         )}

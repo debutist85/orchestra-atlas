@@ -1,6 +1,7 @@
-import { anchorPoint, textElements, typographyLayout, type TextMeasurement } from '../art-direction/typography'
-import { measureArtwork, suppressionEllipses } from '../art-direction/render'
-import { compositionCaptionPosition, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame } from '../utils/composition'
+import { compositionCamera, compositionSpace, designUnit } from '../art-direction/space'
+import { anchorPoint, rectUnion, textElements, type TextMeasurement } from '../art-direction/typography'
+import { localArtwork, suppressionEllipses } from '../art-direction/render'
+import { compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type Rect } from '../utils/composition'
 import * as THREE from 'three'
 import { gsap } from 'gsap'
 import { labelCornerFor, layoutEntities, pickEntityNearMarks, union, type EntityLayout } from '../utils/entity-layout'
@@ -108,6 +109,9 @@ export class OrchestraScene {
   readonly #outputPass: OutputPass
   readonly #antialiasPass: ShaderPass
   readonly #resizeObserver: ResizeObserver
+  #resizedWidth = 0
+  #resizedHeight = 0
+  #refitAfterTravel = false
   #multisampleCounts: number[] | null = null
   #group = new THREE.Group()
   #controls: OrbitControls | null = null
@@ -158,13 +162,22 @@ export class OrchestraScene {
   #labelLayoutDirty = true
   #composition: CompositionFrame | undefined
   readonly #suppression = new Map<string, number>()
+  readonly #suppressionDestination = new Map<string, number>()
+  readonly #suppressionFrom = new Map<string, number>()
+  #suppressionProgress = 1
+  #renderedSuppressionProgress = 1
   readonly #maskPose = new THREE.Vector3(Infinity, Infinity, Infinity)
   #maskFrame: CompositionFrame | undefined
   #maskNavigation: NavigationState | undefined
   #maskWidth = 0
   #maskHeight = 0
   #captionMeasurements = new WeakMap<HTMLElement, CompositionCaption>()
-  #textElements = new WeakMap<HTMLElement, { node: HTMLElement; x: number; y: number; id: TextMeasurement['id'] }[]>()
+  #canonicalLayouts = new WeakMap<HTMLElement, {
+    space: ReturnType<typeof compositionSpace>; caption: CompositionCaption
+    elements: { node: HTMLElement; id: TextMeasurement['id']; rect: Rect }[]
+    anchor: { x: number; y: number }; artwork?: ReturnType<typeof localArtwork>
+  }>()
+  #destinationFrame?: FocusDiagnostics
   #cameraCenter = new THREE.Vector3()
   #cameraDestination = new THREE.Vector3()
   #centerDestination = new THREE.Vector3()
@@ -337,7 +350,11 @@ export class OrchestraScene {
     light.position.set(-8, 12, 5)
     this.#scene.add(light)
     this.#rebuild()
-    this.#resizeObserver = new ResizeObserver(this.#resize)
+    this.#resizeObserver = new ResizeObserver(() => {
+      if (this.#container.clientWidth !== this.#resizedWidth || this.#container.clientHeight !== this.#resizedHeight) {
+        this.#resize(true)
+      }
+    })
     this.#resizeObserver.observe(container)
     this.#resize()
   }
@@ -776,14 +793,17 @@ export class OrchestraScene {
     )
   }
 
-  #resize = () => {
+  #resize(preserveTravel = false) {
     const width = this.#container.clientWidth
     const height = this.#container.clientHeight
     if (!width || !height) return
+    this.#resizedWidth = width
+    this.#resizedHeight = height
     this.#labelLayoutDirty = true
     this.#captionMeasurements = new WeakMap()
     this.#loadingPhasesDirty = true
-    this.#motion.finish()
+    const traveling = preserveTravel && Boolean(this.#annotationUI?.identity.dataset.traveling)
+    if (!traveling) this.#motion.finish()
     this.#experienceCameraTimeline?.kill()
     this.#floor?.setVisible(!this.#experienceOverview)
     this.#applyRenderQuality(width, height)
@@ -791,6 +811,17 @@ export class OrchestraScene {
     this.#camera.fov = this.#config.camera.fov
     this.#camera.clearViewOffset()
     this.#camera.updateProjectionMatrix()
+    if (traveling) {
+      this.#refitAfterTravel = true
+      this.#scheduleFrame()
+      return
+    }
+    this.#applyResizedFocus(width, height)
+    this.#renderScene(true)
+  }
+
+  #applyResizedFocus(width: number, height: number) {
+    this.#refitAfterTravel = false
     this.#updateCameraFocus()
     const presentationFocus = this.#experienceOverview
       ? contextualOverviewFocus(
@@ -805,7 +836,6 @@ export class OrchestraScene {
     this.#camera.position.copy(presentationFocus.position)
     this.#cameraCenter.copy(presentationFocus.center)
     this.#camera.lookAt(this.#cameraCenter)
-    this.#renderScene(true)
   }
 
   // Per-instance metadata exposes focus and the zoom-derived mix without
@@ -830,6 +860,7 @@ export class OrchestraScene {
   bindMotionUI(ui: MotionUI) {
     this.#annotationUI = ui
     this.#motion.bind({ ...ui, settled: () => {
+      if (this.#refitAfterTravel) this.#applyResizedFocus(this.#container.clientWidth, this.#container.clientHeight)
       this.#labelLayoutDirty = true
       this.#scheduleFrame()
       this.#refreshCaptionFit()
@@ -943,6 +974,11 @@ export class OrchestraScene {
   }
 
   refreshAnnotationLayout() {
+    const identity = this.#annotationUI?.identity
+    const layout = identity && this.#canonicalLayouts.get(identity)
+    if (identity && layout) {
+      layout.artwork = localArtwork(identity.querySelector<HTMLImageElement>('.map-identity-figure'), layout.anchor)
+    }
     this.#maskFrame = undefined
     this.#labelLayoutDirty = true
     this.#scheduleFrame()
@@ -1009,11 +1045,15 @@ export class OrchestraScene {
   }
 
   setNavigation(state: NavigationState, composition?: CompositionFrame) {
-    const adjustingArt = this.#initializedNavigation && this.#composition !== composition &&
-      Boolean(this.#composition?.art || composition?.art) && sameNavigation(state, this.#navigation)
-      && !this.#annotationUI?.identity.dataset.traveling
+    const updatingComposition = this.#initializedNavigation && this.#composition !== composition &&
+      Boolean(this.#composition || composition) && this.#composition?.groups === composition?.groups
+      && sameNavigation(state, this.#navigation)
     this.#composition = composition
-    if (adjustingArt) {
+    if (updatingComposition && this.#annotationUI?.identity.dataset.traveling) {
+      this.#refitAfterTravel = true
+      return
+    }
+    if (updatingComposition) {
       this.#updateCameraFocus()
       this.#camera.position.copy(this.#cameraDestination)
       this.#cameraCenter.copy(this.#centerDestination)
@@ -1023,6 +1063,7 @@ export class OrchestraScene {
       return
     }
     this.#entityLayouts = []
+    if (!sameNavigation(state, this.#navigation)) this.#canonicalLayouts = new WeakMap()
     const previous = this.#navigation
     const interaction = this.#config.visuals.interaction
     const familyEmphasis = (interaction.familyIntensity - interaction.neutralIntensity)
@@ -1056,11 +1097,19 @@ export class OrchestraScene {
     this.#labelHoveredInstrument = undefined
     this.setHoveredSections([])
     this.#setMapHoveredSection(null)
+    const heading = this.#annotationUI?.identity.querySelector('h1')
+    heading?.style.removeProperty('--identity-tracking')
+    heading?.removeAttribute('data-tracking-single-line')
     this.#updateCameraFocus()
     const reduced = this.#motionPreference.matches || this.#debug || !this.#initializedNavigation
     this.#labelNavigation = reduced ? state : previous
     this.#travelingTargetId = reduced ? undefined : travelingTargetId(previous, state)
     this.#labelsFollowTravel = !reduced
+    // Keep the last rendered suppression when travel is interrupted. The
+    // destination mask is derived separately from its canonical geometry.
+    this.#suppressionFrom.clear()
+    if (!reduced) for (const [id, opacity] of this.#suppression) this.#suppressionFrom.set(id, opacity)
+    this.#suppressionProgress = reduced ? 1 : 0
     const departingLabel = this.#travelingTargetId
       ? this.#annotationUI?.labels.querySelector<HTMLElement>(`[data-target="${this.#travelingTargetId}"]`) ?? undefined
       : undefined
@@ -1076,6 +1125,7 @@ export class OrchestraScene {
       planar: Boolean(composition),
       cameraDuration: composition?.settings.cameraDuration,
       departingLabel,
+      onTravelProgress: progress => { this.#suppressionProgress = progress },
       handoff: () => {
         this.#labelNavigation = state
         this.#ghostFocusNavigation = state
@@ -1152,62 +1202,74 @@ export class OrchestraScene {
     return { ...config, gap: resolveCaptionGap(config.edge, config.gap, { width, height }), safe, size: { width: content.offsetWidth, height: content.offsetHeight } }
   }
 
-  #measureCompositionCaption(state: NavigationState, element: HTMLElement | null | undefined, width: number, height: number, groupUnit?: number) {
+  #measureCompositionCaption(state: NavigationState, element: HTMLElement | null | undefined) {
     if (state.level === 'orchestra' || !element || !this.#composition) return
     const content = element.querySelector<HTMLElement>('.map-identity-content')
     if (!content) return
-    const composition = this.#composition
-    const { padded } = compositionRects(width, height, composition)
-    const anchor = composedCaptionAnchor(state, composition.art?.forced ?? (composition.portrait ? 'portrait' : 'landscape'))
-    const typography = composition.art?.sections.typography
+    const profile = element.dataset.compositionProfile === 'portrait' ? 'portrait' : 'landscape'
+    const width = this.#container.clientWidth, height = this.#container.clientHeight
+    const { available } = compositionRects(width, height, this.#composition)
+    const anchor = composedCaptionAnchor(state, profile)
+    content.style.setProperty('--composition-group-unit', `${designUnit}px`)
     const authored = element.dataset.textLayout ? JSON.parse(element.dataset.textLayout) : undefined
+    const typography = authored?.typography
+    const customText = element.dataset.customText === 'true'
+    const { edge } = anchor
+    const horizontal = edge === 'left' || edge === 'right'
+    const widthShare = (typography?.width as number | undefined) ?? 1
+    const maxWidth = Math.max(1, available.width * (horizontal ? .48 : .95))
+    content.style.setProperty('--caption-max-width', `${Math.min(maxWidth, Math.max(148, widthShare * 520))}px`)
     const text: TextMeasurement[] = []
-    const elements: { node: HTMLElement; x: number; y: number; id: TextMeasurement['id'] }[] = []
-    if (authored) {
-      const unit = groupUnit ?? Math.min(padded.width, padded.height) * .5
-      for (const id of textElements) {
-        const node = content.querySelector<HTMLElement>(`[data-map-text="${id}"]`)
-        if (!node) continue
-        const options = authored[id]
-        const baseScale = id === 'title' ? .19 * Number(authored.typography.scale) : id === 'description' ? .041 : .037
-        node.style.setProperty('--element-font-size', `${THREE.MathUtils.clamp(unit * baseScale * options.scale, id === 'title' ? 21 : 12, Math.max(21, padded.height * (id === 'title' ? .17 : .075)))}px`)
-        node.style.setProperty('--element-max-width', `${Math.min(padded.width * .86, Math.max(Math.min(135, padded.width), options.width * unit))}px`)
-        if (!options.visible || options.opacity <= 0) continue
-        text.push({ id, width: node.offsetWidth, height: node.offsetHeight, target: options.target,
-          targetPoint: options.targetPoint, elementPoint: options.elementPoint, x: options.x, y: options.y })
-        elements.push({ node, id, x: node.offsetLeft, y: node.offsetTop })
+    const nodes = textElements.flatMap(id => {
+      const node = content.querySelector<HTMLElement>(`[data-map-text="${id}"]`)
+      if (!node) return []
+      const options = customText && authored?.[id]
+      if (options) {
+        node.style.setProperty('--element-font-scale', String(options.scale))
+        node.style.setProperty('--element-max-width', `${options.width * designUnit}px`)
+      } else {
+        node.style.removeProperty('--element-font-scale')
+        node.style.removeProperty('--element-max-width')
+        node.style.removeProperty('--element-x')
+        node.style.removeProperty('--element-y')
       }
-      this.#textElements.set(element, elements)
-    }
+      return [{ id, node, options }]
+    })
+    const elements = nodes.flatMap(({ id, node, options }) => {
+      const rect = { x: node.offsetLeft, y: node.offsetTop, width: node.offsetWidth, height: node.offsetHeight }
+      if (!rect.width || !rect.height) return []
+      if (options) text.push({ id, width: rect.width, height: rect.height, target: options.target,
+        targetPoint: options.targetPoint, elementPoint: options.elementPoint, x: options.x, y: options.y })
+      return [{ node, id, rect }]
+    })
 
-    const measure = (edge: CompositionCaption['edge']) => {
-      const horizontal = edge === 'left' || edge === 'right'
-      const widthShare = (typography?.width as number | undefined) ?? 1
-      const maxWidth = Math.max(1, padded.width * (horizontal ? .48 : 1))
-      const limitedWidth = Math.min(maxWidth, Math.max(148, widthShare * padded.width))
-      content.style.setProperty('--caption-max-width', `${limitedWidth}px`)
-      if (typography) {
-        const titleRoom = Math.max(18, (padded.height - 88 - Number(typography.spacing) * 2) / 3)
-        content.style.setProperty('--art-title-limit', `${titleRoom}px`)
-      } else content.style.removeProperty('--art-title-limit')
-      const gap = Math.min(Math.max(8, resolveCaptionGap(edge, anchor.gap, { width, height })),
-        (horizontal ? padded.width : padded.height) * 0.1)
-      const size = { width: content.offsetWidth, height: content.offsetHeight }
-      const limitX = Math.max(0, (padded.width - size.width - (horizontal ? gap : 0)) * .45)
-      const limitY = Math.max(0, (padded.height - size.height - (horizontal ? 0 : gap)) * .45)
-      const shiftX = THREE.MathUtils.clamp((Number(typography?.x) || 0) * padded.width, -limitX, limitX)
-      const shiftY = THREE.MathUtils.clamp((Number(typography?.y) || 0) * padded.height, -limitY, limitY)
-      return { edge, align: anchor.align, gap, size, text: authored ? text : undefined,
-        offsetX: edge === 'left' ? Math.min(0, shiftX) : edge === 'right' ? Math.max(0, shiftX) : shiftX,
-        offsetY: edge === 'top' ? Math.min(0, shiftY) : edge === 'bottom' ? Math.max(0, shiftY) : shiftY }
-
-    }
-    let caption = measure(anchor.edge)
-    if ((caption.edge === 'left' || caption.edge === 'right') && caption.size.height > padded.height * 0.8) {
-      caption = measure('top')
-    }
+    const gap = Math.min(Math.max(8, resolveCaptionGap(edge, anchor.gap, { width, height })),
+      (horizontal ? available.width : available.height) * 0.1)
+    const size = { width: content.offsetWidth, height: content.offsetHeight }
+    const shiftX = (Number(typography?.x) || 0) * designUnit * 1.3
+    const shiftY = (Number(typography?.y) || 0) * designUnit
+    const caption: CompositionCaption = { edge, align: anchor.align, gap, size, text: customText ? text : undefined, offsetUnit: designUnit,
+      flow: { elements, align: typography?.align },
+      offsetX: edge === 'left' ? Math.min(0, shiftX) : edge === 'right' ? Math.max(0, shiftX) : shiftX,
+      offsetY: edge === 'top' ? Math.min(0, shiftY) : edge === 'bottom' ? Math.max(0, shiftY) : shiftY }
     this.#captionMeasurements.set(element, caption)
-    return caption
+    return { caption, elements }
+  }
+
+  #resolveCompositionLayout(state: NavigationState, element: HTMLElement, world: NonNullable<ReturnType<typeof groupBounds>>) {
+    const measured = this.#measureCompositionCaption(state, element)
+    if (!measured) return
+    const { caption, elements } = measured
+    const space = compositionSpace(world)
+    const anchor = anchorPoint(space.group, element.dataset.artworkAnchor ?? 'center')
+    const content = element.querySelector<HTMLElement>('.map-identity-content')!
+    content.style.setProperty('--group-artwork-x', `${anchor.x}px`)
+    content.style.setProperty('--group-artwork-y', `${anchor.y}px`)
+    const artwork = localArtwork(element.querySelector<HTMLImageElement>('.map-identity-figure'), anchor)
+    const result = { space, caption, elements, anchor, artwork }
+    this.#canonicalLayouts.set(element, result)
+    if (element === this.#annotationUI?.identity) this.#maskFrame = undefined
+    return result
   }
 
   #refreshCaptionFit() {
@@ -1236,22 +1298,17 @@ export class OrchestraScene {
       const overview = cameraFocus(this.#positions, { level: 'orchestra' }, width / framingHeight, this.#camera.fov,
         width, framingHeight, this.#config.camera.desktopOccupancy)
       const target = composition.groups?.length ? { level: 'multiple' as const, groups: composition.groups } : this.#navigation
-      const idle = this.#config.visuals.idleAnimation
-      const bounds = groupBounds(nodesForTarget(this.#positions, target), idle.enabled ? 1 + idle.scaleAmount : 1)
+      const bounds = groupBounds(nodesForTarget(this.#positions, target))
       if (!bounds) return base
-      const { stage, padded } = compositionRects(width, height, composition)
+      const { stage, padded, placement } = compositionRects(width, height, composition)
       const overviewDistance = (overview.position.z - overview.center.z) * height / framingHeight
       const identity = this.#annotationUI?.identity
-      const fitWithCaption = (caption?: CompositionCaption) => fitComposition(bounds, stage, padded, this.#camera.fov, overviewDistance,
+      const layout = identity && this.#resolveCompositionLayout(this.#navigation, identity, bounds)
+      const fit = fitComposition(bounds, stage, padded, this.#camera.fov, overviewDistance,
         target.level === 'orchestra' ? 1 : (composition.art?.sections.focus.maxZoom as number | undefined) ?? composition.settings.maxZoom,
-        target.level === 'orchestra' ? 1 : Math.min(1, composition.settings.selectionScale * (Number(composition.art?.sections.focus.zoom) || 1)), caption)
-      const nominal = fitWithCaption()
-      let fit = nominal
-      const passes = identity?.dataset.textLayout ? 3 : 1
-      for (let pass = 0; pass < passes; pass++) {
-        const caption = this.#measureCompositionCaption(this.#navigation, identity, width, height, Math.max(fit.bounds.width, fit.bounds.height))
-        fit = fitWithCaption(caption)
-      }
+        target.level === 'orchestra' ? 1 : Math.min(1, composition.settings.selectionScale * (Number(composition.art?.sections.focus.zoom) || 1)),
+        layout?.caption, undefined, placement)
+      this.#destinationFrame = fit
       composition.onFrame?.(fit)
       return { position: new THREE.Vector3(...fit.position), center: new THREE.Vector3(...fit.center) }
     }
@@ -1636,57 +1693,94 @@ export class OrchestraScene {
     if (this.#active && !document.hidden && this.#animationFrame === null) this.#animationFrame = requestAnimationFrame(this.#animateFrame)
   }
 
-  #updateSuppression() {
+  #updateSuppressionDestination() {
     const composition = this.#composition
     const sections = composition?.art?.sections
-    if (!sections?.illustrationMask.enabled && !sections?.typographyMask.enabled) {
-      this.#suppression.clear()
+    const enabled = sections?.illustrationMask.enabled || sections?.typographyMask.enabled
+    const diagnostics = import.meta.env.DEV && composition?.onFrame
+    if (!composition || this.#navigation.level === 'orchestra' || (!enabled && !diagnostics)) {
+      if (this.#suppressionDestination.size) {
+        this.#suppressionDestination.clear()
+        this.#renderedSuppressionProgress = -1
+      }
       if (import.meta.env.DEV && this.#maskFrame) delete this.#container.dataset.maskGeometry
       this.#maskFrame = undefined
       return
     }
-    if (!composition) return
+    const identity = this.#annotationUI?.identity
+    const layout = identity && this.#canonicalLayouts.get(identity)
+    if (!layout || !identity) return
     const width = this.#container.clientWidth, height = this.#container.clientHeight
-    if (this.#maskFrame === composition && this.#maskNavigation === this.#navigation &&
-      this.#maskWidth === width && this.#maskHeight === height && this.#maskPose.equals(this.#camera.position)) return
+    const scaleChanged = this.#maskHeight !== height || this.#maskPose.z !== this.#camera.position.z
+    const cameraChanged = scaleChanged || this.#maskWidth !== width || !this.#maskPose.equals(this.#camera.position)
+    const followsText = sections && [sections.illustrationMask, sections.typographyMask].some(mask =>
+      mask.enabled && (mask.anchor === 'typography' || textElements.some(id => id === mask.anchor)))
+    const geometryChanged = this.#maskFrame !== composition || this.#maskNavigation !== this.#navigation
+    const masksChanged = geometryChanged || (followsText && scaleChanged)
+    if (!masksChanged && (!diagnostics || !cameraChanged)) return
     this.#maskFrame = composition
     this.#maskNavigation = this.#navigation
     this.#maskWidth = width
     this.#maskHeight = height
     this.#maskPose.copy(this.#camera.position)
-    this.#suppression.clear()
+    const { space, caption, elements, artwork } = layout
+    const { world, worldPerPixel } = space
+    const camera = compositionCamera({ width, height }, this.#camera.fov, this.#camera.position, world.depth)
+    const scale = camera.scale * worldPerPixel
+    const textAt = (scale: number) => {
+      const group = { x: 0, y: 0, width: space.group.width * scale, height: space.group.height * scale }
+      const { block, text } = compositionCaptionLayout(group, caption)
+      const references: Partial<Record<TextMeasurement['id'], Rect>> = {}
+      for (const { id, rect } of elements) {
+        const placed = text?.get(id) ?? { ...rect, x: block.x + rect.x, y: block.y + rect.y }
+        references[id] = { x: placed.x / scale, y: placed.y / scale, width: placed.width / scale, height: placed.height / scale }
+      }
+      return references
+    }
+    const ellipses = suppressionEllipses(composition.art, { group: space.group, artwork, text: followsText ? textAt(scale) : {} })
+    if (diagnostics && this.#destinationFrame) {
+      const project = (rect: Rect) => ({
+        x: world.left * camera.scale + camera.translation.x + rect.x * scale,
+        y: -world.top * camera.scale + camera.translation.y + rect.y * scale,
+        width: rect.width * scale, height: rect.height * scale,
+      })
+      this.#container.dataset.maskGeometry = JSON.stringify({ group: project(space.group),
+        ellipses: ellipses.map(mask => ({ ...mask, ...project(mask) })) })
+      if (geometryChanged) {
+        const image = artwork && { x: artwork.x, y: artwork.y,
+          width: artwork.width * Math.hypot(artwork.a, artwork.b),
+          height: artwork.height * Math.hypot(artwork.c, artwork.d) }
+        const [x, y, z] = this.#destinationFrame.position
+        const destinationCamera = compositionCamera({ width, height }, this.#camera.fov, { x, y, z }, world.depth)
+        const text = textAt(destinationCamera.scale * worldPerPixel)
+        const rects = Object.values(text)
+        const typography = rects.length ? rectUnion(rects) : undefined
+        const destinationEllipses = suppressionEllipses(composition.art, { group: space.group, artwork, text })
+        diagnostics({ ...this.#destinationFrame, diagnostics: {
+          group: world, unit: space.unit, profile: identity.dataset.compositionProfile ?? 'landscape',
+          interpolation: composition.art?.interpolation ?? (identity.dataset.compositionProfile === 'portrait' ? 0 : 1),
+          illustration: image && space.toWorld(image),
+          typography: typography && space.toWorld(typography),
+          masks: destinationEllipses.map(mask => ({ ...mask, ...space.toWorld(mask) })),
+          camera: destinationCamera,
+          illustrationToGroup: image && Math.max(image.width, image.height) / designUnit,
+          typographyToGroup: typography && Math.max(typography.width, typography.height) / designUnit,
+        } })
+      }
+    }
+    if (!masksChanged) return
+    this.#suppressionDestination.clear()
+    this.#renderedSuppressionProgress = -1
+    if (!ellipses.length) return
     const target = composition.groups?.length ? { level: 'multiple' as const, groups: composition.groups } : this.#navigation
-    if (target.level === 'orchestra') return
-    const selected = nodesForTarget(this.#positions, target)
-    if (!selected.length) return
-    const active = new Set(selected)
-    this.#camera.updateMatrixWorld()
-    const group = union(selected.map(node => projectWorldCircle(node.position, node.radius, this.#camera, { width, height })))
-    this.#labelLayoutDirty = true
-    this.#layoutAnnotations()
-    const identity = this.#annotationUI?.identity
-    const origin = this.#container.getBoundingClientRect()
-    const artwork = measureArtwork(identity?.querySelector<HTMLImageElement>('.map-identity-figure') ?? null, origin)
-    const text: Partial<Record<TextMeasurement['id'], ReturnType<typeof union>>> = {}
-    for (const id of textElements) {
-      const element = identity?.querySelector<HTMLElement>(`[data-map-text="${id}"]`)
-      if (!element?.offsetWidth || !element.offsetHeight) continue
-      const box = element.getBoundingClientRect()
-      text[id] = { x: box.x - origin.x, y: box.y - origin.y, width: box.width, height: box.height }
-    }
-    const ellipses = suppressionEllipses(composition.art, { group, artwork, text })
-    if (import.meta.env.DEV && composition.onFrame) {
-      this.#container.dataset.maskGeometry = JSON.stringify({ group, ellipses })
-    }
+    const active = new Set(nodesForTarget(this.#positions, target))
     const masks = ellipses.map(mask => {
       const angle = mask.rotation * Math.PI / 180
       return { ...mask, cos: Math.cos(angle), sin: Math.sin(angle) }
     })
-    if (!masks.length) return
     for (const node of this.#positions) {
       if (node.visible === false || active.has(node)) continue
-      const point = this.#projectScratch.set(...node.position).project(this.#camera)
-      const x = (1 + point.x) * width / 2, y = (1 - point.y) * height / 2
+      const x = (node.position[0] - world.left) / worldPerPixel, y = (world.top - node.position[1]) / worldPerPixel
       let opacity = 1
       for (const mask of masks) {
         const dx = x - mask.x, dy = y - mask.y
@@ -1695,12 +1789,28 @@ export class OrchestraScene {
         const fade = THREE.MathUtils.smoothstep(radius, 1 - mask.softness, 1)
         opacity *= 1 - mask.strength * (1 - fade)
       }
-      if (opacity < 1) this.#suppression.set(node.id, opacity)
+      if (opacity < 1) this.#suppressionDestination.set(node.id, opacity)
+    }
+  }
+
+  #updateSuppression() {
+    this.#updateSuppressionDestination()
+    const progress = this.#suppressionProgress
+    if (progress === this.#renderedSuppressionProgress) return
+    this.#renderedSuppressionProgress = progress
+    this.#suppression.clear()
+    if (progress === 1) this.#suppressionFrom.clear()
+    for (const [id, before] of this.#suppressionFrom) {
+      const after = this.#suppressionDestination.get(id) ?? 1
+      this.#suppression.set(id, THREE.MathUtils.lerp(before, after, progress))
+    }
+    if (progress === 0) return
+    for (const [id, after] of this.#suppressionDestination) {
+      if (!this.#suppressionFrom.has(id)) this.#suppression.set(id, THREE.MathUtils.lerp(1, after, progress))
     }
   }
 
   #animateFrame = (time: number) => {
-    this.#updateSuppression()
     this.#animationFrame = null
     const interval = 1000 / Math.max(1, this.#config.visuals.performance.frameRate)
     if (this.#lastFrameTime !== null && time - this.#lastFrameTime < interval - 1) {
@@ -1710,6 +1820,7 @@ export class OrchestraScene {
     const delta = this.#lastFrameTime === null ? 0 : Math.min((time - this.#lastFrameTime) / 1000, 0.1)
     if (this.#lastFrameTime !== null) this.#trackAdaptiveQuality(time - this.#lastFrameTime, interval)
     this.#lastFrameTime = time
+    this.#updateSuppression()
     if (this.#activitySource) {
       const sample = this.#activitySource()
       if (sample.epoch !== this.#activityEpoch) {
@@ -2079,34 +2190,42 @@ export class OrchestraScene {
       })
       const content = element.querySelector<HTMLElement>('.map-identity-content')
       if (!selected.length || !content) return
+      if (this.#composition && identityNavigation.level !== 'orchestra') {
+        const layout = this.#canonicalLayouts.get(element) ?? this.#resolveCompositionLayout(identityNavigation, element, groupBounds(selected)!)
+        if (layout) {
+          const { world, worldPerPixel } = layout.space
+          const camera = compositionCamera({ width, height }, this.#camera.fov, this.#camera.position, world.depth)
+          const scale = camera.scale * worldPerPixel
+          const group = { x: 0, y: 0, width: layout.space.group.width * scale, height: layout.space.group.height * scale }
+          const { block, text } = compositionCaptionLayout(group, layout.caption)
+          captionWrites.push(() => {
+            content.style.setProperty('--identity-anchor-left-px', `${world.left * camera.scale + camera.translation.x}px`)
+            content.style.setProperty('--identity-anchor-top-px', `${-world.top * camera.scale + camera.translation.y}px`)
+            content.style.setProperty('--composition-camera-scale', String(scale))
+            content.style.setProperty('--caption-screen-x', `${block.x / scale}px`)
+            content.style.setProperty('--caption-screen-y', `${block.y / scale}px`)
+            for (const { id, node, rect } of layout.elements) {
+              const placed = text?.get(id)
+              if (!placed) continue
+              node.style.setProperty('--element-x', `${placed.x - block.x - rect.x}px`)
+              node.style.setProperty('--element-y', `${placed.y - block.y - rect.y}px`)
+            }
+          })
+          return
+        }
+      }
       const bounds = union(selected.map(projectNode))
       const config = identityCaptionPlacement(identityNavigation, orientation)
-      const composedCaption = this.#composition && identityNavigation.level !== 'orchestra'
-        ? this.#captionMeasurements.get(element) ?? this.#measureCompositionCaption(identityNavigation, element, width, height)
-        : undefined
       const frame = identityNavigation.level === 'orchestra'
         ? { ...config, gap: resolveCaptionGap(config.edge, config.gap, { width, height }), size: { width: content.offsetWidth, height: content.offsetHeight } }
-        : composedCaption ? { ...composedCaption, side: 'outside' as const } : this.#captionFrame(identityNavigation, element)!
-      const position = composedCaption ? compositionCaptionPosition(bounds, composedCaption) : placeCaption(bounds, frame.size, frame.edge, frame.align, frame.gap, frame.side)
+        : this.#captionFrame(identityNavigation, element)!
+      const position = placeCaption(bounds, frame.size, frame.edge, frame.align, frame.gap, frame.side)
       captionWrites.push(() => {
         content.style.setProperty('--identity-anchor-left-px', `${position.x}px`)
         content.style.setProperty('--identity-anchor-top-px', `${position.y}px`)
-        content.style.setProperty('--composition-group-unit', `${Math.max(bounds.width, bounds.height)}px`)
-        if (this.#composition && identityNavigation.level !== 'orchestra') {
-          const anchor = anchorPoint(bounds, element.dataset.artworkAnchor ?? 'center')
-          content.style.setProperty('--group-artwork-x', `${anchor.x - position.x}px`)
-          content.style.setProperty('--group-artwork-y', `${anchor.y - position.y}px`)
-        }
-        if (composedCaption?.text) {
-          const layout = typographyLayout(bounds, { ...position, ...composedCaption.size }, composedCaption.text,
-            composedCaption.offsetX, composedCaption.offsetY)
-          for (const { id, node, x, y } of this.#textElements.get(element) ?? []) {
-            const rect = layout.get(id)
-            if (!rect) continue
-            node.style.setProperty('--element-x', `${rect.x - position.x - x}px`)
-            node.style.setProperty('--element-y', `${rect.y - position.y - y}px`)
-          }
-        }
+        content.style.removeProperty('--composition-camera-scale')
+        content.style.removeProperty('--caption-screen-x')
+        content.style.removeProperty('--caption-screen-y')
       })
     }
     positionIdentity(identity, this.#navigation)
