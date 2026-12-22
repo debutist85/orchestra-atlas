@@ -1,7 +1,8 @@
+import { actionDefaults } from '../art-direction/model'
 import { compositionCamera, compositionSpace, designUnit } from '../art-direction/space'
-import { anchorPoint, rectUnion, textElements, type TextMeasurement } from '../art-direction/typography'
+import { anchorPoint, rectUnion, textElements, type CompositionElement, type TextMeasurement } from '../art-direction/typography'
 import { localArtwork, suppressionEllipses } from '../art-direction/render'
-import { compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type Rect } from '../utils/composition'
+import { actionButtonDiameter, compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type Rect } from '../utils/composition'
 import * as THREE from 'three'
 import { gsap } from 'gsap'
 import { labelCornerFor, layoutEntities, pickEntityNearMarks, union, type EntityLayout } from '../utils/entity-layout'
@@ -350,10 +351,9 @@ export class OrchestraScene {
     light.position.set(-8, 12, 5)
     this.#scene.add(light)
     this.#rebuild()
-    this.#resizeObserver = new ResizeObserver(() => {
-      if (this.#container.clientWidth !== this.#resizedWidth || this.#container.clientHeight !== this.#resizedHeight) {
-        this.#resize(true)
-      }
+    this.#resizeObserver = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect
+      if (width !== this.#resizedWidth || height !== this.#resizedHeight) this.#resize(true, width, height)
     })
     this.#resizeObserver.observe(container)
     this.#resize()
@@ -676,7 +676,7 @@ export class OrchestraScene {
         })
         this.#group.add(new THREE.Box3Helper(bounds, new THREE.Color(color)))
         const element = document.createElement('span')
-        element.className = 'absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none whitespace-nowrap text-[clamp(8px,1.1vw,12px)] tracking-[0.16em] text-[#c5c6c9] uppercase'
+        element.className = 'absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none whitespace-nowrap text-[clamp(8px,1.1cqw,12px)] tracking-[0.16em] text-[#c5c6c9] uppercase'
         element.textContent = nodes[0].sectionName
         this.#container.append(element)
         const position = bounds.getCenter(new THREE.Vector3())
@@ -793,9 +793,10 @@ export class OrchestraScene {
     )
   }
 
-  #resize(preserveTravel = false) {
-    const width = this.#container.clientWidth
-    const height = this.#container.clientHeight
+  #resize(preserveTravel = false, width?: number, height?: number) {
+    if (width === undefined || height === undefined) {
+      ({ width, height } = this.#container.getBoundingClientRect())
+    }
     if (!width || !height) return
     this.#resizedWidth = width
     this.#resizedHeight = height
@@ -860,7 +861,7 @@ export class OrchestraScene {
   bindMotionUI(ui: MotionUI) {
     this.#annotationUI = ui
     this.#motion.bind({ ...ui, settled: () => {
-      if (this.#refitAfterTravel) this.#applyResizedFocus(this.#container.clientWidth, this.#container.clientHeight)
+      if (this.#refitAfterTravel) this.#applyResizedFocus(this.#resizedWidth, this.#resizedHeight)
       this.#labelLayoutDirty = true
       this.#scheduleFrame()
       this.#refreshCaptionFit()
@@ -986,8 +987,8 @@ export class OrchestraScene {
 
   overviewBounds() {
     return projectedNodeBounds(this.#positions, { level: 'orchestra' }, {
-      width: this.#container.clientWidth,
-      height: this.#container.clientHeight,
+      width: this.#resizedWidth,
+      height: this.#resizedHeight,
     }, this.#camera.fov, this.#config.camera.desktopOccupancy)
   }
 
@@ -1009,8 +1010,8 @@ export class OrchestraScene {
         this.#positions,
         this.#camera.aspect,
         this.#camera.fov,
-        this.#container.clientWidth,
-        this.#container.clientHeight,
+        this.#resizedWidth,
+        this.#resizedHeight,
         this.#config.camera.desktopOccupancy,
       )
       : this.#navigationCameraFocus()
@@ -1178,7 +1179,7 @@ export class OrchestraScene {
     if (state.level === 'orchestra' || !element) return undefined
     const content = element.querySelector<HTMLElement>('.map-identity-content')
     if (!content) return undefined
-    const width = this.#container.clientWidth, height = this.#container.clientHeight
+    const width = this.#resizedWidth, height = this.#resizedHeight
     // Layout offsets, not client rects: around Explore the stage holding this
     // container is scaled and moved into the miniature (the bars are not), and
     // a frame measured then would stick to the camera after returning.
@@ -1207,7 +1208,7 @@ export class OrchestraScene {
     const content = element.querySelector<HTMLElement>('.map-identity-content')
     if (!content) return
     const profile = element.dataset.compositionProfile === 'portrait' ? 'portrait' : 'landscape'
-    const width = this.#container.clientWidth, height = this.#container.clientHeight
+    const width = this.#resizedWidth, height = this.#resizedHeight
     const { available } = compositionRects(width, height, this.#composition)
     const anchor = composedCaptionAnchor(state, profile)
     content.style.setProperty('--composition-group-unit', `${designUnit}px`)
@@ -1238,7 +1239,7 @@ export class OrchestraScene {
     const elements = nodes.flatMap(({ id, node, options }) => {
       const rect = { x: node.offsetLeft, y: node.offsetTop, width: node.offsetWidth, height: node.offsetHeight }
       if (!rect.width || !rect.height) return []
-      if (options) text.push({ id, width: rect.width, height: rect.height, target: options.target,
+      if (options && id !== 'parent') text.push({ id, width: rect.width, height: rect.height, target: options.target,
         targetPoint: options.targetPoint, elementPoint: options.elementPoint, x: options.x, y: options.y })
       return [{ node, id, rect }]
     })
@@ -1248,7 +1249,13 @@ export class OrchestraScene {
     const size = { width: content.offsetWidth, height: content.offsetHeight }
     const shiftX = (Number(typography?.x) || 0) * designUnit * 1.3
     const shiftY = (Number(typography?.y) || 0) * designUnit
-    const caption: CompositionCaption = { edge, align: anchor.align, gap, size, text: customText ? text : undefined, offsetUnit: designUnit,
+    const count = Number(content.querySelector<HTMLElement>('[data-map-actions]')?.dataset.mapActions)
+    const actions = (authored?.actions ?? actionDefaults()) as ReturnType<typeof actionDefaults>
+    const actionLayout = count ? {
+      diameter: actionButtonDiameter(width, height), spacing: Number(actions.spacing),
+      count, vertical: actions.arrangement === 'vertical',
+    } : undefined
+    const caption: CompositionCaption = { edge, align: anchor.align, gap, size, actions: actionLayout, text: customText ? text : undefined, offsetUnit: designUnit,
       flow: { elements, align: typography?.align },
       offsetX: edge === 'left' ? Math.min(0, shiftX) : edge === 'right' ? Math.max(0, shiftX) : shiftX,
       offsetY: edge === 'top' ? Math.min(0, shiftY) : edge === 'bottom' ? Math.max(0, shiftY) : shiftY }
@@ -1287,7 +1294,7 @@ export class OrchestraScene {
   }
 
   #navigationCameraFocus() {
-    const width = this.#container.clientWidth, height = this.#container.clientHeight
+    const width = this.#resizedWidth, height = this.#resizedHeight
     const base = cameraFocus(this.#positions, this.#navigation, this.#camera.aspect, this.#camera.fov,
       width, height, this.#config.camera.desktopOccupancy)
     const composition = this.#composition
@@ -1324,7 +1331,10 @@ export class OrchestraScene {
   #pickProjectedEntity(clientX: number, clientY: number) {
     if (this.#annotationUI?.labels.inert) return undefined
     const rect = this.#container.getBoundingClientRect()
-    const point = { x: clientX - rect.left, y: clientY - rect.top }
+    const point = {
+      x: (clientX - rect.left) * this.#resizedWidth / rect.width,
+      y: (clientY - rect.top) * this.#resizedHeight / rect.height,
+    }
     // pickEntity's broad group-box fallback intentionally covers the gap
     // between a family's own nodes (see entity-layout.mjs); at orchestra
     // depth that's dead space the mouse can sit in (e.g. above the
@@ -1393,7 +1403,7 @@ export class OrchestraScene {
       navigation: this.#navigation,
       groups: this.#paletteGroups,
       camera: this.#camera,
-      viewport: { width: this.#container.clientWidth, height: this.#container.clientHeight },
+      viewport: { width: this.#resizedWidth, height: this.#resizedHeight },
       frame,
     })
   }
@@ -1710,11 +1720,11 @@ export class OrchestraScene {
     const identity = this.#annotationUI?.identity
     const layout = identity && this.#canonicalLayouts.get(identity)
     if (!layout || !identity) return
-    const width = this.#container.clientWidth, height = this.#container.clientHeight
+    const width = this.#resizedWidth, height = this.#resizedHeight
     const scaleChanged = this.#maskHeight !== height || this.#maskPose.z !== this.#camera.position.z
     const cameraChanged = scaleChanged || this.#maskWidth !== width || !this.#maskPose.equals(this.#camera.position)
     const followsText = sections && [sections.illustrationMask, sections.typographyMask].some(mask =>
-      mask.enabled && (mask.anchor === 'typography' || textElements.some(id => id === mask.anchor)))
+      mask.enabled && (mask.anchor === 'typography' || mask.anchor === 'actions' || textElements.some(id => id === mask.anchor)))
     const geometryChanged = this.#maskFrame !== composition || this.#maskNavigation !== this.#navigation
     const masksChanged = geometryChanged || (followsText && scaleChanged)
     if (!masksChanged && (!diagnostics || !cameraChanged)) return
@@ -1730,11 +1740,13 @@ export class OrchestraScene {
     const textAt = (scale: number) => {
       const group = { x: 0, y: 0, width: space.group.width * scale, height: space.group.height * scale }
       const { block, text } = compositionCaptionLayout(group, caption)
-      const references: Partial<Record<TextMeasurement['id'], Rect>> = {}
+      const references: Partial<Record<CompositionElement | TextMeasurement['id'], Rect>> = {}
       for (const { id, rect } of elements) {
         const placed = text?.get(id) ?? { ...rect, x: block.x + rect.x, y: block.y + rect.y }
         references[id] = { x: placed.x / scale, y: placed.y / scale, width: placed.width / scale, height: placed.height / scale }
       }
+      const actions = text?.get('actions')
+      if (actions) references.actions = { x: actions.x / scale, y: actions.y / scale, width: actions.width / scale, height: actions.height / scale }
       return references
     }
     const ellipses = suppressionEllipses(composition.art, { group: space.group, artwork, text: followsText ? textAt(scale) : {} })
@@ -2080,8 +2092,8 @@ export class OrchestraScene {
   #applyAdaptiveQuality() {
     // Bloom stays on at every step; #applyRenderQuality lowers its working
     // resolution and, at step 2, MSAA and the pixel ratio.
-    const width = this.#container.clientWidth
-    const height = this.#container.clientHeight
+    const width = this.#resizedWidth
+    const height = this.#resizedHeight
     if (width && height) this.#applyRenderQuality(width, height)
   }
 
@@ -2151,8 +2163,8 @@ export class OrchestraScene {
     if (!needsLabelLayout) return
     // Pointer movement alone does not move anything the overlays avoid.
     const layoutChanged = this.#labelsFollowTravel || this.#labelLayoutDirty
-    const width = this.#container.clientWidth
-    const height = this.#container.clientHeight
+    const width = this.#resizedWidth
+    const height = this.#resizedHeight
     this.#camera.updateMatrixWorld()
     const outgoing = mapLabels(this.#config, this.#labelNavigation)
       .filter(target => !this.#travelingTargetId || target.id === this.#travelingTargetId)
@@ -2204,6 +2216,11 @@ export class OrchestraScene {
             content.style.setProperty('--composition-camera-scale', String(scale))
             content.style.setProperty('--caption-screen-x', `${block.x / scale}px`)
             content.style.setProperty('--caption-screen-y', `${block.y / scale}px`)
+            const actions = text?.get('actions')
+            if (actions) {
+              content.style.setProperty('--action-x', `${actions.x / scale}px`)
+              content.style.setProperty('--action-y', `${actions.y / scale}px`)
+            }
             for (const { id, node, rect } of layout.elements) {
               const placed = text?.get(id)
               if (!placed) continue

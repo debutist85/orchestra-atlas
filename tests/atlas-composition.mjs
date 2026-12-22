@@ -9,7 +9,7 @@ const server = await createServer({
   appType: 'custom',
 })
 try {
-  const { compositionDefaults, compositionRects, fitComposition, groupBounds, nodesForTarget } =
+  const { actionButtonDiameter, compositionCaptionLayout, compositionDefaults, compositionRects, fitComposition, groupBounds, nodesForTarget } =
     await server.ssrLoadModule('/src/features/orchestra-map/utils/composition.ts')
   const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
   const { createOrchestraPositions } = await server.ssrLoadModule('/src/features/orchestra-map/three/seating.ts')
@@ -86,7 +86,52 @@ try {
     assert.deepEqual([light.x, light.y, light.radius], [node.position[0], -node.position[1], node.radius])
     assert.match(light.color, /^#[a-f\d]{6}$/i)
   }
-  const { readDefinitions, resolveComposition } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/model.ts')
+  const { cinematicViewport, CINEMATIC_ASPECT_RATIO } =
+    await server.ssrLoadModule('/src/features/atlas-composition/cinematic-viewport.ts')
+  for (const [width, height] of [[1024, 768], [1440, 900], [1920, 1080], [2520, 1080], [2560, 720], [568, 320]]) {
+    const canvas = cinematicViewport(width, height)
+    assert.ok(Math.abs(canvas.width / canvas.height - CINEMATIC_ASPECT_RATIO) < 1e-10)
+    assert.ok(canvas.x >= -1e-10 && canvas.y >= -1e-10)
+    assert.ok(Math.abs(canvas.x * 2 + canvas.width - width) < 1e-10)
+    assert.ok(Math.abs(canvas.y * 2 + canvas.height - height) < 1e-10)
+    assert.ok(canvas.x === 0 || canvas.y === 0)
+  }
+  for (const [width, height, freeAspect] of [[390, 844, false], [800, 800, false], [1440, 900, true]]) {
+    assert.deepEqual(cinematicViewport(width, height, freeAspect), { x: 0, y: 0, width, height })
+  }
+  const { actionDefaults, readDefinitions, resolveComposition } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/model.ts')
+  const actionsDraft = readDefinitions({ 'instrument:horn': {
+    landscape: { actions: { arrangement: 'vertical', diameter: .2, x: .15, iconScale: 20 } },
+    portrait: { actions: { visible: false } },
+  } })
+  assert.equal(actionsDraft['instrument:horn'].landscape.actions.diameter, undefined)
+  assert.equal(actionsDraft['instrument:horn'].landscape.actions.x, undefined)
+  assert.equal(actionButtonDiameter(568, 238), 44)
+  assert.equal(actionButtonDiameter(1920, 800), 64)
+  assert.equal(actionButtonDiameter(800, 1920), 64)
+  assert.equal(resolveComposition(actionsDraft, 'instrument:horn', 1600, 670).sections.actions.iconScale, 1.5)
+  const portraitActions = resolveComposition(actionsDraft, 'instrument:horn', 390, 844).sections.actions
+  assert.equal(portraitActions.visible, false)
+  assert.deepEqual(resolveComposition(actionsDraft, 'instrument:horn', 990, 1000).sections.actions, portraitActions)
+  const actionTitle = { id: 'title', rect: { x: 0, y: 44, width: 120, height: 60 } }
+  const parentLink = { id: 'parent', rect: { x: 0, y: 0, width: 60, height: 44 } }
+  for (const [unit, count] of [[400, 2], [120, 1], [120, 2]]) {
+    const group = { x: 0, y: 0, width: unit, height: unit / 2 }
+    const actions = { ...actionDefaults(), diameter: actionButtonDiameter(unit * 2, unit), count, vertical: false }
+    const caption = { edge: 'top', align: 'center', gap: 12, size: { width: 120, height: 104 }, offsetUnit: 400, flow: { elements: [parentLink, actionTitle], align: 'center' }, actions }
+    const { text } = compositionCaptionLayout(group, caption)
+    const heading = text.get('title')
+    const buttons = text.get('actions')
+    const parent = text.get('parent')
+    assert.equal(parent.x, heading.x)
+    assert.ok(Math.abs(heading.y - (parent.y + parent.height + 6)) < 1e-8)
+    assert.ok(buttons.height >= 44)
+    assert.ok(buttons.y + buttons.height <= group.y)
+    assert.equal(buttons.width, count * buttons.height + actions.spacing * unit * (count - 1))
+    assert.ok(Math.abs(buttons.y - (heading.y + heading.height + 8)) < 1e-8)
+    assert.ok(Math.abs(buttons.x + buttons.width - (heading.x + heading.width)) < 1e-8)
+  }
+
   const { tintMatrix, migrateMask, suppressionEllipses } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/render.ts')
   const authored = readDefinitions({
     default: { treatment: { brightness: 1.2 }, landscape: { illustration: { scale: 1.25 } } },
@@ -108,13 +153,14 @@ try {
   assert.equal(enlarged['instrument:horn'].portrait.parent.width, 3)
   assert.equal(resolveComposition(enlarged, 'instrument:horn', 1440, 900).sections.title.scale, 6)
   assert.equal(enlarged['instrument:horn'].portrait.title.scale, 6)
-  assert.equal(enlarged['instrument:horn'].portrait.parent.scale, 3)
+  assert.equal(enlarged['instrument:horn'].portrait.parent.scale, undefined)
   assert.equal(authored.nonexistent, undefined)
   assert.deepEqual(readDefinitions({ 'family:strings': { landscape: {} } }), {})
   const midpoint = resolveComposition(authored, 'instrument:violin', 131, 120)
   const tabletLandscape = resolveComposition(authored, 'instrument:violin', 1024, 768)
   assert.equal(tabletLandscape.interpolation, 1)
   assert.deepEqual(tabletLandscape, resolveComposition(authored, 'instrument:violin', 1440, 900))
+  assert.deepEqual(tabletLandscape, resolveComposition(authored, 'instrument:violin', 131, 120, 'auto', true))
   assert.equal(resolveComposition(authored, 'instrument:violin', 768, 1024).interpolation, 0)
   assert.ok(resolveComposition(authored, 'instrument:violin', 1023, 768).interpolation < 1)
   assert.ok(Math.abs(midpoint.sections.illustration.x) < 1e-8)

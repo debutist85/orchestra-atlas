@@ -56,14 +56,14 @@ The URL is a projection of that state:
 
 Instrument IDs are kebab-case in the path, except Contrabass uses `/strings/contrabass`. Legacy `/strings/double-bass` links resolve to the same instrument and are replaced with the canonical path. Extra trailing segments are ignored by spatial navigation so later explorer routes can attach. Deeper or sibling moves push history; withdraw replaces. Query strings such as `?preset=` and `?debug=true` are preserved. There is no router library.
 
-Explore (`src/store/experience-store.ts`'s `experienceMode`) is orthogonal state and owns one of those trailing segments, e.g. `/strings/violin/explore`: entering explore pushes history, exiting replaces, and it never changes `navigation` itself. `src/store/navigation-route.ts` only writes this segment outward from either store; reading it back on load or a popped history entry — which can mean preparing a 3D model first — is OrchestraMap's own job (`beginExplore`/`exitExplore`), not the route module's.
+Explore uses `src/store/experience-store.ts` to track the active experience independently of the selected instrument. `src/store/navigation-route.ts` restores the selection and mode on direct links and browser history, including paths such as `/strings/violin/explore`. Entering pushes a history entry and exiting through the map button replaces that entry.
 
 ### Interaction
 
 - Click/tap a family or instrument constellation to enter that destination. Its visually hidden HTML label remains available to keyboard users and in the scene-error fallback.
 - Hovering a constellation or its caption highlights both. Hover is not required for selection.
 - Escape and ← Back withdraw one level. At family depth, hovering anywhere inside an instrument sub-region highlights that instrument, and clicking anywhere in it enters the instrument. Gaps inside the selected family's authored section regions keep the family selected; gaps outside them, including the woodwind gap within Strings, withdraw. At instrument depth an instrument of up to three lights is triggered by its individual lights; one of four or more by the shape its lights form (their convex outline, widened by their radius to take in the outer circles), gaps between the lights included. A light of another instrument is never part of it. Hovering the trigger lights up all of the instrument's lights, with a pointer cursor when the instrument has an Explore view, and clicking or tapping it enters Explore. For the small instruments, clicking between the lights inside the region keeps the instrument selected. Viola's region follows its bent node path, leaving the dimmed-node pocket outside it. A canvas click outside the selected cluster withdraws one level.
-- Explore on a focused instrument group is a no-op annotation. It does not change navigation or mix.
+- A title-anchored row of circular actions pins or unpins the selected family or instrument in the Personal Ensemble and opens instrument exploration when available. Pinning leaves selection and camera framing in place. The explorer returns to the same map selection and ensemble. The action group is right-aligned 8px below the title in both orientations, and its bounds take part in framing and typography suppression.
 - Native buttons handle Enter/Space. The canvas is decorative to assistive technology; each destination has exactly one focusable HTML control.
 
 ### Visual behavior
@@ -199,6 +199,12 @@ DEV geometry tools: press `D` or open `?debug=true`.
 - Physical-device performance of instanced liquid orbs + activity + Web Audio together
 
 ---
+
+## Cinematic canvas
+
+Landscape viewports center the largest 2.39:1 canvas that fits, with black letterboxing or pillarboxing. The map, camera, Personal Ensemble and playback layout use the canvas dimensions. The landscape composition resolves to its authored endpoint across these viewports. Artwork can extend past the camera’s focus area to the canvas edge.
+
+Portrait begins at a square viewport and fills the available viewport. The Composition Editor simulates the device viewport and displays the rendering canvas dimensions separately. Its free-aspect preview fills the simulated viewport.
 
 ## Validation
 

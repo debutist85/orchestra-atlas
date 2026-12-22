@@ -15,14 +15,14 @@
 .orchestra-prototype__reveal[inert] { pointer-events: none; }
 .orchestra-prototype__reveal--launching {
   opacity: 0;
-  transform: translateY(clamp(12px, 2.5vh, 27.5px));
+  transform: translateY(clamp(12px, 2.5cqh, 27.5px));
 }
 .orchestra-prototype__reveal--launched {
   animation: orchestra-reveal 0.6s ease-out both;
 }
 .orchestra-prototype__reveal--settled { opacity: 1; transform: none; }
 @keyframes orchestra-reveal {
-  from { opacity: 0; transform: translateY(clamp(12px, 2.5vh, 27.5px)); }
+  from { opacity: 0; transform: translateY(clamp(12px, 2.5cqh, 27.5px)); }
   to { opacity: 1; transform: translateY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -384,7 +384,7 @@
   border: 0;
 }
 .map-identity-targets button:focus-visible {
-  position: fixed;
+  position: absolute;
   top: calc(var(--map-chrome-height) + 0.5rem);
   left: 0.5rem;
   z-index: 4;
@@ -468,11 +468,15 @@
 }
 /* Phones. Landscape phones are wide, so height identifies them. 70% of the
    authored caption size; the measured box follows, so framing stays in step. */
-@media (orientation: portrait) and (max-width: 767px) {
-  .map-context { --identity-size: calc(var(--identity-portrait-size) * 0.7); }
+@media (orientation: portrait) {
+  @container atlas-canvas (max-width: 767px) {
+    .map-context { --identity-size: calc(var(--identity-portrait-size) * 0.7); }
+  }
 }
-@media (orientation: landscape) and (max-height: 500px) {
-  .map-context { --identity-size: calc(var(--identity-landscape-size) * 0.7); }
+@media (orientation: landscape) {
+  @container atlas-canvas (max-height: 500px) {
+    .map-context { --identity-size: calc(var(--identity-landscape-size) * 0.7); }
+  }
 }
 
 /* The caption title takes the pointer (it is focusable, the rest of the
@@ -583,12 +587,13 @@
   min-height: 44px;
   margin-bottom: 0;
   align-self: var(--art-text-align, flex-start);
-  font-size: calc(var(--composition-type-unit) * var(--element-font-scale, 1));
+  align-items: flex-end;
+  font-size: max(12px, 2cqmin);
 }
 .orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] {
   --composition-type-unit: 12px;
 }
-@media (min-width: 768px) {
+@container atlas-canvas (min-width: 768px) {
   .orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] {
     --composition-type-unit: 14px;
   }
@@ -596,34 +601,46 @@
 .orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] .map-composition-description {
   font-size: calc(var(--composition-type-unit) * 1.1 * var(--element-font-scale, 1));
 }
-.orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] .map-ensemble-pin {
-  font-size: calc(var(--composition-type-unit) * var(--element-font-scale, 1));
+.map-instrument-actions {
+  position: absolute;
+  z-index: 2;
+  top: var(--action-y, 0px);
+  left: var(--action-x, 0px);
+  display: flex;
+  gap: calc(var(--composition-group-unit, 400px) * var(--action-spacing));
+  pointer-events: none;
+  --action-size: calc(max(var(--action-min-target), var(--action-viewport-diameter)) / var(--composition-camera-scale, 1));
 }
-.map-ensemble-pin {
-  display: grid;
-  align-items: center;
-  min-height: 44px;
-  max-width: 100%;
+.map-instrument-actions[data-arrangement="vertical"] { flex-direction: column; }
+.map-instrument-actions button {
+  flex: none;
+  width: var(--action-size);
+  height: var(--action-size);
   padding: 0;
   border: 0;
+  border-radius: 50%;
+  color: var(--color-ivory);
   background: transparent;
-  color: var(--color-bone);
-  font: inherit;
-  font-size: 0.8rem;
-  text-align: left;
   cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
 }
-.map-ensemble-pin > span {
-  grid-area: 1 / 1;
-  transition: opacity 0.18s ease;
+.map-instrument-actions button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.map-instrument-actions .explore-action-surface {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border-radius: inherit;
 }
-.map-ensemble-pin[data-pinned="true"] > :first-child,
-.map-ensemble-pin[data-pinned="false"] > :last-child { opacity: 0; }
-@media (prefers-reduced-motion: reduce) {
-  .map-ensemble-pin > span { transition: none; }
+.map-instrument-actions svg { width: calc(45% * var(--action-icon-scale)); height: auto; }
+.map-instrument-actions [aria-pressed="true"] { color: var(--action-color); }
+.map-instrument-actions [aria-pressed="true"] .explore-action-surface { border-color: currentColor; }
+.orchestra-prototype[data-scene-error="true"] .map-instrument-actions {
+  position: static;
+  align-self: flex-end;
+  margin-top: var(--title-action-gap);
 }
-.map-ensemble-pin:hover { color: white; }
-.map-ensemble-pin:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 
 .map-composition-description {
   margin: 0;

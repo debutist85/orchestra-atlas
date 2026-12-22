@@ -76,7 +76,8 @@ try {
     ['strings', 'doubleBass'], ['percussion', 'timpani'], ['brass'],
     ['brass', 'horn', true],
   ]
-  const sizes = [[1024, 768], [1440, 900], [1920, 1080], [2560, 1080], [3440, 1440]]
+  const ratio = await evaluate("import('/src/features/atlas-composition/cinematic-viewport.ts').then(module => module.CINEMATIC_ASPECT_RATIO)")
+  const sizes = [[1024, 768], [1440, 900], [1920, 1080], [2520, 1080], [2560, 720]]
   let defaultTitleRatio
   for (const [familyId, instrumentId, authored] of targets) {
     const target = instrumentId ? { level: 'instrument', familyId, instrumentId } : { level: 'family', familyId }
@@ -95,13 +96,26 @@ try {
     for (const [width, height] of sizes) {
       await evaluate('window.compositionFrame = null')
       await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      const expectedWidth = Math.min(width, height * ratio)
+      const expectedHeight = expectedWidth / ratio
       let sample
       for (let attempt = 0; attempt < 75 && !sample; attempt++) {
         await wait(100)
         sample = await evaluate(`(async () => {
           const frame = window.compositionFrame;
           const canvas = document.querySelector('.orchestra-prototype__canvas')?.getBoundingClientRect();
-          if (!frame?.diagnostics.illustration || canvas?.width !== ${width} || canvas.height !== ${height} || document.fonts.status !== 'loaded') return null;
+          if (!frame?.diagnostics.illustration || !canvas ||
+              Math.abs(canvas.width - ${expectedWidth}) > .03 || Math.abs(canvas.height - ${expectedHeight}) > .03 ||
+              document.fonts.status !== 'loaded') return null;
+          const inside = element => {
+            const rect = element?.getBoundingClientRect();
+            return rect && rect.left >= canvas.left - 1 && rect.right <= canvas.right + 1 &&
+              rect.top >= canvas.top - 1 && rect.bottom <= canvas.bottom + 1;
+          };
+          const centered = Math.abs(canvas.left + canvas.width / 2 - ${width} / 2) < .03 &&
+            Math.abs(canvas.top + canvas.height / 2 - ${height} / 2) < .03;
+          const viewport = document.querySelector('.atlas-viewport');
+          const noScroll = document.documentElement.scrollWidth === ${width} && document.documentElement.scrollHeight === ${height};
           const layer = document.querySelector('.map-context:not(.map-context--outgoing) .map-identity-content');
           const image = layer?.querySelector('img');
           if (!image?.complete || !image.naturalWidth || !layer.querySelector('h1')) return null;
@@ -136,7 +150,9 @@ try {
           const title = layer.querySelector('h1');
           const stack = title.closest('.map-identity-stack');
           const fontScale = scale * Number(getComputedStyle(stack).scale);
-          return { group: geometry.group, illustration: geometry.illustration, overlap, image: normalize(image),
+          return { centered, noScroll, background: getComputedStyle(viewport).backgroundColor, interpolation: geometry.interpolation,
+            controlsInside: inside(document.querySelector('.atlas-ensemble')) && inside(document.querySelector('.atlas-transport')),
+            group: geometry.group, illustration: geometry.illustration, overlap, image: normalize(image),
             titleRatio: parseFloat(getComputedStyle(title).fontSize) * fontScale * Number(getComputedStyle(title).scale)
               / Math.max(frame.bounds.width, frame.bounds.height),
             eyebrowHeight: eyebrow.getBoundingClientRect().height };
@@ -154,6 +170,9 @@ try {
         })()`)
         throw Error(`No settled composition for ${instrumentId ?? familyId} at ${width} × ${height}: ${JSON.stringify(state)}`)
       }
+      assert.ok(sample.centered && sample.noScroll && sample.controlsInside)
+      assert.equal(sample.background, 'rgb(0, 0, 0)')
+      assert.equal(sample.interpolation, 1)
       if (!authored) {
         defaultTitleRatio ??= sample.titleRatio
         assert.ok(Math.abs(sample.titleRatio - defaultTitleRatio) < 0.0001)
@@ -171,6 +190,135 @@ try {
     }
     console.log(`${instrumentId ?? familyId}${authored ? ' with authored text, gradient and masks' : ''}: invariant at all ${sizes.length} landscape sizes (${baseline.overlap.length} nodes intersect the illustration box)`)
   }
+
+  for (const [width, height, portrait] of [[844, 390, false], [568, 320, false], [390, 844, true], [768, 1024, true]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: false })
+    await wait(300)
+    const result = await evaluate(`(() => {
+      const canvas = document.querySelector('.atlas-experience');
+      const bounds = canvas.getBoundingClientRect();
+      const controls = [...canvas.querySelectorAll('.atlas-transport, .atlas-transport button, .atlas-ensemble, .map-context:not(.map-context--outgoing) .contextual-back, .map-context:not(.map-context--outgoing) .map-instrument-actions button')];
+      const clipped = controls.flatMap(control => {
+        if (!control.getClientRects().length) return [];
+        const rect = control.getBoundingClientRect();
+        return rect.left < bounds.left - 1 || rect.top < bounds.top - 1 ||
+          rect.right > bounds.right + 1 || rect.bottom > bounds.bottom + 1 ?
+          [control.getAttribute('aria-label') || control.className] : [];
+      });
+      return { w: bounds.width, h: bounds.height, clipped, orientation: canvas.dataset.orientation };
+    })()`)
+    assert.equal(result.orientation, portrait ? 'portrait' : 'landscape')
+    assert.ok(Math.abs(result.w - Math.min(width, portrait ? width : height * ratio)) < .03)
+    assert.ok(Math.abs(result.h - (portrait ? height : result.w / ratio)) < .03)
+    console.log(`${width} × ${height} control containment: ${result.clipped.join(', ') || 'all inside canvas'}`)
+    assert.deepEqual(result.clipped, [])
+  }
+
+
+  for (const [width, height, touch] of [[844, 390, false], [2560, 720, true]]) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: touch })
+    await evaluate(`window.compositionFrame = null; window.postMessage({ type: 'atlas-navigate', path: '/brass' }, location.origin)`)
+    let point
+    for (let attempt = 0; attempt < 75 && !point; attempt++) {
+      await wait(100)
+      point = await evaluate(`(async () => {
+        const canvas = document.querySelector('.orchestra-prototype__canvas canvas');
+        const diagnostics = window.compositionFrame?.diagnostics;
+        if (!canvas || !diagnostics || location.pathname !== '/brass' ||
+            document.querySelector('.map-context--outgoing') || document.querySelector('.map-labels')?.inert) return null;
+        const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
+        const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
+        const rect = canvas.getBoundingClientRect();
+        const { scale, translation } = diagnostics.camera;
+        return createOrchestraPositions(orchestraSceneConfig).filter(node => node.instrument === 'horn' && node.visible !== false)
+          .map(({ position: [x, y] }) => ({ x: rect.left + x * scale + translation.x, y: rect.top - y * scale + translation.y }))
+          .find(({ x, y }) => document.elementFromPoint(x, y) === canvas) ?? null;
+      })()`)
+    }
+    assert.ok(point, 'Expected a visible Horn node inside the framed canvas')
+    if (touch) {
+      await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [point] })
+      await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } else {
+      await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 })
+    }
+    let path
+    for (let attempt = 0; attempt < 30 && path !== '/brass/horn'; attempt++) {
+      await wait(100)
+      path = await evaluate('location.pathname')
+    }
+    assert.equal(path, '/brass/horn', `${touch ? 'Touch' : 'Pointer'} should select the projected Horn node`)
+  }
+  await page.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+
+  let instrumentActions
+  for (let attempt = 0; attempt < 75 && !instrumentActions; attempt++) {
+    await wait(100)
+    instrumentActions = await evaluate(`(() => {
+      const actions = document.querySelector('.map-context:not(.map-context--outgoing) [data-map-actions]');
+      return actions && !actions.inert && actions.querySelectorAll('button').length;
+    })()`)
+  }
+  assert.equal(instrumentActions, 2)
+  const pin = async () => evaluate(`(() => {
+    const button = document.querySelector('.map-context:not(.map-context--outgoing) [data-map-actions] [aria-pressed]');
+    button.click();
+    return location.pathname;
+  })()`)
+  const pinned = () => evaluate("document.querySelector('.map-context:not(.map-context--outgoing) [data-map-actions] [aria-pressed]').getAttribute('aria-pressed') === 'true'")
+  if (await pinned()) { await pin(); await wait(100) }
+  const camera = await evaluate('window.compositionFrame.position')
+  assert.equal(await pin(), '/brass/horn')
+  await wait(100)
+  assert.ok(await pinned())
+  assert.deepEqual(await evaluate('window.compositionFrame.position'), camera)
+  await evaluate("document.querySelector('.map-context:not(.map-context--outgoing) [data-explore-instrument]').click()")
+  let hasView
+  for (let attempt = 0; attempt < 75 && !hasView; attempt++) {
+    await wait(100)
+    hasView = await evaluate("location.pathname === '/brass/horn/explore' && !!document.querySelector('.atlas-explore-screen .instrument-explore')")
+  }
+  assert.ok(hasView, 'The map action opens the dedicated instrument viewer')
+  await evaluate("document.querySelector('.atlas-explore-back').click()")
+  await wait(100)
+  assert.equal(await evaluate('location.pathname'), '/brass/horn')
+  assert.ok(await pinned(), 'Returning from exploration preserves ensemble membership')
+  await pin()
+  await wait(100)
+  assert.equal(await pinned(), false)
+
+  await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/?composition-editor' })
+  let editor
+  for (let attempt = 0; attempt < 75 && !editor; attempt++) {
+    await wait(100)
+    editor = await evaluate(`(() => {
+      const iframe = document.querySelector('.composition-preview-frame iframe');
+      const canvas = iframe?.contentDocument?.querySelector('.atlas-experience');
+      return canvas && [iframe.clientWidth, iframe.clientHeight, canvas.offsetWidth, canvas.offsetHeight];
+    })()`)
+  }
+  assert.ok(editor)
+  assert.ok(Math.abs(editor[2] / editor[3] - ratio) < .01)
+  await evaluate("document.querySelector('.composition-editor-toggle').click()")
+  assert.deepEqual(await evaluate(`(() => {
+    const iframe = document.querySelector('.composition-preview-frame iframe');
+    const canvas = iframe.contentDocument.querySelector('.atlas-experience');
+    return [iframe.clientWidth, iframe.clientHeight, canvas.offsetWidth, canvas.offsetHeight];
+  })()`), editor)
+  await evaluate(`document.querySelector('.composition-editor-toggle').click();
+    [...document.querySelectorAll('.composition-editor label')].find(label => label.textContent.includes('Free-aspect preview')).querySelector('input').click()`)
+  let freeAspect
+  for (let attempt = 0; attempt < 30 && !freeAspect; attempt++) {
+    await wait(100)
+    freeAspect = await evaluate(`(() => {
+      const iframe = document.querySelector('.composition-preview-frame iframe');
+      const canvas = iframe.contentDocument.querySelector('.atlas-experience');
+      return canvas.offsetWidth === iframe.clientWidth && canvas.offsetHeight === iframe.clientHeight;
+    })()`)
+  }
+  assert.ok(freeAspect, 'Free-aspect preview should fill the simulated device viewport')
 
 } finally {
   if (browser && targetId) await browser.send('Target.closeTarget', { targetId }).catch(() => {})

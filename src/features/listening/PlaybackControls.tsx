@@ -84,7 +84,7 @@ export function PlaybackControls() {
   if (load.status === 'loading') return null
 
   return (
-    <fieldset className="playback box-border w-[min(100%,29rem)] max-w-full [@media(max-width:600px)]:w-full gap-[0.55rem] px-1 [@media(max-width:600px)]:gap-1 [@media(max-width:600px)]:px-0 m-0 grid min-w-0 grid-cols-[48px_max-content_minmax(0,1fr)_max-content_auto] items-center border-0">
+    <fieldset className="playback box-border w-[min(100%,29rem)] max-w-full [@container_atlas-canvas_(max-width:600px)]:w-full gap-[0.55rem] px-1 [@container_atlas-canvas_(max-width:600px)]:gap-1 [@container_atlas-canvas_(max-width:600px)]:px-0 m-0 grid min-w-0 grid-cols-[48px_max-content_minmax(0,1fr)_max-content_auto] items-center border-0">
       <legend className="sr-only">Playback</legend>
       {load.status === 'error' ? (
         <output className="col-span-full grid gap-[0.28rem] min-w-[7rem] text-[0.72rem] tracking-[0.04em] text-mist uppercase">Recording unavailable</output>

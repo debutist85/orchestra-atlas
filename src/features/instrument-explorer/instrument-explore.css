@@ -154,26 +154,6 @@
 }
 .instrument-explore__watch--leading .instrument-performance-trigger { flex-direction: row-reverse; }
 .instrument-explore__watch--leading .instrument-performance-trigger__label { text-align: right; }
-/* The explorer's action-node circle, shared by Watch performance and the
-   hotspot buttons: the radial actions' glow (anatomy-controls.css),
-   brightening with its button's hover, focus, open or selected state. A
-   transparent black fill keeps the icon legible over the model. */
-.explore-action-surface {
-  border: 1px solid rgb(255 255 255 / 45%);
-  background: rgb(0 0 0 / 45%);
-  box-shadow: 0 0 12px rgb(255 255 255 / 16%), inset 0 0 10px rgb(255 255 255 / 7%);
-  transition: box-shadow 180ms ease-out, background 180ms ease-out;
-}
-.instrument-performance-trigger:hover .explore-action-surface,
-.instrument-performance-trigger:focus-visible .explore-action-surface,
-.instrument-performance-trigger[aria-expanded="true"] .explore-action-surface,
-.instrument-anchor:hover .explore-action-surface,
-.instrument-anchor:focus-visible .explore-action-surface,
-.instrument-anchor--selected .explore-action-surface {
-  background: linear-gradient(rgb(255 255 255 / 10%), rgb(255 255 255 / 10%)), rgb(0 0 0 / 45%);
-  box-shadow: 0 0 20px rgb(255 255 255 / 35%), inset 0 0 12px rgb(255 255 255 / 12%);
-}
-
 /* Entry motion belongs to inner wrappers; outer elements retain their
    independent layout, orbit parallax, and anatomy-focus transforms. */
 [data-explore-entry] {

@@ -2,6 +2,8 @@ import type { Rect } from '../utils/composition'
 
 export const textElements = ['title', 'parent', 'pin', 'description'] as const
 export type TextElement = typeof textElements[number]
+export const compositionElements = ['title', 'parent', 'description', 'actions'] as const
+export type CompositionElement = typeof compositionElements[number]
 export const anchorPoints = ['top-left', 'top', 'top-right', 'left', 'center', 'right', 'bottom-left', 'bottom', 'bottom-right']
 export const anchorPoint = (rect: Rect, point: string) => ({
   x: rect.x + rect.width * (point.includes('left') ? 0 : point.includes('right') ? 1 : .5),

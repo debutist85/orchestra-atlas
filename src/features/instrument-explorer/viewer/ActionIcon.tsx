@@ -1,10 +1,19 @@
+import type { ReactNode } from 'react'
 import type { ActionMedia } from '../content/technique'
+import './action-surface.css'
 
-// Lucide Ear / Eye / Book Open / Pause / Search (the hotspots' magnifier).
+export function ActionSurface({ className = '', children }: { className?: string; children: ReactNode }) {
+  return <span className={`explore-action-surface ${className}`} aria-hidden="true">{children}</span>
+}
+
+// Lucide Ear / Eye / Book Open / Pause / Pin / Search (the hotspots' magnifier).
 // Provenance and license: public/licenses/lucide.txt.
-export function ActionIcon({ media }: { media: ActionMedia | 'discover' | 'pause' | 'inspect' }) {
+export function ActionIcon({ media, filled = false }: { media: ActionMedia | 'discover' | 'pause' | 'inspect' | 'pin'; filled?: boolean }) {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {media === 'inspect' ? <>
+    {media === 'pin' ? <>
+      <path fill={filled ? 'currentColor' : undefined} d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
+      <path d="M12 17v5" />
+    </> : media === 'inspect' ? <>
       <path d="m21 21-4.34-4.34" />
       <circle cx="11" cy="11" r="8" />
     </> : media === 'pause' ? <>

@@ -1,3 +1,5 @@
+import { useExperienceStore } from '../../store/experience-store'
+import { instrumentExperience } from '../instrument-explorer/content/explorable-instruments'
 import definitionsFile from '../orchestra-map/art-direction/definitions.json'
 import { readDefinitions, resolveComposition, targetKey, type Definitions, type PreviewProfile } from '../orchestra-map/art-direction/model'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -11,9 +13,11 @@ import { OrchestraMap } from '../orchestra-map'
 import { compositionDefaults, compositionRects, type CompositionFrame, type FocusDiagnostics, type Rect } from '../orchestra-map/utils/composition'
 import { back, sameNavigation } from '../orchestra-map/utils/navigation'
 import { CompositionGuides, CompositionTuner } from './CompositionDebug'
+import ExploreScreen from './ExploreScreen'
 import { PersonalEnsemble } from './PersonalEnsemble'
 import { loadEnsemble, saveEnsemble, updateEnsemble, type EnsembleEntry } from './ensemble'
 import { connectMapActivity } from './map-activity'
+import { CINEMATIC_ASPECT_RATIO, PORTRAIT_MEDIA_QUERY } from './cinematic-viewport'
 import '../listening/playback-controls.css'
 import './atlas-composition.css'
 
@@ -22,12 +26,27 @@ const zoneStyle = ({ x, y, width, height }: Rect): CSSProperties => ({ left: x, 
 
 const finalizedDefinitions = readDefinitions(definitionsFile)
 
-export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto', onPreviewFrame }: {
+export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto', freeAspect = false, onPreviewFrame }: {
   drafts?: Definitions
   profile?: PreviewProfile
+  freeAspect?: boolean
   onPreviewFrame?: (frame: FocusDiagnostics) => void
 } = {}) {
   const navigation = useNavigationStore(state => state.navigation)
+  const experienceMode = useExperienceStore(state => state.experienceMode)
+  const enterExplore = useExperienceStore(state => state.enterExplore)
+  const experience = experienceMode === 'explore' ? instrumentExperience(navigation) : undefined
+  const wasExploring = useRef(false)
+  const map = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!experience && wasExploring.current) {
+      const action = map.current?.querySelector<HTMLElement>('.map-context:not(.map-context--outgoing) [data-explore-instrument]')
+      const heading = map.current?.querySelector<HTMLElement>('.map-context:not(.map-context--outgoing) h1')
+      const target = action ?? heading
+      target?.focus({ preventScroll: true })
+    }
+    wasExploring.current = Boolean(experience)
+  }, [experience])
   const loadStatus = useListeningLoadStore(state => state.status)
   const [ensemble, setEnsemble] = useState(loadEnsemble)
   const [exiting, setExiting] = useState<EnsembleEntry[]>([])
@@ -36,6 +55,7 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
   const [frame, setFrame] = useState<FocusDiagnostics | null>(null)
   const [ready, setReady] = useState(false)
   const [viewport, setViewport] = useState({ width: 1, height: 1, playbackHeight: 0, portrait: false, insets: noInsets })
+  const cinematic = !(import.meta.env.DEV && freeAspect)
   const stage = useRef<HTMLDivElement>(null)
   const safeArea = useRef<HTMLDivElement>(null)
   const playback = useRef<HTMLElement>(null)
@@ -50,11 +70,10 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
   useLayoutEffect(() => {
     const stageElement = stage.current!
     const playbackElement = playback.current!
-    const orientation = matchMedia('(orientation: portrait)')
+    const orientation = matchMedia(PORTRAIT_MEDIA_QUERY)
     const update = () => {
       const safe = getComputedStyle(safeArea.current!)
-      const width = stageElement.clientWidth
-      const height = stageElement.clientHeight
+      const { width, height } = stageElement.getBoundingClientRect()
       const playbackHeight = playbackElement.offsetHeight
       const insets = { left: parseFloat(safe.paddingLeft), right: parseFloat(safe.paddingRight),
         top: parseFloat(safe.paddingTop), bottom: playbackHeight }
@@ -85,8 +104,8 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
   const { width, height, portrait, insets, playbackHeight } = viewport
   const tune = import.meta.env.DEV && new URLSearchParams(location.search).has('composition')
   const onFrame = tune ? setFrame : onPreviewFrame
-  const artFor = useCallback((state: typeof navigation) => resolveComposition(drafts, targetKey(state), width, height, profile),
-    [drafts, width, height, profile])
+  const artFor = useCallback((state: typeof navigation) => resolveComposition(drafts, targetKey(state), width, height, profile, cinematic && !portrait),
+    [drafts, width, height, profile, cinematic, portrait])
   const art = useMemo(() => artFor(navigation), [artFor, navigation])
   const composition = useMemo<CompositionFrame>(() => ({
     settings, portrait, insets, reserved, onFrame, art,
@@ -95,45 +114,51 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
   const goBack = () => navigateTo(back(navigation))
 
   return (
-    <div className="atlas-experience" data-orientation={portrait ? 'portrait' : 'landscape'}
-      onKeyDown={event => {
-        if (!event.defaultPrevented && event.key === 'Escape' && !event.repeat && explored) {
-          event.preventDefault()
-          goBack()
-        }
-      }}
-      style={{ '--atlas-transition': `${settings.transitionDuration}s`,
-        '--atlas-playback-height': `${playbackHeight}px` } as CSSProperties}>
-      <div className="atlas-stage" ref={stage}>
-        <div ref={safeArea} className="atlas-safe-area" aria-hidden="true" />
-        <OrchestraMap height="100%" navigation={navigation} onNavigate={navigateTo} composition={composition}
-          artFor={artFor} connectActivity={connectMapActivity} onReady={setReady} pinned={Boolean(pinnedEntry)}
-          onTogglePin={navigation.level !== 'orchestra' ? () => {
-            if (pinnedEntry) setExiting(entries => [...entries, pinnedEntry])
-            else setExiting(entries => entries.filter(entry => !sameNavigation(entry.group, navigation)))
-            setEnsemble(entries => updateEnsemble(entries, navigation, !pinnedEntry))
-          } : undefined} />
-        {import.meta.env.DEV && onPreviewFrame && <div hidden data-editor-layout={JSON.stringify({
-          stage: rects.stage, safe: rects.safe, focus: rects.padded, available: rects.available,
-          ensemble: rects.ensemble, playback: { x: 0, y: height - playbackHeight, width, height: playbackHeight },
-        })} />}
-        {ready && (reserved || exiting.length > 0) && <PersonalEnsemble entries={ensemble} exiting={exiting}
-          style={zoneStyle(rects.ensemble)} onExplore={navigateTo} />}
+    <div className="atlas-viewport" data-cinematic={cinematic}
+      style={{ '--atlas-aspect': CINEMATIC_ASPECT_RATIO } as CSSProperties}>
+      <div className="atlas-experience" data-orientation={portrait ? 'portrait' : 'landscape'}
+        onKeyDown={event => {
+          if (!event.defaultPrevented && event.key === 'Escape' && !event.repeat && explored && !experience) {
+            event.preventDefault()
+            goBack()
+          }
+        }}
+        style={{ '--atlas-transition': `${settings.transitionDuration}s`,
+          '--atlas-playback-height': `${playbackHeight}px` } as CSSProperties}>
+        <div className="atlas-stage" ref={stage}>
+          <div ref={safeArea} className="atlas-safe-area" aria-hidden="true" />
+          <div className="atlas-map-layer" ref={map} inert={Boolean(experience)}>
+            <OrchestraMap height="100%" active={!experience} onExplore={enterExplore} navigation={navigation} onNavigate={navigateTo} composition={composition}
+              artFor={artFor} connectActivity={connectMapActivity} onReady={setReady} pinned={Boolean(pinnedEntry)}
+              onTogglePin={navigation.level !== 'orchestra' ? () => {
+                if (pinnedEntry) setExiting(entries => [...entries, pinnedEntry])
+                else setExiting(entries => entries.filter(entry => !sameNavigation(entry.group, navigation)))
+                setEnsemble(entries => updateEnsemble(entries, navigation, !pinnedEntry))
+              } : undefined} />
+            {import.meta.env.DEV && onPreviewFrame && <div hidden data-editor-layout={JSON.stringify({
+              stage: rects.stage, safe: rects.safe, focus: rects.padded, available: rects.available,
+              ensemble: rects.ensemble, playback: { x: 0, y: height - playbackHeight, width, height: playbackHeight },
+            })} />}
+            {ready && (reserved || exiting.length > 0) && <PersonalEnsemble entries={ensemble} exiting={exiting}
+              style={zoneStyle(rects.ensemble)} onExplore={navigateTo} />}
+          </div>
+          {experience && <ExploreScreen key={experience.instrumentId} experience={experience} />}
+        </div>
+        <footer ref={playback} className="atlas-transport" aria-label="Recording playback">
+          {loadStatus === 'loading' && <span className="atlas-transport-status" role="status">Loading recording</span>}
+          <PlaybackControls />
+          {loadStatus === 'ready' && <FullOrchestraLock />}
+        </footer>
+        {tune && guides && <CompositionGuides rects={rects} playbackHeight={playbackHeight} frame={frame} />}
+        {tune && <CompositionTuner settings={settings} guides={guides} setGuides={setGuides}
+          onChange={(key, value) => setSettings(previous => {
+            const next = { ...previous, [key]: value }
+            if (key === 'ensembleMinWidth') next.ensembleMaxWidth = Math.max(value, next.ensembleMaxWidth)
+            if (key === 'ensembleMaxWidth') next.ensembleMinWidth = Math.min(value, next.ensembleMinWidth)
+            return next
+          })}
+          onReset={() => setSettings(compositionDefaults)} />}
       </div>
-      <footer ref={playback} className="atlas-transport" aria-label="Recording playback">
-        {loadStatus === 'loading' && <span className="atlas-transport-status" role="status">Loading recording</span>}
-        <PlaybackControls />
-        {loadStatus === 'ready' && <FullOrchestraLock />}
-      </footer>
-      {tune && guides && <CompositionGuides rects={rects} playbackHeight={playbackHeight} frame={frame} />}
-      {tune && <CompositionTuner settings={settings} guides={guides} setGuides={setGuides}
-        onChange={(key, value) => setSettings(previous => {
-          const next = { ...previous, [key]: value }
-          if (key === 'ensembleMinWidth') next.ensembleMaxWidth = Math.max(value, next.ensembleMaxWidth)
-          if (key === 'ensembleMaxWidth') next.ensembleMinWidth = Math.min(value, next.ensembleMinWidth)
-          return next
-        })}
-        onReset={() => setSettings(compositionDefaults)} />}
     </div>
   )
 }

@@ -1,4 +1,4 @@
-import { anchorPoint, rectUnion, type TextElement } from './typography'
+import { anchorPoint, rectUnion, type CompositionElement, type TextElement } from './typography'
 import type { CSSProperties } from 'react'
 import { numeric, type ResolvedComposition } from './model'
 import { designUnit } from './space'
@@ -62,7 +62,7 @@ export function measureArtwork(image: HTMLImageElement | null, origin: { x: numb
     width: image.offsetWidth, height: image.offsetHeight, a: matrix.a * cameraScale, b: matrix.b * cameraScale, c: matrix.c * cameraScale, d: matrix.d * cameraScale }
 }
 
-export type MaskReferences = { group: Rect; artwork?: ArtworkFrame; text: Partial<Record<TextElement, Rect>> }
+export type MaskReferences = { group: Rect; artwork?: ArtworkFrame; text: Partial<Record<CompositionElement | TextElement, Rect>> }
 export type MaskGuide = { x: number; y: number; width: number; height: number; rotation: number; softness: number; strength: number }
 
 export function suppressionEllipses(art: ResolvedComposition | undefined, references: MaskReferences): MaskGuide[] {
@@ -75,7 +75,7 @@ export function suppressionEllipses(art: ResolvedComposition | undefined, refere
   return [art?.sections.illustrationMask, art?.sections.typographyMask].flatMap(values => {
     if (!values?.enabled) return []
     const imageTarget = values.anchor === 'illustration'
-    const textTarget = values.anchor === 'typography' ? block : text[values.anchor as TextElement]
+    const textTarget = values.anchor === 'typography' ? block : text[values.anchor as CompositionElement | TextElement]
     if (imageTarget && !artwork) return []
     let target: { x: number; y: number }
     let angle = numeric(values, 'rotation')

@@ -1,8 +1,10 @@
+import { InstrumentActions } from './InstrumentActions'
+import { canExplore } from '../../instrument-explorer/content/explorable-instruments'
 import { designLength } from '../art-direction/space'
 import type { TextElement } from '../art-direction/typography'
 import { instrumentDescriptions } from '../instrument-descriptions'
 import { artworkStyle, tintMatrix } from '../art-direction/render'
-import { type ResolvedComposition } from '../art-direction/model'
+import { type Orientation, type ResolvedComposition } from '../art-direction/model'
 import type { CompositionFrame } from '../utils/composition'
 import { BackArrow } from './BackArrow'
 import { labelCornerFor } from '../utils/entity-layout'
@@ -139,19 +141,6 @@ function textStyle(art: ResolvedComposition | undefined, id: TextElement): CSSPr
   }
 }
 
-// Hide the caption switches until group selection has a dedicated ensemble interaction.
-const showEnsemblePin = false
-
-function EnsemblePin({ pinned, onToggle, art }: { pinned: boolean; onToggle?: () => void; art?: ResolvedComposition }) {
-  return (
-    <button data-map-text="pin" style={textStyle(art, 'pin')} className="map-ensemble-pin" type="button" aria-label={pinned ? 'Remove from ensemble' : 'Add to ensemble'}
-      data-pinned={pinned} onClick={onToggle}>
-      <span aria-hidden="true">+ Add to ensemble</span>
-      <span aria-hidden="true">− Remove from ensemble</span>
-    </button>
-  )
-}
-
 const rootNavigation: NavigationState = { level: 'orchestra' }
 
 export type OrchestraMapProps = {
@@ -163,13 +152,15 @@ export type OrchestraMapProps = {
   composition?: CompositionFrame
   connectActivity?: (scene: OrchestraScene) => () => void
   onReady?: (ready: boolean) => void
-    artFor?: (state: NavigationState) => ResolvedComposition | undefined
+  artFor?: (state: NavigationState) => ResolvedComposition | undefined
   pinned?: boolean
   onTogglePin?: () => void
+  onExplore?: () => void
+  active?: boolean
 }
 
 export function OrchestraMap({ initialNavigation = rootNavigation, navigation: controlledNavigation, onNavigate,
-  height, debug: initialDebug = false, composition, connectActivity, onReady, artFor, pinned = false, onTogglePin }: Readonly<OrchestraMapProps> = {}) {
+  height, debug: initialDebug = false, composition, connectActivity, onReady, artFor, pinned = false, onTogglePin, onExplore, active = true }: Readonly<OrchestraMapProps> = {}) {
   const [localNavigation, setLocalNavigation] = useState(initialNavigation)
   const canonicalNavigation = controlledNavigation ?? localNavigation
   const navigateTo = useCallback((state: NavigationState) => {
@@ -205,6 +196,16 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
         <span className={`map-identity-ink relative z-[1] mix-blend-screen${family}${instrument}`}>{glyphs()}</span>
       </>
     )
+  }
+  const instrumentActions = (state: NavigationState, profile: Orientation | undefined, art: ResolvedComposition | undefined,
+    isPinned: boolean, departing = false) => {
+    if (state.level === 'orchestra' || !profile || (!onTogglePin && !departing)) return null
+    const instrument = state.level === 'instrument' ? familyInstruments(orchestraSceneConfig, state.familyId)
+      .find(group => group.instrument === state.instrumentId) : undefined
+    const color = instrument?.color ?? orchestraSceneConfig.sections[familySections(state.familyId)[0]].color
+    return <InstrumentActions name={contextNameFor(state) ?? ''} color={color} art={art}
+      pinned={isPinned} onToggle={onTogglePin} onExplore={canExplore(state) ? onExplore : undefined}
+      inert={departing || !sameNavigation(navigation, canonicalNavigation)} />
   }
   const sceneConfig = connectActivity ? listeningMapConfig : mapConfig
   const activeArt = composition?.art
@@ -282,7 +283,7 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
   // order at orchestra level, or the current family's instruments while
   // zoomed into one — through the same highlighted-as-if-hovered/selected
   // boost real hover uses. The cycle pauses during travel and retires when the visitor navigates deeper.
-  const idleEligible = uiReady && !prefersReducedMotion && !sceneError
+  const idleEligible = active && uiReady && !prefersReducedMotion && !sceneError
     && sameNavigation(navigation, canonicalNavigation)
   const idleSequence: Array<{ kind: 'family'; id: FamilyId } | { kind: 'instrument'; id: OrchestraInstrument }> | null = !idleEligible ? null
     : canonicalNavigation.level === 'orchestra' ? (orchestraIdleRetired ? null : idleHighlightSequence(canonicalNavigation)!.map(id => ({ kind: 'family', id })))
@@ -418,6 +419,10 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
   }, [canonicalNavigation, debug, composition])
 
 
+  useLayoutEffect(() => {
+    sceneRef.current?.setActive(active)
+  }, [active, sceneMounted])
+
   useEffect(() => {
     if (!import.meta.env.DEV || !debug) return
     for (const id of Object.keys(orchestraSceneConfig.sections) as OrchestraSectionId[]) {
@@ -537,7 +542,7 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
 
   return (
     <main
-      className="orchestra-prototype relative grid w-full grid-cols-1 grid-rows-[var(--map-chrome-height)_minmax(0,1fr)_var(--map-footer-height)] overflow-hidden bg-canvas"
+      className="orchestra-prototype relative grid w-full grid-cols-1 grid-rows-[var(--map-chrome-height)_minmax(0,1fr)_var(--map-footer-height)] bg-canvas"
       style={{ height }}
       onKeyDown={handleKeyDown}
       data-composed={Boolean(composition)}
@@ -566,7 +571,7 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
           </div>
         </div>
       )}
-      <div className="orchestra-prototype__stage col-start-1 row-[1/4] relative z-[2] min-h-0 min-w-0 overflow-hidden bg-canvas">
+      <div className="orchestra-prototype__stage col-start-1 row-[1/4] relative z-[2] min-h-0 min-w-0 bg-canvas">
 
         <div
           className={`orchestra-prototype__reveal absolute inset-0 isolate ${constellationSettled ? 'orchestra-prototype__reveal--settled' : constellationEntering ? 'orchestra-prototype__reveal--launched' : 'orchestra-prototype__reveal--launching'}`}
@@ -595,10 +600,10 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
               </button>
             )}
             <h1 data-map-text="title" style={textStyle(activeArt, 'title')} className="pointer-events-auto focus:outline-none relative z-[1] m-0 p-0 font-identity text-(length:--identity-size) leading-[0.92] font-normal text-[hsl(230_40%_80%)] text-center normal-case whitespace-nowrap" ref={contextRef} tabIndex={-1}>{identityCaptionFor(canonicalNavigation)}</h1>
-            {showEnsemblePin && canonicalNavigation.level !== 'orchestra' && onTogglePin && <EnsemblePin art={activeArt} pinned={pinned} onToggle={onTogglePin} />}
             {activeArt?.customText && canonicalNavigation.level === 'instrument' && instrumentDescriptions[canonicalNavigation.instrumentId] &&
               <p data-map-text="description" className="map-composition-description" style={textStyle(activeArt, 'description')}>{instrumentDescriptions[canonicalNavigation.instrumentId]}</p>}
             </div>
+            {instrumentActions(canonicalNavigation, activeProfile, activeArt, pinned)}
             <IdentityFigure state={canonicalNavigation} art={activeArt} orientation={activeProfile} onLoad={() => sceneRef.current?.refreshAnnotationLayout()} />
           </div>
           {canonicalNavigation.level === 'family' && (
@@ -627,10 +632,10 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
               <div className="map-identity-stack contents">
               {navigation.level !== 'orchestra' && <span data-map-text="parent" style={textStyle(departingArt, 'parent')} className="contextual-back pointer-events-auto relative z-[2] box-border inline-flex items-center gap-[0.45em] border-0 bg-transparent p-0 font-sans text-[14px] leading-none tracking-[0.1em] text-navigation uppercase cursor-pointer hover:text-white focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]"><BackArrow />{navigation.level === 'family' ? 'Orchestra' : familyName(orchestraSceneConfig, navigation.familyId)}</span>}
               <div data-map-text="title" style={textStyle(departingArt, 'title')} className="map-identity-departing relative z-[1] m-0 p-0 font-identity text-(length:--identity-size) leading-[0.92] font-normal text-[hsl(230_40%_80%)] text-center normal-case whitespace-nowrap">{identityCaptionFor(navigation)}</div>
-              {showEnsemblePin && composition && navigation.level !== 'orchestra' && <EnsemblePin art={departingArt} pinned={outgoingPinned} />}
               {departingArt?.customText && navigation.level === 'instrument' && instrumentDescriptions[navigation.instrumentId] &&
                 <p data-map-text="description" className="map-composition-description" style={textStyle(departingArt, 'description')}>{instrumentDescriptions[navigation.instrumentId]}</p>}
               </div>
+              {instrumentActions(navigation, departingProfile, departingArt, outgoingPinned, true)}
               <IdentityFigure state={navigation} art={departingArt} orientation={departingProfile} />
             </div>
           </div>
@@ -668,7 +673,7 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
             data-navigation-level={target.state.level}
             style={{ '--section-color': target.color, '--gleam-delay': `${index * 0.7}s` } as CSSProperties}
             className={[
-              'map-chip text-ivory/60 [@media(max-width:600px)]:text-ivory/80 hover:text-ivory focus-visible:text-ivory [&.is-highlighted]:text-ivory [transition-property:color] duration-200 ease-[ease] motion-reduce:transition-none pointer-events-auto absolute top-0 left-0 max-w-none rounded-[2px] border-0 bg-black/38 px-[1.15rem] py-[0.7rem] text-[clamp(0.85rem,1.35vw,1.1rem)] leading-none tracking-[0.14em] uppercase text-center whitespace-nowrap text-balance cursor-pointer disabled:cursor-default disabled:opacity-55 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px] [@media(max-width:600px)]:px-[0.7rem] [@media(max-width:600px)]:py-2 [@media(max-width:600px)]:text-[0.72rem] [@media(max-width:600px)]:tracking-[0.1em]',
+              'map-chip text-ivory/60 [@container_atlas-canvas_(max-width:600px)]:text-ivory/80 hover:text-ivory focus-visible:text-ivory [&.is-highlighted]:text-ivory [transition-property:color] duration-200 ease-[ease] motion-reduce:transition-none pointer-events-auto absolute top-0 left-0 max-w-none rounded-[2px] border-0 bg-black/38 px-[1.15rem] py-[0.7rem] text-[clamp(0.85rem,1.35cqw,1.1rem)] leading-none tracking-[0.14em] uppercase text-center whitespace-nowrap text-balance cursor-pointer disabled:cursor-default disabled:opacity-55 focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px] [@container_atlas-canvas_(max-width:600px)]:px-[0.7rem] [@container_atlas-canvas_(max-width:600px)]:py-2 [@container_atlas-canvas_(max-width:600px)]:text-[0.72rem] [@container_atlas-canvas_(max-width:600px)]:tracking-[0.1em]',
               highlighted ? 'is-highlighted' : undefined,
               dismissed ? 'is-dismissed' : undefined,
             ].filter(Boolean).join(' ')}
@@ -689,7 +694,7 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
 
       {import.meta.env.DEV && debug && uiReady && (
         <aside
-          className="fixed top-[calc(var(--map-chrome-height)+0.5rem)] right-4 z-[4] box-border grid w-[min(13rem,calc(100vw-2rem))] max-h-[calc(50dvh-2rem)] gap-3 overflow-y-auto rounded border border-stone bg-[rgb(20_21_19/88%)] p-[0.85rem] text-[0.75rem] text-ash"
+          className="absolute top-[calc(var(--map-chrome-height)+0.5rem)] right-4 z-[4] box-border grid w-[min(13rem,calc(100cqw-2rem))] max-h-[calc(50cqh-2rem)] gap-3 overflow-y-auto rounded border border-stone bg-[rgb(20_21_19/88%)] p-[0.85rem] text-[0.75rem] text-ash"
           aria-label="Prototype development tools"
         >
           <label className="flex items-center gap-[0.4rem]">

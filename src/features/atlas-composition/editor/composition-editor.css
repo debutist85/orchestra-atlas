@@ -2,7 +2,7 @@
 .composition-viewport { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
 .composition-preview-frame { position: relative; overflow: hidden; box-shadow: 0 0 0 1px #505054; }
 .composition-preview-frame iframe { position: absolute; inset: 0; border: 0; transform-origin: top left; max-width: none; }
-.composition-preview-guides { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; stroke-width: 1; pointer-events: none; }
+.composition-preview-guides { position: absolute; overflow: hidden; fill: none; stroke-width: 1; pointer-events: none; }
 .composition-preview-guides[data-editing="true"] { pointer-events: auto; cursor: grab; touch-action: none; }
 .composition-editor, .composition-editor-toggle { position: absolute; z-index: 1; right: 12px; }
 .composition-editor-toggle { top: 10px; }
@@ -16,3 +16,5 @@
 .composition-editor :is(button, summary), .composition-editor-toggle { cursor: pointer; }
 .composition-editor button:disabled { opacity: .5; cursor: default; }
 .composition-editor-actions { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
+.composition-editor dl { margin: 0.6em 0; }
+.composition-editor dd { margin: 0 0 0.35em; color: #b6d2d7; }

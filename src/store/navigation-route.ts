@@ -1,3 +1,4 @@
+import { useExperienceStore } from './experience-store'
 import { historyMode, navigationPath, parseNavigationPath, type ParsedNavigationPath } from '../features/orchestra-map/utils/navigation-path'
 import { sameNavigation, type NavigationState } from '../features/orchestra-map/utils/navigation'
 import { navigateTo, useNavigationStore } from './navigation-store'
@@ -8,17 +9,28 @@ export function connectNavigationRoute() {
     const parsed = parseNavigationPath(window.location.pathname)
     applying = true
     navigateTo(parsed.navigation)
+    const experience = useExperienceStore.getState()
+    if (parsed.rest[0] !== 'explore' || !experience.enterExplore()) experience.exitExplore()
     applying = false
-    writeLocation(parsed.prefix, 'replace')
+    writeLocation(exploreRoutePath(parsed.navigation, useExperienceStore.getState().experienceMode), 'replace')
   }
   const unsubscribeNavigation = useNavigationStore.subscribe((state, previous) => {
     if (applying || sameNavigation(state.navigation, previous.navigation)) return
+    applying = true
+    useExperienceStore.getState().exitExplore()
+    applying = false
     writeLocation(navigationPath(state.navigation), historyMode(previous.navigation, state.navigation))
+  })
+  const unsubscribeExperience = useExperienceStore.subscribe((state, previous) => {
+    if (applying || state.experienceMode === previous.experienceMode) return
+    writeLocation(exploreRoutePath(useNavigationStore.getState().navigation, state.experienceMode),
+      state.experienceMode === 'explore' ? 'push' : 'replace')
   })
   applyLocation()
   window.addEventListener('popstate', applyLocation)
   return () => {
     unsubscribeNavigation()
+    unsubscribeExperience()
     window.removeEventListener('popstate', applyLocation)
   }
 }

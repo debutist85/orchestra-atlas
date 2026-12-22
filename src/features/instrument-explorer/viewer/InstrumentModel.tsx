@@ -27,7 +27,7 @@ import type { CameraRig } from '../typography/label-travel'
 import { useAnatomyStore } from '../../../store/anatomy-store'
 import { useExploreLayoutStore } from '../../../store/explore-layout-store'
 import { useHotspotStore } from '../../../store/hotspot-store'
-import { ActionIcon } from './ActionIcon'
+import { ActionIcon, ActionSurface } from './ActionIcon'
 import { createOverlayMeasurements, writeFocusOverlay } from './focus-overlay'
 import { createNodeAudio, type NodeAudioState } from './node-audio'
 
@@ -692,7 +692,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
             }}
           >
             {/* The Watch performance node's glowing circle, with a magnifier. */}
-            <span className="explore-action-surface instrument-anchor__surface pointer-events-none grid size-[44px] flex-none place-items-center rounded-full text-ivory" aria-hidden="true"><ActionIcon media="inspect" /></span>
+            <ActionSurface className="instrument-anchor__surface pointer-events-none grid size-[44px] flex-none place-items-center rounded-full text-ivory"><ActionIcon media="inspect" /></ActionSurface>
           </button>
         ))}
       </div>

@@ -1,4 +1,4 @@
-import { anchorPoint, textElements, type TextElement } from '../../orchestra-map/art-direction/typography'
+import { anchorPoint, compositionElements, type CompositionElement } from '../../orchestra-map/art-direction/typography'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import finalized from '../../orchestra-map/art-direction/definitions.json'
 import { inheritedValues, numeric, readDefinitions, resolveComposition, sections, targetKey, type Definitions, type Orientation, type PreviewProfile, type Section } from '../../orchestra-map/art-direction/model'
@@ -8,12 +8,15 @@ import { orchestraSceneConfig } from '../../orchestra-map/config'
 import { familyIds, familyName, type NavigationState } from '../../orchestra-map/utils/navigation'
 import { navigationPath } from '../../orchestra-map/utils/navigation-path'
 import type { FocusDiagnostics, Rect } from '../../orchestra-map/utils/composition'
+import { cinematicViewport } from '../cinematic-viewport'
 import './composition-editor.css'
+
+const draggableElements = compositionElements.filter(id => id !== 'actions' && id !== 'parent')
 
 const storageKey = 'atlas.composition-editor.v1'
 const initial = readDefinitions(finalized)
 const presets = [['Widescreen', 1920, 1080], ['Laptop', 1440, 900], ['Ultrawide', 2560, 1080], ['Tablet landscape', 1024, 768],
-  ['Square', 1000, 1000], ['Tablet portrait', 768, 1024], ['Mobile portrait', 390, 844]] as const
+  ['Square', 1000, 1000], ['Tablet portrait', 768, 1024], ['Mobile portrait', 390, 844], ['Cinema (21:9)', 2520, 1080], ['Super ultrawide', 3840, 1080]] as const
 const targets: { name: string; state: NavigationState }[] = [
   { name: 'Orchestra', state: { level: 'orchestra' } },
   ...familyIds.map(familyId => ({ name: familyName(orchestraSceneConfig, familyId), state: { level: 'family' as const, familyId } })),
@@ -21,13 +24,13 @@ const targets: { name: string; state: NavigationState }[] = [
 ]
 const titles: Record<Section, string> = { treatment: 'Illustration treatment', illustration: 'Illustration composition',
   gradient: 'Gradient mask', illustrationMask: 'Illustration suppression', typographyMask: 'Typography suppression',
-  typography: 'Arrangement transform', title: 'Title', parent: 'Parent navigation', pin: 'Ensemble action', description: 'Description', focus: 'Camera focus' }
+  typography: 'Arrangement transform', title: 'Title', parent: 'Parent navigation', pin: 'Ensemble action', description: 'Description', actions: 'Instrument Actions', focus: 'Camera focus' }
 const guideNames = ['Viewport', 'Safe area', 'Nodes', 'Focus', 'Illustration', 'Origin', 'Typography', 'Suppression', 'Ensemble', 'Playback', 'Gradient']
 const guideColors = ['#ddd', '#a8d1d1', '#fff29f', '#91eebc', '#ffc8a7', '#ffaf77', '#f4a8c6', '#d2aaff', '#a8beff', '#e4bc65', '#edb9ff']
 
 const defaultWorkspace = {
   path: '/', editingDefaults: false, orientation: 'landscape' as Orientation, profile: 'auto' as PreviewProfile,
-  preset: '1', dimensions: { width: 1440, height: 900 }, guides: true, shownGuides: guideNames, mode: 'off',
+  preset: '1', freeAspect: false, dimensions: { width: 1440, height: 900 }, guides: true, shownGuides: guideNames, mode: 'off',
 }
 
 function load() {
@@ -44,9 +47,10 @@ function load() {
         if (current.profile === 'landscape' || current.profile === 'portrait') workspace.profile = current.profile
         if (validSize(current.dimensions?.width) && validSize(current.dimensions?.height)) workspace.dimensions = current.dimensions
         if (current.preset === 'custom' || presets[Number(current.preset)]) workspace.preset = String(current.preset)
+        workspace.freeAspect = current.freeAspect === true
         workspace.guides = current.guides !== false
         if (Array.isArray(current.shownGuides)) workspace.shownGuides = guideNames.filter(name => current.shownGuides.includes(name))
-        if (workspace.profile !== 'auto' && ['illustration', 'scale', 'rotate', 'typography', 'illustrationMask', 'typographyMask', ...textElements].includes(current.mode)) workspace.mode = current.mode
+        if (workspace.profile !== 'auto' && ['illustration', 'scale', 'rotate', 'typography', 'illustrationMask', 'typographyMask', ...draggableElements].includes(current.mode)) workspace.mode = current.mode
       }
       return { draft: readDefinitions(saved.draft), saved: readDefinitions(saved.saved), workspace }
     }
@@ -66,6 +70,7 @@ export default function CompositionEditor() {
   const [preset, setPreset] = useState(loaded.workspace.preset)
   const [dimensions, setDimensions] = useState(loaded.workspace.dimensions)
   const [workspaceSize, setWorkspaceSize] = useState({ width: 1, height: 1 })
+  const [freeAspect, setFreeAspect] = useState(loaded.workspace.freeAspect)
   const [visible, setVisible] = useState(true)
   const [guides, setGuides] = useState(loaded.workspace.guides)
   const [shownGuides, setShownGuides] = useState(() => new Set(loaded.workspace.shownGuides))
@@ -77,10 +82,10 @@ export default function CompositionEditor() {
   const iframe = useRef<HTMLIFrameElement>(null)
   const workspace = useRef<HTMLDivElement>(null)
   const drag = useRef<{ section: Section; x: number; y: number; base: Record<string, number>; previous: Definitions } | null>(null)
-  const [measured, setMeasured] = useState<{ layout: Record<string, Rect>; artwork?: ReturnType<typeof measureArtwork>; masks?: { group: Rect; ellipses: MaskGuide[] }; image?: Rect; origin?: { x: number; y: number }; text?: Partial<Record<TextElement, Rect>> }>({ layout: {} })
+  const [measured, setMeasured] = useState<{ layout: Record<string, Rect>; artwork?: ReturnType<typeof measureArtwork>; masks?: { group: Rect; ellipses: MaskGuide[] }; image?: Rect; origin?: { x: number; y: number }; text?: Partial<Record<CompositionElement, Rect>> }>({ layout: {} })
   const draft = history.present
   const key = editingDefaults ? 'default' : targetKey(navigation)
-  const settings = { path: navigationPath(navigation), editingDefaults, orientation, profile, preset, dimensions,
+  const settings = { path: navigationPath(navigation), editingDefaults, orientation, profile, preset, freeAspect, dimensions,
     guides, shownGuides: guideNames.filter(name => shownGuides.has(name)), mode }
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved) || JSON.stringify(settings) !== JSON.stringify(savedWorkspace)
   function saveSettings() {
@@ -92,7 +97,9 @@ export default function CompositionEditor() {
     } catch { setMessage('Local storage is unavailable. Export the JSON to keep your composition.') }
   }
   const scale = Math.min(workspaceSize.width / dimensions.width, workspaceSize.height / dimensions.height)
-  const resolved = resolveComposition(draft, targetKey(navigation), dimensions.width, dimensions.height, profile)
+  const canvas = cinematicViewport(dimensions.width, dimensions.height, freeAspect)
+  const resolved = resolveComposition(draft, targetKey(navigation), canvas.width, canvas.height, profile,
+    !freeAspect && dimensions.width > dimensions.height)
 
   function send(data: object) { iframe.current?.contentWindow?.postMessage(data, location.origin) }
   function commit(value: Definitions) {
@@ -126,7 +133,7 @@ export default function CompositionEditor() {
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
   }, [])
-  useEffect(() => { if (connected) send({ type: 'atlas-drafts', drafts: draft, profile }) }, [connected, draft, profile])
+  useEffect(() => { if (connected) send({ type: 'atlas-drafts', drafts: draft, profile, freeAspect }) }, [connected, draft, profile, freeAspect])
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify({ draft, saved, workspace: savedWorkspace })) }
     catch { setMessage('Local draft storage is unavailable. Export the JSON to keep your work.') }
@@ -140,6 +147,8 @@ export default function CompositionEditor() {
     const measure = () => {
       const node = doc.querySelector<HTMLElement>('[data-editor-layout]')
       const image = doc.querySelector<HTMLElement>('.map-context:not(.map-context--outgoing) .map-identity-figure')
+      const stageBox = doc.querySelector('.atlas-stage')!.getBoundingClientRect()
+      const originOffset = { x: stageBox.x, y: stageBox.y }
       const box = image?.getBoundingClientRect()
       const origin = image && box ? (() => {
         const [x, y] = doc.defaultView!.getComputedStyle(image).transformOrigin.split(' ').map(parseFloat)
@@ -148,18 +157,18 @@ export default function CompositionEditor() {
           .map(([px, py]) => new DOMPoint(px - x, py - y).matrixTransform(pose))
         const layer = image.closest('.map-identity-content')!
         const cameraScale = new DOMMatrix(doc.defaultView!.getComputedStyle(layer).transform).a
-        return { x: box.x + cameraScale * (pose.e - Math.min(...points.map(point => point.x))), y: box.y + cameraScale * (pose.f - Math.min(...points.map(point => point.y))) }
+        return { x: box.x - stageBox.x + cameraScale * (pose.e - Math.min(...points.map(point => point.x))), y: box.y - stageBox.y + cameraScale * (pose.f - Math.min(...points.map(point => point.y))) }
       })() : undefined
-      const text: Partial<Record<TextElement, Rect>> = {}
-      for (const id of textElements) {
-        const node = doc.querySelector<HTMLElement>(`.map-context:not(.map-context--outgoing) [data-map-text="${id}"]`)
+      const text: Partial<Record<CompositionElement, Rect>> = {}
+      for (const id of compositionElements) {
+        const node = doc.querySelector<HTMLElement>(`.map-context:not(.map-context--outgoing) ${id === 'actions' ? '[data-map-actions]' : `[data-map-text="${id}"]`}`)
         if (!node || !node.getClientRects().length) continue
         const rect = node.getBoundingClientRect()
-        text[id] = { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+        text[id] = { x: rect.x - stageBox.x, y: rect.y - stageBox.y, width: rect.width, height: rect.height }
       }
-      setMeasured({ text, masks: JSON.parse(doc.querySelector<HTMLElement>('[data-mask-geometry]')?.dataset.maskGeometry ?? 'null') ?? undefined, artwork: measureArtwork(image as HTMLImageElement | null, { x: 0, y: 0 }),
+      setMeasured({ text, masks: JSON.parse(doc.querySelector<HTMLElement>('[data-mask-geometry]')?.dataset.maskGeometry ?? 'null') ?? undefined, artwork: measureArtwork(image as HTMLImageElement | null, originOffset),
         layout: JSON.parse(node?.dataset.editorLayout ?? '{}'),
-        image: box && { x: box.x, y: box.y, width: box.width, height: box.height }, origin,
+        image: box && { x: box.x - stageBox.x, y: box.y - stageBox.y, width: box.width, height: box.height }, origin,
       })
     }
     const queue = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(measure) }
@@ -169,17 +178,17 @@ export default function CompositionEditor() {
     doc.addEventListener('load', queue, true)
     queue()
     return () => { cancelAnimationFrame(raf); observer.disconnect(); doc.removeEventListener('load', queue, true) }
-  }, [connected, visible, guides, mode, dimensions])
+  }, [connected, visible, guides, mode, dimensions, freeAspect])
 
   const { layout, artwork, masks, image, origin, text } = measured
-  const available = layout.available ?? { x: 0, y: 0, ...dimensions }
+  const available = layout.available ?? { x: 0, y: 0, width: canvas.width, height: canvas.height }
   const ellipses = masks?.ellipses ?? []
   const regions: (Rect | undefined)[] = [layout.stage, layout.safe, frame?.bounds, layout.focus, image,
     origin && { x: origin.x - 4, y: origin.y - 4, width: 8, height: 8 }, frame?.label, undefined, layout.ensemble, layout.playback]
   const updateDrag = (event: PointerEvent<SVGSVGElement>) => {
     const start = drag.current
     if (!start) return
-    const unit = (textElements.includes(start.section as TextElement) || mode === 'illustration') && frame
+    const unit = (draggableElements.some(id => id === start.section) || mode === 'illustration') && frame
       ? Math.max(1, frame.bounds.width, frame.bounds.height) : undefined
     const x = (event.clientX - start.x) / scale / (unit ?? available.width)
     const y = (event.clientY - start.y) / scale / (unit ?? available.height)
@@ -206,10 +215,11 @@ export default function CompositionEditor() {
         <iframe ref={iframe} title="Orchestra Atlas preview" src={`${import.meta.env.BASE_URL}${loaded.workspace.path.replace(/^\//, '')}?composition-preview`}
           style={{ ...dimensions, transform: `scale(${scale})` }} />
         {visible && (guides || mode !== 'off') && <svg className="composition-preview-guides"
-          viewBox={`0 0 ${dimensions.width} ${dimensions.height}`} data-editing={mode !== 'off'}
+          style={{ left: canvas.x * scale, top: canvas.y * scale, width: canvas.width * scale, height: canvas.height * scale }}
+          viewBox={`0 0 ${canvas.width} ${canvas.height}`} data-editing={mode !== 'off'}
           onPointerDown={event => {
             if (mode === 'off' || !key || profile === 'auto' || profile !== orientation) return
-            const section = textElements.includes(mode as TextElement) ? mode as TextElement : mode === 'typography' ? 'typography' : mode === 'illustrationMask' || mode === 'typographyMask' ? mode : 'illustration'
+            const section = draggableElements.some(id => id === mode) ? mode as CompositionElement : mode === 'typography' ? 'typography' : mode === 'illustrationMask' || mode === 'typographyMask' ? mode : 'illustration'
             const authored = inheritedValues(draft, key, orientation, section)
             const values = Object.fromEntries((sections[section]).map(field => [field.key, authored[field.key] ?? field.initial]))
             drag.current = { section, x: event.clientX, y: event.clientY, previous: draft, base: {
@@ -230,11 +240,13 @@ export default function CompositionEditor() {
               <circle cx={image.x + image.width / 2} cy={image.y - 20 / scale} r={5 / scale} fill="#ffc8a7" />
             </>}
           </>}
-          {guides && shownGuides.has('Typography') && textElements.map(id => {
+          {guides && shownGuides.has('Typography') && compositionElements.map(id => {
             const rect = text?.[id]
             if (!rect) return null
-            const item = resolved?.sections[id]
-            const reference = item?.target === 'group' ? frame?.bounds : item?.target === 'block' ? frame?.label : text?.[item?.target as TextElement]
+            const item = id === 'actions' ? { target: 'title', elementPoint: 'top-right', targetPoint: 'bottom-right' }
+              : id === 'parent' ? { target: 'title', elementPoint: 'bottom-left', targetPoint: 'top-left' }
+              : resolved?.sections[id]
+            const reference = item?.target === 'group' ? frame?.bounds : item?.target === 'block' ? frame?.label : text?.[item?.target as CompositionElement]
             const a = anchorPoint(rect, String(item?.elementPoint ?? 'center'))
             const b = reference && anchorPoint(reference, String(item?.targetPoint ?? 'center'))
             return <g key={id} stroke="#f4a8c6">
@@ -299,6 +311,11 @@ export default function CompositionEditor() {
           event.target.value = String(value)
           setDimensions(previous => ({ ...previous, [axis]: value }))
         }} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>)}
+      <label><input type="checkbox" checked={freeAspect} onChange={event => setFreeAspect(event.target.checked)} /> Free-aspect preview</label>
+      <dl>
+        <dt>Simulated device viewport</dt><dd>{dimensions.width} × {dimensions.height} CSS px</dd>
+        <dt>Rendering canvas</dt><dd>{Number(canvas.width.toFixed(2))} × {Number(canvas.height.toFixed(2))} CSS px</dd>
+      </dl>
       {frame?.diagnostics && <details>
         <summary>Spatial diagnostics</summary>
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
@@ -316,7 +333,7 @@ export default function CompositionEditor() {
       <label>Preview drag <select value={mode} disabled={!key || profile === 'auto'} onChange={event => setMode(event.target.value)}>
         <option value="off">Explore map</option><option value="illustration">Move illustration</option><option value="scale">Scale illustration</option>
         <option value="rotate">Rotate illustration</option><option value="typography">Move typography</option>
-        {textElements.map(id => <option key={id} value={id}>Move {titles[id].toLowerCase()}</option>)}
+        {draggableElements.map(id => <option key={id} value={id}>Move {titles[id].toLowerCase()}</option>)}
         <option value="illustrationMask">Move illustration mask</option><option value="typographyMask">Move typography mask</option>
       </select></label>
       <div className="composition-editor-actions">
@@ -377,8 +394,8 @@ export default function CompositionEditor() {
           </details>
           }
           return <>
-            {(Object.keys(sections) as Section[]).filter(section => section !== 'typography' && !textElements.includes(section as TextElement)).map(renderSection)}
-            <details><summary>Typography</summary>{(['typography', ...textElements] as const).map(renderSection)}</details>
+            {(Object.keys(sections) as Section[]).filter(section => section !== 'typography' && section !== 'pin' && !compositionElements.includes(section as CompositionElement)).map(renderSection)}
+            <details><summary>Typography</summary>{(['typography', ...compositionElements] as const).map(renderSection)}</details>
           </>
         })()}
       </>}

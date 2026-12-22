@@ -28,7 +28,7 @@ export function FullOrchestraLock() {
           ? <path d="M3 5.5V4a3 3 0 0 1 6 0v1.5h.5a.5.5 0 0 1 .5.5v4a1 1 0 0 1-1 1h-6a1 1 0 0 1-1-1v-4a.5.5 0 0 1 .5-.5H3Zm1 0h4V4a2 2 0 0 0-4 0v1.5Z" />
           : <path d="M4 5.5V4a2 2 0 0 1 3.9-.6.5.5 0 1 0 .95-.32A3 3 0 0 0 3 4v1.5h-.5a.5.5 0 0 0-.5.5v4a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1H4Z" />}
       </svg>
-      <span className="max-[480px]:hidden" aria-hidden="true">Full orchestra</span>
+      <span className="[@container_atlas-canvas_(max-width:480px)]:hidden" aria-hidden="true">Full orchestra</span>
     </button>
   )
 }

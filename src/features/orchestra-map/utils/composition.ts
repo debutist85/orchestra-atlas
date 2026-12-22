@@ -1,4 +1,4 @@
-import { rectUnion, typographyLayout, type TextElement, type TextMeasurement } from '../art-direction/typography'
+import { rectUnion, typographyLayout, type CompositionElement, type TextElement, type TextMeasurement } from '../art-direction/typography'
 import type { MaskGuide } from '../art-direction/render'
 import { numeric, type ResolvedComposition } from '../art-direction/model'
 import { placeCaption, type CaptionAlign, type CaptionEdge } from './caption-placement'
@@ -95,6 +95,7 @@ export type CompositionCaption = {
   offsetX?: number
   offsetY?: number
   offsetUnit?: number
+  actions?: { diameter: number; spacing: number; count: number; vertical: boolean }
   flow?: { elements: readonly { id: TextElement; rect: Rect }[]; align?: 'start' | 'center' | 'end' }
   size: Pick<Rect, 'width' | 'height'>
 }
@@ -119,6 +120,13 @@ export function compositionCaptionPosition(bounds: Rect, caption: CompositionCap
   return { x: position.x + (caption.offsetX ?? 0), y: position.y + (caption.offsetY ?? 0) }
 }
 
+const parentTitleGap = 6
+export const titleActionGap = 8
+export const minimumActionTarget = 44
+export const actionViewportPercent = 8
+export const actionButtonDiameter = (width: number, height: number) =>
+  Math.max(minimumActionTarget, Math.min(width, height) * actionViewportPercent / 100)
+
 export function compositionCaptionLayout(group: Rect, caption: CompositionCaption) {
   const scale = caption.offsetUnit ? Math.max(group.width, group.height) / caption.offsetUnit : 1
   const offsetX = (caption.offsetX ?? 0) * scale
@@ -133,14 +141,46 @@ export function compositionCaptionLayout(group: Rect, caption: CompositionCaptio
   const measurements = caption.text?.map(item => item.id === 'title'
     ? { ...item, width: item.width * scale, height: item.height * scale }
     : item)
-  if (measurements) return { block, text: typographyLayout(group, block, measurements, offsetX, offsetY) }
   const align = caption.flow?.align === 'center' ? .5 : caption.flow?.align === 'end' ? 1 : 0
-  const text = caption.flow && new Map(caption.flow.elements.map(({ id, rect }) => {
+  const text: Map<CompositionElement | TextElement, Rect> | undefined = measurements
+    ? typographyLayout(group, block, measurements, offsetX, offsetY)
+    : caption.flow && new Map(caption.flow.elements.map(({ id, rect }) => {
     const itemScale = id === 'title' ? scale : 1
     const width = rect.width * itemScale, height = rect.height * itemScale
     const y = rect.y + (title && rect.y > title.y ? titleHeightDelta : 0)
     return [id, { x: block.x + (size.width - width) * align, y: block.y + y, width, height }]
   }))
+  const heading = text?.get('title')
+  const parent = caption.flow?.elements.find(item => item.id === 'parent')?.rect
+  if (text && parent) {
+    if (heading) text.set('parent', { ...parent, x: heading.x, y: heading.y - parent.height - parentTitleGap })
+    else if (!text.has('parent')) text.set('parent', { ...parent, x: block.x + parent.x, y: block.y + parent.y })
+  }
+  if (caption.actions && text) {
+    const { diameter, spacing, count, vertical } = caption.actions
+    const unit = Math.max(group.width, group.height)
+    const length = diameter * count + spacing * unit * (count - 1)
+    const width = vertical ? diameter : length
+    const height = vertical ? length : diameter
+    const reference = heading ?? block
+    text.set('actions', { x: reference.x + reference.width - width, y: reference.y + reference.height + titleActionGap, width, height })
+  }
+  // Move the entire arrangement if a title-anchored control crosses into the lights.
+  const overlappingControls = text && ['parent', 'actions'].flatMap(id => {
+    const rect = text.get(id as CompositionElement)
+    return rect && rect.x < group.x + group.width && rect.x + rect.width > group.x &&
+      rect.y < group.y + group.height && rect.y + rect.height > group.y ? [rect] : []
+  })
+  if (text && overlappingControls?.length) {
+    const placed = rectUnion(overlappingControls)
+    const dx = caption.edge === 'left' ? group.x - placed.x - placed.width - caption.gap
+      : caption.edge === 'right' ? group.x + group.width - placed.x + caption.gap : 0
+    const dy = caption.edge === 'top' ? group.y - placed.y - placed.height - caption.gap
+      : caption.edge === 'bottom' ? group.y + group.height - placed.y + caption.gap : 0
+    block.x += dx
+    block.y += dy
+    for (const item of text.values()) { item.x += dx; item.y += dy }
+  }
   return { block, text }
 }
 

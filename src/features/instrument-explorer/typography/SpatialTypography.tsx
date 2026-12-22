@@ -9,7 +9,7 @@ import { placeDescription, reserveDescriptionArea, type DescriptionPlacement } f
 import { instrumentExplorerConfig, explorerLayout, stageLabelGaps } from '../config'
 import type { InstrumentViewSignal, ModelScreenBounds } from '../instrument-view'
 import { captureTravelAnchor, projectTravelAnchor, type TravelAnchor } from './label-travel'
-import { ActionIcon } from '../viewer/ActionIcon'
+import { ActionIcon, ActionSurface } from '../viewer/ActionIcon'
 import { ModelCredits } from '../viewer/ModelCredits'
 import type { ModelAttribution } from '../content/explorable-instruments'
 import {
@@ -526,7 +526,7 @@ export function SpatialTypography({ instrumentId, familyName, instrumentName, de
       aria-controls="instrument-performance"
       aria-expanded={performanceOpen}
       onClick={openPerformance}>
-      <span className="explore-action-surface instrument-performance-trigger__surface grid size-[44px] shrink-0 place-items-center rounded-full text-ivory"><ActionIcon media="video" /></span>
+      <ActionSurface className="instrument-performance-trigger__surface grid size-[44px] shrink-0 place-items-center rounded-full text-ivory"><ActionIcon media="video" /></ActionSurface>
       {/* Wraps at its space (instrument-explore.css). */}
       <span className="instrument-performance-trigger__label" aria-hidden="true">Watch performance</span>
     </button>

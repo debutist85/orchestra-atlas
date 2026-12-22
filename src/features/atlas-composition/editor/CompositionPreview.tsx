@@ -8,11 +8,12 @@ import { AtlasExperience } from '../AtlasExperience'
 export default function CompositionPreview() {
   const [drafts, setDrafts] = useState<Definitions>()
   const [profile, setProfile] = useState<PreviewProfile>('auto')
+  const [freeAspect, setFreeAspect] = useState(false)
   const navigation = useNavigationStore(state => state.navigation)
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== parent || !event.data) return
-      if (event.data.type === 'atlas-drafts') { setDrafts(event.data.drafts); setProfile(event.data.profile) }
+      if (event.data.type === 'atlas-drafts') { setDrafts(event.data.drafts); setProfile(event.data.profile); setFreeAspect(event.data.freeAspect === true) }
       if (event.data.type === 'atlas-navigate') navigateTo(parseNavigationPath(event.data.path).navigation)
     }
     window.addEventListener('message', receive)
@@ -21,5 +22,5 @@ export default function CompositionPreview() {
   }, [])
   useEffect(() => { parent.postMessage({ type: 'atlas-selection', navigation }, location.origin) }, [navigation])
   const onFrame = useCallback((frame: FocusDiagnostics) => parent.postMessage({ type: 'atlas-frame', frame }, location.origin), [])
-  return <AtlasExperience drafts={drafts} profile={profile} onPreviewFrame={onFrame} />
+  return <AtlasExperience drafts={drafts} profile={profile} freeAspect={freeAspect} onPreviewFrame={onFrame} />
 }

@@ -17,7 +17,7 @@ const select = (key: string, label: string, choices: string[], optional = false)
 
 const ellipse = (target: 'illustration' | 'typography'): Field[] => [
   toggle('enabled', 'Enable suppression'),
-  select('anchor', 'Anchor target', [target, 'group', ...(['illustration', 'typography'].filter(item => item !== target)), ...textElements]),
+  select('anchor', 'Anchor target', [target, 'group', ...(['illustration', 'typography'].filter(item => item !== target)), ...textElements, 'actions']),
   { ...select('targetPoint', 'Target anchor', anchorPoints), initial: 'center' },
   { ...select('maskPoint', 'Mask anchor', anchorPoints), initial: 'center' },
   number('offsetX', 'Group-relative X', 0, -8, 8), number('offsetY', 'Group-relative Y', 0, -8, 8),
@@ -32,14 +32,18 @@ const textFields = (id: TextElement): Field[] => {
   const peers = textElements.filter(item => item !== id)
   const target = id === 'title' ? 'group' : id === 'description' ? 'pin' : 'title'
   const above = id === 'parent' || id === 'title'
-  return [toggle('visible', 'Visible', id !== 'description'),
+  const maxOffset = id === 'title' ? 3 : 2
+  const fields = [toggle('visible', 'Visible', id !== 'description'),
     { ...select('target', 'Anchor target', ['group', 'block', ...peers]), initial: target },
     { ...select('targetPoint', 'Target anchor', anchorPoints), initial: above ? 'top-left' : 'bottom-left' },
     { ...select('elementPoint', 'Element anchor', anchorPoints), initial: above ? 'bottom-left' : 'top-left' },
-    number('x', 'Group-relative X', 0, -2, 2), number('y', 'Group-relative Y', id === 'title' ? -.04 : 0, -2, 2),
+    number('x', 'Group-relative X', 0, -maxOffset, maxOffset),
+    number('y', 'Group-relative Y', id === 'title' ? -.04 : 0, -maxOffset, maxOffset),
     number('scale', 'Font scale', 1, .35, id === 'title' ? 6 : 3), select('align', 'Text alignment', ['start', 'center', 'end'], true),
     number('width', 'Maximum width', 1, .1, id === 'title' ? 6 : 3), number('lineHeight', 'Line height', 1.15, .8, 2.5, .01, true),
     number('tracking', 'Letter spacing (em)', 0, -.1, .5, .01, true), number('opacity', 'Opacity', 1, 0, 1)]
+  return id === 'parent' ? fields.filter(field =>
+    !['target', 'targetPoint', 'elementPoint', 'x', 'y', 'scale'].includes(field.key)) : fields
 }
 export const sections = {
   treatment: [toggle('visible', 'Show illustration', true), toggle('tint', 'Enable tint'),
@@ -47,7 +51,7 @@ export const sections = {
     number('strength', 'Tint strength', .25, 0, 1), number('brightness', 'Brightness', 1, 0, 2),
     number('contrast', 'Contrast', 1, 0, 2), number('opacity', 'Opacity', .3, 0, 1, .01, true)],
   illustration: [{ ...select('anchor', 'Group anchor', anchorPoints), initial: 'center' }, number('x', 'Legacy horizontal offset', 0, -1.5, 1.5), number('y', 'Legacy vertical offset', 0, -1.5, 1.5),
-    number('groupX', 'Group-relative X', 0, -2, 2), number('groupY', 'Group-relative Y', 0, -2, 2),
+    number('groupX', 'Group-relative X', 0, -3, 3), number('groupY', 'Group-relative Y', 0, -3, 3),
     number('scale', 'Scale multiplier', 1, .1, 8), angle('rotation', 'Rotation offset'),
     toggle('flipX', 'Flip horizontally'), toggle('flipY', 'Flip vertically'),
     number('originX', 'Origin X', .5, 0, 1), number('originY', 'Origin Y', .5, 0, 1)],
@@ -60,6 +64,10 @@ export const sections = {
     select('align', 'Text alignment', ['start', 'center', 'end'], true), number('scale', 'Title scale', 1, .45, 1.6),
     number('width', 'Maximum width', 1, .25, 1), number('spacing', 'Internal spacing', 0, 0, 32, 1)],
   title: textFields('title'), parent: textFields('parent'), pin: textFields('pin'), description: textFields('description'),
+  actions: [toggle('visible', 'Visible', true),
+    number('iconScale', 'Icon scale', 1, .5, 1.5),
+    number('spacing', 'Button spacing (group units)', .04, 0, .35),
+    select('arrangement', 'Arrangement', ['horizontal', 'vertical'])],
   focus: [number('x', 'Center X', .5, 0, 1), number('y', 'Center Y', .5, 0, 1),
     number('width', 'Width', 1, .25, 1), number('height', 'Height', 1, .25, 1),
     number('padding', 'Focus padding', .06, 0, .2, .01, true),
@@ -67,6 +75,10 @@ export const sections = {
 } satisfies Record<string, Field[]>
 export type Section = keyof typeof sections
 type Values = Record<string, string | boolean | number>
+
+export function actionDefaults(): Values {
+  return Object.fromEntries(sections.actions.map(field => [field.key, field.initial]))
+}
 export type Definition = { treatment?: Values; landscape?: Partial<Record<Section, Values>>; portrait?: Partial<Record<Section, Values>> }
 export type Definitions = Record<string, Definition>
 export const targetKey = (state: NavigationState) => state.level === 'orchestra' ? '' :
@@ -115,31 +127,33 @@ export function readDefinitions(value: unknown): Definitions {
 }
 
 export function inheritedValues(definitions: Definitions, key: string, profile: Orientation, section: Section): Values {
+  if (section === 'actions') return { ...actionDefaults(), ...definitions.default?.[profile]?.actions, ...definitions[key]?.[profile]?.actions }
   return section === 'treatment'
     ? { ...definitions.default?.treatment, ...definitions[key]?.treatment }
     : { ...definitions.default?.[profile]?.[section], ...definitions[key]?.[profile]?.[section] }
 }
 
 export const responsiveThresholds = { portrait: .85, landscape: 4 / 3 }
-export function resolveComposition(definitions: Definitions, key: string, width: number, height: number, profile: PreviewProfile = 'auto') {
+export function resolveComposition(definitions: Definitions, key: string, width: number, height: number, profile: PreviewProfile = 'auto', cinematicLandscape = false) {
   if (!key || (profile === 'auto' && !definitions[key] && !definitions.default)) return undefined
   const ratio = width / Math.max(1, height)
-  const t = profile === 'portrait' ? 0 : profile === 'landscape' ? 1 :
+  const t = profile === 'portrait' ? 0 : profile === 'landscape' || cinematicLandscape ? 1 :
     Math.max(0, Math.min(1, (ratio - responsiveThresholds.portrait) / (responsiveThresholds.landscape - responsiveThresholds.portrait)))
   const resolved = {} as Record<Section, Values>
   for (const section of Object.keys(sections) as Section[]) {
     const portrait = inheritedValues(definitions, key, 'portrait', section)
     const landscape = inheritedValues(definitions, key, 'landscape', section)
     const values: Values = {}
+    const amount = section === 'actions' ? Number(t >= .5) : t
     for (const field of sections[section] as Field[]) {
       const a = portrait[field.key], b = landscape[field.key]
       if (a === undefined && b === undefined && field.optional) continue
       const start = a ?? field.initial, end = b ?? field.initial
       if (typeof start === 'number' && typeof end === 'number') {
         const delta = field.angle ? ((end - start + 540) % 360) - 180 : end - start
-        values[field.key] = t === 0 ? start : t === 1 ? end : start + delta * t
+        values[field.key] = amount === 0 ? start : amount === 1 ? end : start + delta * amount
       } else {
-        const value = t < .5 ? a : b
+        const value = amount < .5 ? a : b
         if (value !== undefined || !field.optional) values[field.key] = value ?? field.initial
       }
     }

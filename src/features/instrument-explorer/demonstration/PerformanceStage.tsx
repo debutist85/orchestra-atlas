@@ -189,7 +189,7 @@ export function PerformanceStage({ performance, instrumentName }: { performance:
     <div
       ref={panelRef}
       id="instrument-performance"
-      className="instrument-demo instrument-performance absolute top-0 right-0 z-[4] h-full w-screen overflow-hidden bg-(--stage-background)"
+      className="instrument-demo instrument-performance absolute top-0 right-0 z-[4] h-full w-full overflow-hidden bg-(--stage-background)"
       role="region"
       aria-label={`${instrumentName} performance`}
       data-open={open}

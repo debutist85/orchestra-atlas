@@ -6,6 +6,8 @@ import { DemonstrationStage } from './demonstration/DemonstrationStage'
 import { PerformanceStage } from './demonstration/PerformanceStage'
 import { createInstrumentViewSignal } from './instrument-view'
 import { SpatialTypography } from './typography/SpatialTypography'
+import './instrument-explore.css'
+import './demonstration/demonstration.css'
 
 class ModelBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
   state = { failed: false }

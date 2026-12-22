@@ -33,6 +33,8 @@ type Travel = {
   onTravelProgress?: (progress: number) => void
 }
 
+const identityControlSelector = 'button.contextual-back, [data-map-actions] button'
+
 // Discrete navigation only. Camera and navigation emphasis are presentation
 // values; no timeline writes to either Zustand store or musical activity.
 export class NavigationMotion {
@@ -52,7 +54,7 @@ export class NavigationMotion {
     const ui = this.#ui
     if (ui) {
       ui.identity.dataset.traveling = 'true'
-      for (const button of ui.identity.querySelectorAll<HTMLButtonElement>('button.contextual-back')) button.disabled = true
+      for (const button of ui.identity.querySelectorAll<HTMLButtonElement>(identityControlSelector)) button.disabled = true
     }
     const heading = ui?.identity.querySelector('h1')
     const outgoingIdentity = ui?.identity.parentElement?.querySelector<HTMLElement>('.map-context--outgoing')
@@ -91,7 +93,7 @@ export class NavigationMotion {
         heading?.removeAttribute('data-tracking-single-line')
         outgoingHeading?.removeAttribute('data-tracking-single-line')
         delete ui.identity.dataset.traveling
-        for (const button of ui.identity.querySelectorAll<HTMLButtonElement>('button.contextual-back')) button.disabled = false
+        for (const button of ui.identity.querySelectorAll<HTMLButtonElement>(identityControlSelector)) button.disabled = false
         for (const button of ui.labels.querySelectorAll<HTMLElement>('[data-target]')) button.style.removeProperty('opacity')
       }
     }
@@ -215,7 +217,7 @@ export class NavigationMotion {
       outgoingHeading?.style.removeProperty('--identity-tracking')
       outgoingHeading?.removeAttribute('data-tracking-single-line')
       delete this.#ui.identity.dataset.traveling
-      for (const button of this.#ui.identity.querySelectorAll<HTMLButtonElement>('button.contextual-back')) button.disabled = false
+      for (const button of this.#ui.identity.querySelectorAll<HTMLButtonElement>(identityControlSelector)) button.disabled = false
     }
   }
 }
