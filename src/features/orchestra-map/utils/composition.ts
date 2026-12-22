@@ -1,3 +1,4 @@
+import type { LandscapeSizing } from '../art-direction/landscape-sizing'
 import { rectUnion, typographyLayout, type CompositionElement, type TextElement, type TextMeasurement } from '../art-direction/typography'
 import type { MaskGuide } from '../art-direction/render'
 import { numeric, type ResolvedComposition } from '../art-direction/model'
@@ -24,6 +25,8 @@ export type CompositionFrame = {
   insets: Insets
   portrait: boolean
   reserved: boolean
+  preferredAspect?: number
+  screenSizing?: LandscapeSizing
   art?: ResolvedComposition
   groups?: readonly GroupReference[]
   onFrame?: (frame: FocusDiagnostics) => void
@@ -95,7 +98,8 @@ export type CompositionCaption = {
   offsetX?: number
   offsetY?: number
   offsetUnit?: number
-  actions?: { diameter: number; spacing: number; count: number; vertical: boolean }
+  screenSized?: boolean
+  actions?: { diameter: number; visibleDiameter?: number; spacing: number; count: number; vertical: boolean; besideTitle?: boolean }
   flow?: { elements: readonly { id: TextElement; rect: Rect }[]; align?: 'start' | 'center' | 'end' }
   size: Pick<Rect, 'width' | 'height'>
 }
@@ -122,6 +126,7 @@ export function compositionCaptionPosition(bounds: Rect, caption: CompositionCap
 
 const parentTitleGap = 6
 export const titleActionGap = 8
+const familyPinGap = 32
 export const minimumActionTarget = 44
 export const actionViewportPercent = 8
 export const actionButtonDiameter = (width: number, height: number) =>
@@ -132,20 +137,21 @@ export function compositionCaptionLayout(group: Rect, caption: CompositionCaptio
   const offsetX = (caption.offsetX ?? 0) * scale
   const offsetY = (caption.offsetY ?? 0) * scale
   const title = caption.flow?.elements.find(item => item.id === 'title')?.rect
-  const titleHeightDelta = title ? title.height * (scale - 1) : 0
+  const titleScale = caption.screenSized ? 1 : scale
+  const titleHeightDelta = title ? title.height * (titleScale - 1) : 0
   const size = title && caption.flow ? {
-    width: Math.max(...caption.flow.elements.map(item => item.rect.width * (item.id === 'title' ? scale : 1))),
+    width: Math.max(...caption.flow.elements.map(item => item.rect.width * (item.id === 'title' ? titleScale : 1))),
     height: caption.size.height + titleHeightDelta,
   } : caption.size
   const block = { ...compositionCaptionPosition(group, { ...caption, size, offsetX, offsetY }), ...size }
   const measurements = caption.text?.map(item => item.id === 'title'
-    ? { ...item, width: item.width * scale, height: item.height * scale }
+    ? { ...item, width: item.width * titleScale, height: item.height * titleScale }
     : item)
   const align = caption.flow?.align === 'center' ? .5 : caption.flow?.align === 'end' ? 1 : 0
   const text: Map<CompositionElement | TextElement, Rect> | undefined = measurements
     ? typographyLayout(group, block, measurements, offsetX, offsetY)
     : caption.flow && new Map(caption.flow.elements.map(({ id, rect }) => {
-    const itemScale = id === 'title' ? scale : 1
+    const itemScale = id === 'title' ? titleScale : 1
     const width = rect.width * itemScale, height = rect.height * itemScale
     const y = rect.y + (title && rect.y > title.y ? titleHeightDelta : 0)
     return [id, { x: block.x + (size.width - width) * align, y: block.y + y, width, height }]
@@ -157,13 +163,17 @@ export function compositionCaptionLayout(group: Rect, caption: CompositionCaptio
     else if (!text.has('parent')) text.set('parent', { ...parent, x: block.x + parent.x, y: block.y + parent.y })
   }
   if (caption.actions && text) {
-    const { diameter, spacing, count, vertical } = caption.actions
+    const { diameter, visibleDiameter = diameter, spacing, count, vertical, besideTitle } = caption.actions
     const unit = Math.max(group.width, group.height)
-    const length = diameter * count + spacing * unit * (count - 1)
+    const length = diameter * count + spacing * (caption.screenSized ? 1 : unit) * (count - 1)
     const width = vertical ? diameter : length
     const height = vertical ? length : diameter
     const reference = heading ?? block
-    text.set('actions', { x: reference.x + reference.width - width, y: reference.y + reference.height + titleActionGap, width, height })
+    const hitInset = (diameter - visibleDiameter) / 2
+    const position = besideTitle
+      ? { x: reference.x + reference.width + familyPinGap - hitInset, y: reference.y - hitInset }
+      : { x: reference.x + reference.width - width + hitInset, y: reference.y + reference.height + titleActionGap - hitInset }
+    text.set('actions', { ...position, width, height })
   }
   // Move the entire arrangement if a title-anchored control crosses into the lights.
   const overlappingControls = text && ['parent', 'actions'].flatMap(id => {
@@ -188,8 +198,8 @@ export function compositionCaptionLayout(group: Rect, caption: CompositionCaptio
 // so aiming at an offset screen rectangle never rotates the constellation.
 export function fitComposition(
   world: NonNullable<ReturnType<typeof groupBounds>>, stage: Rect, focus: Rect,
-  fov: number, overviewDistance: number, maxZoom: number, scale = 1, caption?: CompositionCaption, canonical?: { group: Rect; framing: Rect },
-  placement?: FocusPlacement,
+  fov: number, overviewDistance: number, maxZoom: number, scale = 1, caption?: CompositionCaption, canonical?: { group: Rect; framing: Rect; desiredDistance?: number },
+  placement?: FocusPlacement, desiredDistance?: number,
 ) {
   const midX = (world.left + world.right) / 2
   const midY = (world.bottom + world.top) / 2
@@ -221,9 +231,9 @@ export function fitComposition(
     const combined = rectUnion([canonical.group, canonical.framing])
     const factor = width / canonical.group.width
     distance = Math.max(combined.width * factor * focalPixels / focus.width,
-      combined.height * factor * focalPixels / focus.height, overviewDistance / maxZoom, .2) / scale
+      combined.height * factor * focalPixels / focus.height, canonical.desiredDistance ?? overviewDistance / maxZoom, .2) / scale
   } else if (caption?.text || caption?.offsetUnit) {
-    distance = Math.max(width * focalPixels / focus.width, height * focalPixels / focus.height, overviewDistance / maxZoom, .2) / scale
+    distance = desiredDistance ?? Math.max(width * focalPixels / focus.width, height * focalPixels / focus.height, overviewDistance / maxZoom, .2) / scale
     // At each candidate zoom, account for the actual measured screen-space text.
     let low = distance, high = distance * 64
     for (let i = 0; i < 20; i++) {

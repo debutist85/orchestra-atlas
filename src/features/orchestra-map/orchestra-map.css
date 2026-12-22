@@ -588,7 +588,7 @@
   margin-bottom: 0;
   align-self: var(--art-text-align, flex-start);
   align-items: flex-end;
-  font-size: max(12px, 2cqmin);
+  font-size: max(12px, calc(var(--map-art-short-side, 100cqmin) * 0.02));
 }
 .orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] {
   --composition-type-unit: 12px;
@@ -676,3 +676,41 @@
 .orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] .map-identity-figure {
   height: auto;
 }
+
+
+
+/* The stack cancels camera scale. Landscape text and action art retain their
+   viewport sizes while their anchors still follow the projected group. */
+.orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] [data-screen-sizing] :is(h1, .map-identity-departing) {
+  font-size: calc(var(--map-title-base) * var(--art-title-scale, 1) * var(--element-font-scale, 1) * var(--map-title-fit, 1));
+  max-width: none;
+  white-space: nowrap;
+  scale: none;
+}
+.orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] [data-screen-sizing] .contextual-back {
+  font-size: var(--map-breadcrumb-base);
+}
+.orchestra-prototype[data-composed="true"] .map-context[data-caption-layout="bounds"] [data-screen-sizing] .map-composition-description {
+  font-size: calc(var(--map-breadcrumb-base) * 1.1 * var(--element-font-scale, 1));
+}
+[data-screen-sizing] .map-instrument-actions {
+  --action-size: calc(var(--map-action-target) / var(--composition-camera-scale, 1));
+  gap: calc(max(0px, var(--map-action-gap) * var(--action-spacing) / 0.04 - (var(--map-action-target) - var(--map-action-visible))) / var(--composition-camera-scale, 1));
+}
+[data-screen-sizing] .map-instrument-actions button { display: grid; place-items: center; }
+[data-screen-sizing] .map-instrument-actions .explore-action-surface {
+  width: calc(var(--map-action-visible) / var(--composition-camera-scale, 1));
+  height: calc(var(--map-action-visible) / var(--composition-camera-scale, 1));
+  border: 0;
+  --action-outline: rgb(255 255 255 / 45%);
+  --action-ring: inset 0 0 0 calc(var(--map-action-border) / var(--composition-camera-scale, 1)) var(--action-outline);
+  box-shadow: var(--action-ring), 0 0 calc(12px * var(--map-action-glow) / var(--composition-camera-scale, 1)) rgb(255 255 255 / calc(16% * var(--map-action-glow))),
+    inset 0 0 calc(10px * var(--map-action-glow) / var(--composition-camera-scale, 1)) rgb(255 255 255 / 7%);
+}
+[data-screen-sizing] .map-instrument-actions button:is(:hover, :focus-visible) .explore-action-surface {
+  box-shadow: var(--action-ring), 0 0 calc(20px * var(--map-action-glow) / var(--composition-camera-scale, 1)) rgb(255 255 255 / calc(35% * var(--map-action-glow)));
+}
+[data-screen-sizing] .map-instrument-actions svg {
+  width: calc(var(--map-action-icon) * var(--action-icon-scale) / var(--composition-camera-scale, 1));
+}
+[data-screen-sizing] .map-instrument-actions [aria-pressed="true"] .explore-action-surface { --action-outline: currentColor; }

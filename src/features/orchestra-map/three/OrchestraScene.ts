@@ -1,8 +1,9 @@
+import { fittedTitleScale, landscapeControlSizes } from '../art-direction/landscape-sizing'
 import { actionDefaults } from '../art-direction/model'
 import { compositionCamera, compositionSpace, designUnit } from '../art-direction/space'
 import { anchorPoint, rectUnion, textElements, type CompositionElement, type TextMeasurement } from '../art-direction/typography'
 import { localArtwork, suppressionEllipses } from '../art-direction/render'
-import { actionButtonDiameter, compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type Rect } from '../utils/composition'
+import { actionButtonDiameter, minimumActionTarget, compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type Rect } from '../utils/composition'
 import * as THREE from 'three'
 import { gsap } from 'gsap'
 import { labelCornerFor, layoutEntities, pickEntityNearMarks, union, type EntityLayout } from '../utils/entity-layout'
@@ -103,6 +104,10 @@ export class OrchestraScene {
   readonly #container: HTMLElement
   readonly #scene = new THREE.Scene()
   readonly #camera = new THREE.PerspectiveCamera()
+  readonly #renderCamera = new THREE.PerspectiveCamera()
+  readonly #renderProjectionScale = new THREE.Matrix4()
+  #renderWidth = 0
+  #renderHeight = 0
   readonly #renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true })
   readonly #composer: EffectComposer
   readonly #scenePass: RenderPass
@@ -174,6 +179,7 @@ export class OrchestraScene {
   #maskHeight = 0
   #captionMeasurements = new WeakMap<HTMLElement, CompositionCaption>()
   #canonicalLayouts = new WeakMap<HTMLElement, {
+    framingCaption?: CompositionCaption
     space: ReturnType<typeof compositionSpace>; caption: CompositionCaption
     elements: { node: HTMLElement; id: TextMeasurement['id']; rect: Rect }[]
     anchor: { x: number; y: number }; artwork?: ReturnType<typeof localArtwork>
@@ -316,13 +322,13 @@ export class OrchestraScene {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
     target.samples = 0
     this.#composer = new EffectComposer(this.#renderer, target)
-    this.#scenePass = new RenderPass(this.#scene, this.#camera)
+    this.#scenePass = new RenderPass(this.#scene, this.#renderCamera)
     this.#bloomPass = new CachedBloomPass(new THREE.Vector2(1, 1), 0, 0, 1)
     if (liquidOrbConfig.constellation.enabled) configureOrbBloom(this.#bloomPass)
     this.#orbDiscScene.add(this.#orbDiscGroup)
-    this.#backgroundDiscPass = new LayerRenderPass(this.#orbDiscScene, this.#camera, 1 << 1)
+    this.#backgroundDiscPass = new LayerRenderPass(this.#orbDiscScene, this.#renderCamera, 1 << 1)
     this.#backgroundDiscPass.enabled = false
-    this.#orbDiscPass = new LayerRenderPass(this.#orbDiscScene, this.#camera, (1 << 1) | (1 << 2))
+    this.#orbDiscPass = new LayerRenderPass(this.#orbDiscScene, this.#renderCamera, (1 << 1) | (1 << 2))
     this.#orbBloomScene.add(this.#orbBloomGroup)
     configureOrbBloomSource(this.#bloomPass, this.#orbBloomTarget.texture)
     this.#outputPass = new OutputPass()
@@ -336,6 +342,8 @@ export class OrchestraScene {
     // Display-space fallback for hardware without multisampled HDR support.
     this.#antialiasPass = new ShaderPass(FXAAShader)
     this.#composer.addPass(this.#antialiasPass)
+    this.#renderCamera.matrixAutoUpdate = false
+    this.#renderCamera.matrixWorldAutoUpdate = false
     this.#renderer.domElement.setAttribute('aria-hidden', 'true')
     container.append(this.#renderer.domElement)
 
@@ -351,11 +359,16 @@ export class OrchestraScene {
     light.position.set(-8, 12, 5)
     this.#scene.add(light)
     this.#rebuild()
-    this.#resizeObserver = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect
-      if (width !== this.#resizedWidth || height !== this.#resizedHeight) this.#resize(true, width, height)
+    this.#resizeObserver = new ResizeObserver(entries => {
+      const virtual = entries.find(entry => entry.target === container)?.contentRect
+      if (virtual && (virtual.width !== this.#resizedWidth || virtual.height !== this.#resizedHeight)) {
+        this.#resize(true, virtual.width, virtual.height)
+      } else if (this.#resizeRenderTarget()) {
+        this.#renderScene(true)
+      }
     })
     this.#resizeObserver.observe(container)
+    this.#resizeObserver.observe(this.#renderer.domElement)
     this.#resize()
   }
 
@@ -440,9 +453,11 @@ export class OrchestraScene {
   }
 
   #preparePointerRay(clientX: number, clientY: number) {
+    const renderBounds = this.#renderer.domElement.getBoundingClientRect()
+    if (!renderBounds.width || !renderBounds.height || clientX < renderBounds.left || clientX > renderBounds.right
+      || clientY < renderBounds.top || clientY > renderBounds.bottom) return false
     const bounds = this.#container.getBoundingClientRect()
-    if (!bounds.width || !bounds.height || clientX < bounds.left || clientX > bounds.right
-      || clientY < bounds.top || clientY > bounds.bottom) return false
+    if (!bounds.width || !bounds.height) return false
     this.#camera.updateMatrixWorld()
     this.#group.updateMatrixWorld(true)
     this.#pointerNdc.set(
@@ -793,6 +808,17 @@ export class OrchestraScene {
     )
   }
 
+  #resizeRenderTarget(force = false) {
+    const { width, height } = this.#renderer.domElement.getBoundingClientRect()
+    if (!width || !height || (!force && width === this.#renderWidth && height === this.#renderHeight)) return false
+    this.#renderWidth = width
+    this.#renderHeight = height
+    this.#renderProjectionScale.makeScale(this.#resizedWidth / width, this.#resizedHeight / height, 1)
+    this.#applyRenderQuality(width, height)
+    this.#bloomPass.dirty = true
+    return true
+  }
+
   #resize(preserveTravel = false, width?: number, height?: number) {
     if (width === undefined || height === undefined) {
       ({ width, height } = this.#container.getBoundingClientRect())
@@ -807,7 +833,7 @@ export class OrchestraScene {
     if (!traveling) this.#motion.finish()
     this.#experienceCameraTimeline?.kill()
     this.#floor?.setVisible(!this.#experienceOverview)
-    this.#applyRenderQuality(width, height)
+    this.#resizeRenderTarget(true)
     this.#camera.aspect = width / height
     this.#camera.fov = this.#config.camera.fov
     this.#camera.clearViewOffset()
@@ -1203,12 +1229,24 @@ export class OrchestraScene {
     return { ...config, gap: resolveCaptionGap(config.edge, config.gap, { width, height }), safe, size: { width: content.offsetWidth, height: content.offsetHeight } }
   }
 
-  #measureCompositionCaption(state: NavigationState, element: HTMLElement | null | undefined) {
+  #preferredFrameHeight() {
+    const { preferredAspect } = this.#composition ?? {}
+    return preferredAspect ? Math.min(this.#resizedHeight, this.#resizedWidth / preferredAspect) : this.#resizedHeight
+  }
+
+  #overviewDistance(width: number, height: number, playbackHeight: number) {
+    const framingHeight = Math.max(1, height - playbackHeight)
+    const overview = cameraFocus(this.#positions, { level: 'orchestra' }, width / framingHeight, this.#camera.fov,
+      width, framingHeight, this.#config.camera.desktopOccupancy)
+    return (overview.position.z - overview.center.z) * height / framingHeight
+  }
+
+  #measureCompositionCaption(state: NavigationState, element: HTMLElement | null | undefined, useScreenSizing = true) {
     if (state.level === 'orchestra' || !element || !this.#composition) return
     const content = element.querySelector<HTMLElement>('.map-identity-content')
     if (!content) return
     const profile = element.dataset.compositionProfile === 'portrait' ? 'portrait' : 'landscape'
-    const width = this.#resizedWidth, height = this.#resizedHeight
+    const width = this.#resizedWidth, height = this.#preferredFrameHeight()
     const { available } = compositionRects(width, height, this.#composition)
     const anchor = composedCaptionAnchor(state, profile)
     content.style.setProperty('--composition-group-unit', `${designUnit}px`)
@@ -1220,6 +1258,20 @@ export class OrchestraScene {
     const widthShare = (typography?.width as number | undefined) ?? 1
     const maxWidth = Math.max(1, available.width * (horizontal ? .48 : .95))
     content.style.setProperty('--caption-max-width', `${Math.min(maxWidth, Math.max(148, widthShare * 520))}px`)
+    const sizing = useScreenSizing ? this.#composition.screenSizing : undefined
+    const sizes = sizing && landscapeControlSizes(sizing, width, this.#resizedHeight, height)
+    content.toggleAttribute('data-screen-sizing', Boolean(sizes))
+    content.style.setProperty('--map-art-short-side', `${Math.min(width, height)}px`)
+    if (sizes) {
+      content.style.setProperty('--map-title-base', `${sizes.title}px`)
+      content.style.setProperty('--map-breadcrumb-base', `${sizes.breadcrumb}px`)
+      content.style.setProperty('--map-action-visible', `${sizes.diameter}px`)
+      content.style.setProperty('--map-action-target', `${Math.max(minimumActionTarget, sizes.diameter)}px`)
+      content.style.setProperty('--map-action-icon', `${sizes.icon}px`)
+      content.style.setProperty('--map-action-border', `${sizes.border}px`)
+      content.style.setProperty('--map-action-glow', String(sizes.glow))
+      content.style.setProperty('--map-action-gap', `${sizes.spacing}px`)
+    }
     const text: TextMeasurement[] = []
     const nodes = textElements.flatMap(id => {
       const node = content.querySelector<HTMLElement>(`[data-map-text="${id}"]`)
@@ -1236,6 +1288,13 @@ export class OrchestraScene {
       }
       return [{ id, node, options }]
     })
+    const title = sizes && nodes.find(({ id }) => id === 'title')?.node
+    if (title) {
+      title.style.setProperty('--map-title-fit', '1')
+      const intrinsicWidth = title.offsetWidth
+      const widthLimit = Math.min(maxWidth, Number(authored?.title.width ?? 1.3) * designUnit)
+      title.style.setProperty('--map-title-fit', String(fittedTitleScale(intrinsicWidth, widthLimit)))
+    }
     const elements = nodes.flatMap(({ id, node, options }) => {
       const rect = { x: node.offsetLeft, y: node.offsetTop, width: node.offsetWidth, height: node.offsetHeight }
       if (!rect.width || !rect.height) return []
@@ -1252,10 +1311,13 @@ export class OrchestraScene {
     const count = Number(content.querySelector<HTMLElement>('[data-map-actions]')?.dataset.mapActions)
     const actions = (authored?.actions ?? actionDefaults()) as ReturnType<typeof actionDefaults>
     const actionLayout = count ? {
-      diameter: actionButtonDiameter(width, height), spacing: Number(actions.spacing),
-      count, vertical: actions.arrangement === 'vertical',
+      diameter: sizes ? Math.max(minimumActionTarget, sizes.diameter) : actionButtonDiameter(width, height),
+      visibleDiameter: sizes?.diameter,
+      spacing: sizes ? Math.max(0, sizes.spacing * Number(actions.spacing) / .04 -
+        Math.max(0, minimumActionTarget - sizes.diameter)) : Number(actions.spacing),
+      count, vertical: actions.arrangement === 'vertical', besideTitle: state.level === 'family',
     } : undefined
-    const caption: CompositionCaption = { edge, align: anchor.align, gap, size, actions: actionLayout, text: customText ? text : undefined, offsetUnit: designUnit,
+    const caption: CompositionCaption = { edge, align: anchor.align, gap, size, actions: actionLayout, text: customText ? text : undefined, offsetUnit: designUnit, screenSized: Boolean(sizes),
       flow: { elements, align: typography?.align },
       offsetX: edge === 'left' ? Math.min(0, shiftX) : edge === 'right' ? Math.max(0, shiftX) : shiftX,
       offsetY: edge === 'top' ? Math.min(0, shiftY) : edge === 'bottom' ? Math.max(0, shiftY) : shiftY }
@@ -1264,6 +1326,8 @@ export class OrchestraScene {
   }
 
   #resolveCompositionLayout(state: NavigationState, element: HTMLElement, world: NonNullable<ReturnType<typeof groupBounds>>) {
+    const framingCaption = this.#composition?.screenSizing && element === this.#annotationUI?.identity
+      ? this.#measureCompositionCaption(state, element, false)?.caption : undefined
     const measured = this.#measureCompositionCaption(state, element)
     if (!measured) return
     const { caption, elements } = measured
@@ -1273,7 +1337,7 @@ export class OrchestraScene {
     content.style.setProperty('--group-artwork-x', `${anchor.x}px`)
     content.style.setProperty('--group-artwork-y', `${anchor.y}px`)
     const artwork = localArtwork(element.querySelector<HTMLImageElement>('.map-identity-figure'), anchor)
-    const result = { space, caption, elements, anchor, artwork }
+    const result = { space, caption, elements, anchor, artwork, framingCaption }
     this.#canonicalLayouts.set(element, result)
     if (element === this.#annotationUI?.identity) this.#maskFrame = undefined
     return result
@@ -1293,33 +1357,61 @@ export class OrchestraScene {
     this.#scheduleFrame()
   }
 
+  #selectionScale(composition: CompositionFrame) {
+    return Math.min(1, composition.settings.selectionScale * (Number(composition.art?.sections.focus.zoom) || 1))
+  }
+
   #navigationCameraFocus() {
     const width = this.#resizedWidth, height = this.#resizedHeight
-    const base = cameraFocus(this.#positions, this.#navigation, this.#camera.aspect, this.#camera.fov,
+    const base = () => cameraFocus(this.#positions, this.#navigation, this.#camera.aspect, this.#camera.fov,
       width, height, this.#config.camera.desktopOccupancy)
     const composition = this.#composition
     if (composition && width > 0 && height > 0) {
-      // Keep the overview's reference size based on the area above playback.
-      // The full-height camera needs proportionally more distance for the same pixel scale.
-      const framingHeight = Math.max(1, height - composition.insets.bottom)
-      const overview = cameraFocus(this.#positions, { level: 'orchestra' }, width / framingHeight, this.#camera.fov,
-        width, framingHeight, this.#config.camera.desktopOccupancy)
       const target = composition.groups?.length ? { level: 'multiple' as const, groups: composition.groups } : this.#navigation
       const bounds = groupBounds(nodesForTarget(this.#positions, target))
-      if (!bounds) return base
+      if (!bounds) return base()
       const { stage, padded, placement } = compositionRects(width, height, composition)
-      const overviewDistance = (overview.position.z - overview.center.z) * height / framingHeight
+      const overviewDistance = this.#overviewDistance(width, height, composition.insets.bottom)
       const identity = this.#annotationUI?.identity
       const layout = identity && this.#resolveCompositionLayout(this.#navigation, identity, bounds)
-      const fit = fitComposition(bounds, stage, padded, this.#camera.fov, overviewDistance,
-        target.level === 'orchestra' ? 1 : (composition.art?.sections.focus.maxZoom as number | undefined) ?? composition.settings.maxZoom,
-        target.level === 'orchestra' ? 1 : Math.min(1, composition.settings.selectionScale * (Number(composition.art?.sections.focus.zoom) || 1)),
-        layout?.caption, undefined, placement)
+      const maxZoom = target.level === 'orchestra' ? 1 :
+        (composition.art?.sections.focus.maxZoom as number | undefined) ?? composition.settings.maxZoom
+      const selectionScale = target.level === 'orchestra' ? 1 : this.#selectionScale(composition)
+      const framingCaption = layout?.framingCaption ?? layout?.caption
+      const preferredHeight = this.#preferredFrameHeight()
+      let canonical: Parameters<typeof fitComposition>[8]
+      if (framingCaption && preferredHeight + .02 < height) {
+        const preferred = compositionRects(width, preferredHeight, composition)
+        const overview = this.#overviewDistance(width, preferredHeight, composition.insets.bottom)
+        const fit = fitComposition(bounds, preferred.stage, preferred.padded, this.#camera.fov, overview,
+          maxZoom, selectionScale, framingCaption)
+        const group = { x: 0, y: 0, width: fit.bounds.width, height: fit.bounds.height }
+        const { block, text } = compositionCaptionLayout(group, framingCaption)
+        const desiredDistance = (fit.position[2] - bounds.depth) * height / preferredHeight *
+          Math.min(1, preferred.padded.height / padded.height)
+        canonical = { group, framing: text?.size ? rectUnion([...text.values()]) : block, desiredDistance }
+      }
+      let fit = fitComposition(bounds, stage, padded, this.#camera.fov, overviewDistance, maxZoom,
+        canonical ? 1 : selectionScale, framingCaption, canonical, placement)
+      if (layout?.framingCaption) {
+        // Keep the existing virtual camera pose if the newly sized controls
+        // fit there. A larger essential caption may still need a safe refit.
+        const group = { ...fit.bounds, x: 0, y: 0 }
+        const { block, text } = compositionCaptionLayout(group, layout.caption)
+        const rect = text?.size ? rectUnion([...text.values()]) : block
+        const label = { ...rect, x: rect.x + fit.bounds.x, y: rect.y + fit.bounds.y }
+        const combined = rectUnion([fit.bounds, label])
+        const safe = placement?.limits ?? padded
+        const outside = combined.x < safe.x - .02 || combined.y < safe.y - .02 ||
+          combined.x + combined.width > safe.x + safe.width + .02 || combined.y + combined.height > safe.y + safe.height + .02
+        fit = outside ? fitComposition(bounds, stage, padded, this.#camera.fov, overviewDistance, maxZoom,
+          selectionScale, layout.caption, undefined, placement, fit.position[2] - bounds.depth) : { ...fit, label, combined }
+      }
       this.#destinationFrame = fit
       composition.onFrame?.(fit)
       return { position: new THREE.Vector3(...fit.position), center: new THREE.Vector3(...fit.center) }
     }
-    return frameOutsideCaption(this.#positions, this.#navigation, base, { width, height }, this.#camera.fov, this.#captionFrame(this.#navigation))
+    return frameOutsideCaption(this.#positions, this.#navigation, base(), { width, height }, this.#camera.fov, this.#captionFrame(this.#navigation))
   }
 
   #updateCameraFocus() {
@@ -2092,8 +2184,8 @@ export class OrchestraScene {
   #applyAdaptiveQuality() {
     // Bloom stays on at every step; #applyRenderQuality lowers its working
     // resolution and, at step 2, MSAA and the pixel ratio.
-    const width = this.#resizedWidth
-    const height = this.#resizedHeight
+    const width = this.#renderWidth
+    const height = this.#renderHeight
     if (width && height) this.#applyRenderQuality(width, height)
   }
 
@@ -2101,8 +2193,21 @@ export class OrchestraScene {
 
   #renderScene(force: boolean) {
     if (this.#disposed || document.hidden || (!force && !this.#active)) return
+    // Expanding the render frustum keeps the virtual frame's pixels-per-unit
+    // and centered optical axis. Picking and fitting still use the map camera.
+    this.#camera.updateMatrixWorld()
+    const renderCamera = this.#renderCamera
+    renderCamera.matrix.copy(this.#camera.matrix)
+    renderCamera.position.copy(this.#camera.position)
+    renderCamera.quaternion.copy(this.#camera.quaternion)
+    renderCamera.matrixWorld.copy(this.#camera.matrixWorld)
+    renderCamera.matrixWorldInverse.copy(this.#camera.matrixWorldInverse)
+    renderCamera.projectionMatrix.multiplyMatrices(this.#renderProjectionScale, this.#camera.projectionMatrix)
+    renderCamera.projectionMatrixInverse.copy(renderCamera.projectionMatrix).invert()
+    renderCamera.near = this.#camera.near
+    renderCamera.far = this.#camera.far
+    renderCamera.layers.mask = this.#camera.layers.mask
     if (liquidOrbConfig.constellation.enabled) {
-      this.#camera.updateMatrixWorld()
       this.#group.updateWorldMatrix(true, false)
       let foreground = false
       for (const orbs of this.#liquidNodes.values()) foreground ||= orbs.foreground.mesh.visible
@@ -2119,7 +2224,7 @@ export class OrchestraScene {
       inputs.begin()
       inputs.value(Number(foreground))
       inputs.matrix(this.#camera.matrixWorld.elements)
-      inputs.matrix(this.#camera.projectionMatrix.elements)
+      inputs.matrix(renderCamera.projectionMatrix.elements)
       inputs.matrix(this.#group.matrixWorld.elements)
       inputs.value(this.#bloomPass.strength)
       inputs.value(this.#bloomPass.radius)
@@ -2144,7 +2249,7 @@ export class OrchestraScene {
         const previous = this.#renderer.getRenderTarget()
         this.#renderer.setRenderTarget(this.#orbBloomTarget)
         // render() clears automatically; a preceding clear duplicated this work.
-        this.#renderer.render(this.#orbBloomScene, this.#camera)
+        this.#renderer.render(this.#orbBloomScene, renderCamera)
         this.#renderer.setRenderTarget(previous)
       }
     } else this.#bloomPass.dirty = true

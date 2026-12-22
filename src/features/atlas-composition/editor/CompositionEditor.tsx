@@ -1,3 +1,4 @@
+import { landscapeSizingControls, landscapeSizingDefaults, readLandscapeSizing, type LandscapeSizing } from '../../orchestra-map/art-direction/landscape-sizing'
 import { anchorPoint, compositionElements, type CompositionElement } from '../../orchestra-map/art-direction/typography'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import finalized from '../../orchestra-map/art-direction/definitions.json'
@@ -8,7 +9,7 @@ import { orchestraSceneConfig } from '../../orchestra-map/config'
 import { familyIds, familyName, type NavigationState } from '../../orchestra-map/utils/navigation'
 import { navigationPath } from '../../orchestra-map/utils/navigation-path'
 import type { FocusDiagnostics, Rect } from '../../orchestra-map/utils/composition'
-import { cinematicViewport } from '../cinematic-viewport'
+import { cinematicViewport, landscapeFramingDefaults, readLandscapeFraming } from '../cinematic-viewport'
 import './composition-editor.css'
 
 const draggableElements = compositionElements.filter(id => id !== 'actions' && id !== 'parent')
@@ -30,7 +31,7 @@ const guideColors = ['#ddd', '#a8d1d1', '#fff29f', '#91eebc', '#ffc8a7', '#ffaf7
 
 const defaultWorkspace = {
   path: '/', editingDefaults: false, orientation: 'landscape' as Orientation, profile: 'auto' as PreviewProfile,
-  preset: '1', freeAspect: false, dimensions: { width: 1440, height: 900 }, guides: true, shownGuides: guideNames, mode: 'off',
+  preset: '1', freeAspect: false, framing: landscapeFramingDefaults, sizing: landscapeSizingDefaults, showVirtual: false, dimensions: { width: 1440, height: 900 }, guides: true, shownGuides: guideNames, mode: 'off',
 }
 
 function load() {
@@ -48,6 +49,9 @@ function load() {
         if (validSize(current.dimensions?.width) && validSize(current.dimensions?.height)) workspace.dimensions = current.dimensions
         if (current.preset === 'custom' || presets[Number(current.preset)]) workspace.preset = String(current.preset)
         workspace.freeAspect = current.freeAspect === true
+        workspace.framing = readLandscapeFraming(current.framing)
+        workspace.sizing = readLandscapeSizing(current.sizing)
+        workspace.showVirtual = current.showVirtual === true
         workspace.guides = current.guides !== false
         if (Array.isArray(current.shownGuides)) workspace.shownGuides = guideNames.filter(name => current.shownGuides.includes(name))
         if (workspace.profile !== 'auto' && ['illustration', 'scale', 'rotate', 'typography', 'illustrationMask', 'typographyMask', ...draggableElements].includes(current.mode)) workspace.mode = current.mode
@@ -70,6 +74,9 @@ export default function CompositionEditor() {
   const [preset, setPreset] = useState(loaded.workspace.preset)
   const [dimensions, setDimensions] = useState(loaded.workspace.dimensions)
   const [workspaceSize, setWorkspaceSize] = useState({ width: 1, height: 1 })
+  const [sizing, setSizing] = useState(loaded.workspace.sizing)
+  const [showVirtual, setShowVirtual] = useState(loaded.workspace.showVirtual)
+  const [framing, setFraming] = useState(loaded.workspace.framing)
   const [freeAspect, setFreeAspect] = useState(loaded.workspace.freeAspect)
   const [visible, setVisible] = useState(true)
   const [guides, setGuides] = useState(loaded.workspace.guides)
@@ -85,7 +92,7 @@ export default function CompositionEditor() {
   const [measured, setMeasured] = useState<{ layout: Record<string, Rect>; artwork?: ReturnType<typeof measureArtwork>; masks?: { group: Rect; ellipses: MaskGuide[] }; image?: Rect; origin?: { x: number; y: number }; text?: Partial<Record<CompositionElement, Rect>> }>({ layout: {} })
   const draft = history.present
   const key = editingDefaults ? 'default' : targetKey(navigation)
-  const settings = { path: navigationPath(navigation), editingDefaults, orientation, profile, preset, freeAspect, dimensions,
+  const settings = { path: navigationPath(navigation), editingDefaults, orientation, profile, preset, freeAspect, framing, sizing, showVirtual, dimensions,
     guides, shownGuides: guideNames.filter(name => shownGuides.has(name)), mode }
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved) || JSON.stringify(settings) !== JSON.stringify(savedWorkspace)
   function saveSettings() {
@@ -97,7 +104,7 @@ export default function CompositionEditor() {
     } catch { setMessage('Local storage is unavailable. Export the JSON to keep your composition.') }
   }
   const scale = Math.min(workspaceSize.width / dimensions.width, workspaceSize.height / dimensions.height)
-  const canvas = cinematicViewport(dimensions.width, dimensions.height, freeAspect)
+  const canvas = cinematicViewport(dimensions.width, dimensions.height, freeAspect, framing)
   const resolved = resolveComposition(draft, targetKey(navigation), canvas.width, canvas.height, profile,
     !freeAspect && dimensions.width > dimensions.height)
 
@@ -133,7 +140,7 @@ export default function CompositionEditor() {
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
   }, [])
-  useEffect(() => { if (connected) send({ type: 'atlas-drafts', drafts: draft, profile, freeAspect }) }, [connected, draft, profile, freeAspect])
+  useEffect(() => { if (connected) send({ type: 'atlas-drafts', drafts: draft, profile, freeAspect, framing, sizing }) }, [connected, draft, profile, freeAspect, framing, sizing])
   useEffect(() => {
     try { localStorage.setItem(storageKey, JSON.stringify({ draft, saved, workspace: savedWorkspace })) }
     catch { setMessage('Local draft storage is unavailable. Export the JSON to keep your work.') }
@@ -178,12 +185,12 @@ export default function CompositionEditor() {
     doc.addEventListener('load', queue, true)
     queue()
     return () => { cancelAnimationFrame(raf); observer.disconnect(); doc.removeEventListener('load', queue, true) }
-  }, [connected, visible, guides, mode, dimensions, freeAspect])
+  }, [connected, visible, guides, mode, dimensions, freeAspect, framing, sizing])
 
   const { layout, artwork, masks, image, origin, text } = measured
   const available = layout.available ?? { x: 0, y: 0, width: canvas.width, height: canvas.height }
   const ellipses = masks?.ellipses ?? []
-  const regions: (Rect | undefined)[] = [layout.stage, layout.safe, frame?.bounds, layout.focus, image,
+  const regions: (Rect | undefined)[] = [{ x: -canvas.x, y: -canvas.y, ...dimensions }, layout.safe, frame?.bounds, layout.focus, image,
     origin && { x: origin.x - 4, y: origin.y - 4, width: 8, height: 8 }, frame?.label, undefined, layout.ensemble, layout.playback]
   const updateDrag = (event: PointerEvent<SVGSVGElement>) => {
     const start = drag.current
@@ -193,7 +200,7 @@ export default function CompositionEditor() {
     const x = (event.clientX - start.x) / scale / (unit ?? available.width)
     const y = (event.clientY - start.y) / scale / (unit ?? available.height)
     const box = event.currentTarget.getBoundingClientRect()
-    const center = { x: box.x + (origin?.x ?? available.x + available.width / 2) * scale, y: box.y + (origin?.y ?? available.y + available.height / 2) * scale }
+    const center = { x: box.x + (canvas.x + (origin?.x ?? available.x + available.width / 2)) * scale, y: box.y + (canvas.y + (origin?.y ?? available.y + available.height / 2)) * scale }
     const pointerAngle = (x: number, y: number) => Math.atan2(y - center.y, x - center.x) * 180 / Math.PI
     const rotation = start.base.rotation + pointerAngle(event.clientX, event.clientY) - pointerAngle(start.x, start.y)
     const mask = mode === 'illustrationMask' || mode === 'typographyMask'
@@ -214,9 +221,9 @@ export default function CompositionEditor() {
       <div className="composition-preview-frame" style={{ width: dimensions.width * scale, height: dimensions.height * scale }}>
         <iframe ref={iframe} title="Orchestra Atlas preview" src={`${import.meta.env.BASE_URL}${loaded.workspace.path.replace(/^\//, '')}?composition-preview`}
           style={{ ...dimensions, transform: `scale(${scale})` }} />
-        {visible && (guides || mode !== 'off') && <svg className="composition-preview-guides"
-          style={{ left: canvas.x * scale, top: canvas.y * scale, width: canvas.width * scale, height: canvas.height * scale }}
-          viewBox={`0 0 ${canvas.width} ${canvas.height}`} data-editing={mode !== 'off'}
+        {visible && (guides || showVirtual || mode !== 'off') && <svg className="composition-preview-guides"
+          style={{ left: 0, top: 0, width: dimensions.width * scale, height: dimensions.height * scale }}
+          viewBox={`${-canvas.x} ${-canvas.y} ${dimensions.width} ${dimensions.height}`} data-editing={mode !== 'off'}
           onPointerDown={event => {
             if (mode === 'off' || !key || profile === 'auto' || profile !== orientation) return
             const section = draggableElements.some(id => id === mode) ? mode as CompositionElement : mode === 'typography' ? 'typography' : mode === 'illustrationMask' || mode === 'typographyMask' ? mode : 'illustration'
@@ -232,6 +239,8 @@ export default function CompositionEditor() {
             drag.current = null
             if (previous) setHistory(current => ({ present: current.present, past: [...current.past.slice(-99), previous], future: [] }))
           }}>
+          {showVirtual && <rect data-virtual-frame x={0} y={0} width={canvas.width} height={canvas.height}
+            stroke="#efcf83" strokeDasharray="5 4" vectorEffect="non-scaling-stroke" />}
           {mode !== 'off' && image && ['illustration', 'scale', 'rotate'].includes(mode) && <>
             <rect {...image} stroke="#ffc8a7" vectorEffect="non-scaling-stroke" />
             {mode === 'scale' && <circle cx={image.x + image.width} cy={image.y + image.height} r={5 / scale} fill="#ffc8a7" />}
@@ -243,7 +252,9 @@ export default function CompositionEditor() {
           {guides && shownGuides.has('Typography') && compositionElements.map(id => {
             const rect = text?.[id]
             if (!rect) return null
-            const item = id === 'actions' ? { target: 'title', elementPoint: 'top-right', targetPoint: 'bottom-right' }
+            const item = id === 'actions' ? navigation.level === 'family'
+              ? { target: 'title', elementPoint: 'top-left', targetPoint: 'top-right' }
+              : { target: 'title', elementPoint: 'top-right', targetPoint: 'bottom-right' }
               : id === 'parent' ? { target: 'title', elementPoint: 'bottom-left', targetPoint: 'top-left' }
               : resolved?.sections[id]
             const reference = item?.target === 'group' ? frame?.bounds : item?.target === 'block' ? frame?.label : text?.[item?.target as CompositionElement]
@@ -312,9 +323,35 @@ export default function CompositionEditor() {
           setDimensions(previous => ({ ...previous, [axis]: value }))
         }} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} /></label>)}
       <label><input type="checkbox" checked={freeAspect} onChange={event => setFreeAspect(event.target.checked)} /> Free-aspect preview</label>
+      <fieldset disabled={freeAspect}>
+        <legend>Landscape framing</legend>
+        <label><input type="checkbox" checked={framing.adaptive} onChange={event => {
+          setFraming({ ...framing, adaptive: event.target.checked })
+        }} /> Adaptive framing</label>
+        <label>Preferred cinematic aspect ratio <input type="range" min="1" max="4" step=".01"
+          value={framing.aspectRatio} onChange={event => setFraming({ ...framing, aspectRatio: event.target.valueAsNumber })} />
+          <output>{framing.aspectRatio.toFixed(2)}:1</output>
+        </label>
+        <label>Maximum letterbox per side <input type="range" min="0" max="50" step=".5" disabled={!framing.adaptive}
+          value={framing.maxLetterbox} onChange={event => setFraming({ ...framing, maxLetterbox: event.target.valueAsNumber })} />
+          <output>{framing.maxLetterbox}%</output>
+        </label>
+      </fieldset>
+      <label><input type="checkbox" checked={showVirtual} onChange={event => setShowVirtual(event.target.checked)} /> Virtual cinematic frame</label>
+      <details>
+        <summary>Landscape typography and actions</summary>
+        {(Object.keys(landscapeSizingControls) as (keyof LandscapeSizing)[]).map(key => {
+          const { label, min, max } = landscapeSizingControls[key]
+          return <label key={key}>{label} <output>{sizing[key]}px</output>
+            <input type="range" min={min} max={max} step=".2" value={sizing[key]} onChange={event =>
+              setSizing(readLandscapeSizing({ ...sizing, [key]: event.target.valueAsNumber }))} />
+          </label>
+        })}
+      </details>
       <dl>
         <dt>Simulated device viewport</dt><dd>{dimensions.width} × {dimensions.height} CSS px</dd>
-        <dt>Rendering canvas</dt><dd>{Number(canvas.width.toFixed(2))} × {Number(canvas.height.toFixed(2))} CSS px</dd>
+        <dt>Rendering canvas</dt><dd>{dimensions.width} × {dimensions.height} CSS px</dd>
+        <dt>Virtual cinematic frame</dt><dd>{Number(canvas.width.toFixed(2))} × {Number(canvas.height.toFixed(2))} CSS px</dd>
       </dl>
       {frame?.diagnostics && <details>
         <summary>Spatial diagnostics</summary>

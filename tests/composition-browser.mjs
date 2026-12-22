@@ -73,12 +73,14 @@ try {
   }); true`)
   const targets = [
     ['brass', 'horn'], ['woodwinds', 'clarinet'], ['strings', 'viola'],
-    ['strings', 'doubleBass'], ['percussion', 'timpani'], ['brass'],
+    ['strings', 'doubleBass'], ['percussion', 'timpani'], ['brass'], ['strings'],
     ['brass', 'horn', true],
   ]
-  const ratio = await evaluate("import('/src/features/atlas-composition/cinematic-viewport.ts').then(module => module.CINEMATIC_ASPECT_RATIO)")
+  const { aspectRatio: ratio, maxLetterbox } = await evaluate("import('/src/features/atlas-composition/cinematic-viewport.ts').then(module => module.landscapeFramingDefaults)")
+  const frameHeight = (width, height) => Math.min(height, Math.max(width / ratio, height * (1 - 2 * maxLetterbox / 100)))
   const sizes = [[1024, 768], [1440, 900], [1920, 1080], [2520, 1080], [2560, 720]]
-  let defaultTitleRatio
+  const defaultTitleSizes = new Map()
+  const actionDiameters = new Map()
   for (const [familyId, instrumentId, authored] of targets) {
     const target = instrumentId ? { level: 'instrument', familyId, instrumentId } : { level: 'family', familyId }
     const path = '/' + [familyId, instrumentId === 'doubleBass' ? 'contrabass' : instrumentId].filter(Boolean).join('/')
@@ -97,7 +99,7 @@ try {
       await evaluate('window.compositionFrame = null')
       await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       const expectedWidth = Math.min(width, height * ratio)
-      const expectedHeight = expectedWidth / ratio
+      const expectedHeight = frameHeight(width, height)
       let sample
       for (let attempt = 0; attempt < 75 && !sample; attempt++) {
         await wait(100)
@@ -114,7 +116,9 @@ try {
           };
           const centered = Math.abs(canvas.left + canvas.width / 2 - ${width} / 2) < .03 &&
             Math.abs(canvas.top + canvas.height / 2 - ${height} / 2) < .03;
-          const viewport = document.querySelector('.atlas-viewport');
+          const render = document.querySelector('.orchestra-prototype__canvas canvas').getBoundingClientRect();
+          const fillsViewport = Math.abs(render.left) < .03 && Math.abs(render.top) < .03 &&
+            Math.abs(render.width - ${width}) < .03 && Math.abs(render.height - ${height}) < .03;
           const noScroll = document.documentElement.scrollWidth === ${width} && document.documentElement.scrollHeight === ${height};
           const layer = document.querySelector('.map-context:not(.map-context--outgoing) .map-identity-content');
           const image = layer?.querySelector('img');
@@ -150,11 +154,18 @@ try {
           const title = layer.querySelector('h1');
           const stack = title.closest('.map-identity-stack');
           const fontScale = scale * Number(getComputedStyle(stack).scale);
-          return { centered, noScroll, background: getComputedStyle(viewport).backgroundColor, interpolation: geometry.interpolation,
+          const essential = frame.combined;
+          const safe = JSON.parse(document.querySelector('[data-editor-layout]').dataset.editorLayout).safe;
+          const essentialsInside = essential.x >= safe.x - 1 && essential.y >= safe.y - 1 &&
+            essential.x + essential.width <= safe.x + safe.width + 1 &&
+            essential.y + essential.height <= safe.y + safe.height + 1;
+          return { centered, noScroll, essentialsInside, fillsViewport, interpolation: geometry.interpolation,
             controlsInside: inside(document.querySelector('.atlas-ensemble')) && inside(document.querySelector('.atlas-transport')),
             group: geometry.group, illustration: geometry.illustration, overlap, image: normalize(image),
-            titleRatio: parseFloat(getComputedStyle(title).fontSize) * fontScale * Number(getComputedStyle(title).scale)
-              / Math.max(frame.bounds.width, frame.bounds.height),
+            titleSize: parseFloat(getComputedStyle(title).fontSize) * fontScale,
+            titleFits: Number(title.style.getPropertyValue('--map-title-fit')),
+            actionDiameter: layer.querySelector('.map-instrument-actions .explore-action-surface')?.getBoundingClientRect().width,
+            actionTarget: layer.querySelector('.map-instrument-actions button')?.getBoundingClientRect().width,
             eyebrowHeight: eyebrow.getBoundingClientRect().height };
         })()`)
       }
@@ -171,18 +182,27 @@ try {
         throw Error(`No settled composition for ${instrumentId ?? familyId} at ${width} × ${height}: ${JSON.stringify(state)}`)
       }
       assert.ok(sample.centered && sample.noScroll && sample.controlsInside)
-      assert.equal(sample.background, 'rgb(0, 0, 0)')
+      assert.ok(sample.essentialsInside, `${instrumentId ?? familyId} essentials at ${width} × ${height} should stay in the safe area`)
+      assert.ok(sample.fillsViewport)
       assert.equal(sample.interpolation, 1)
-      if (!authored) {
-        defaultTitleRatio ??= sample.titleRatio
-        assert.ok(Math.abs(sample.titleRatio - defaultTitleRatio) < 0.0001)
+      assert.ok(sample.eyebrowHeight >= 43.9)
+      assert.ok(sample.titleFits > 0 && sample.titleFits <= 1)
+      const key = `${width} × ${height}`
+      if (sample.actionDiameter !== undefined) {
+        const expected = actionDiameters.get(key) ?? sample.actionDiameter
+        assert.ok(Math.abs(sample.actionDiameter - expected) < .1)
+        assert.ok(sample.actionTarget >= 43.9)
+        actionDiameters.set(key, sample.actionDiameter)
+      }
+      if (!authored && sample.titleFits === 1) {
+        const expected = defaultTitleSizes.get(key) ?? sample.titleSize
+        assert.ok(Math.abs(sample.titleSize - expected) < .001)
+        defaultTitleSizes.set(key, sample.titleSize)
       }
       if (baseline) {
         assert.deepEqual(sample.group, baseline.group)
         assert.deepEqual(sample.illustration, baseline.illustration)
         assert.deepEqual(sample.overlap, baseline.overlap)
-        assert.ok(Math.abs(sample.eyebrowHeight - baseline.eyebrowHeight) < 0.01)
-        assert.ok(Math.abs(sample.titleRatio - baseline.titleRatio) < 0.0001)
         sample.image.forEach((value, i) => assert.ok(Math.abs(value - baseline.image[i]) < 0.0001,
           `${instrumentId ?? familyId} image at ${width} × ${height}: ${sample.image} vs ${baseline.image}`))
       }
@@ -191,12 +211,32 @@ try {
     console.log(`${instrumentId ?? familyId}${authored ? ' with authored text, gradient and masks' : ''}: invariant at all ${sizes.length} landscape sizes (${baseline.overlap.length} nodes intersect the illustration box)`)
   }
 
+  await page.send('Emulation.setDeviceMetricsOverride', { width: 440, height: 320, deviceScaleFactor: 1, mobile: false })
+  await evaluate("window.postMessage({ type: 'atlas-navigate', path: '/percussion/unpitched-percussion' }, location.origin)")
+  let longTitle
+  for (let attempt = 0; attempt < 75 && !longTitle; attempt++) {
+    await wait(100)
+    longTitle = await evaluate(`(() => {
+      const title = document.querySelector('.map-context:not(.map-context--outgoing) h1');
+      const fit = Number(title?.style.getPropertyValue('--map-title-fit'));
+      return title?.textContent.includes('Unpitched') && fit > 0 && fit < 1;
+    })()`)
+  }
+  assert.ok(longTitle, 'The long title should shrink to its measured text slot')
+  await evaluate("window.postMessage({ type: 'atlas-navigate', path: '/brass/horn' }, location.origin)")
+
   for (const [width, height, portrait] of [[844, 390, false], [568, 320, false], [390, 844, true], [768, 1024, true]]) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 2, mobile: false })
-    await wait(300)
-    const result = await evaluate(`(() => {
+    let result
+    for (let attempt = 0; attempt < 75 && !result; attempt++) {
+      await wait(100)
+      result = await evaluate(`(() => {
       const canvas = document.querySelector('.atlas-experience');
       const bounds = canvas.getBoundingClientRect();
+      const layout = JSON.parse(document.querySelector('[data-editor-layout]').dataset.editorLayout);
+      if (Math.abs(layout.stage.width - bounds.width) > .03 || Math.abs(layout.stage.height - bounds.height) > .03 ||
+        Math.abs(bounds.height - ${portrait ? height : frameHeight(width, height)}) > .03 ||
+        document.querySelector('.map-context--outgoing') || location.pathname !== '/brass/horn') return null;
       const controls = [...canvas.querySelectorAll('.atlas-transport, .atlas-transport button, .atlas-ensemble, .map-context:not(.map-context--outgoing) .contextual-back, .map-context:not(.map-context--outgoing) .map-instrument-actions button')];
       const clipped = controls.flatMap(control => {
         if (!control.getClientRects().length) return [];
@@ -207,9 +247,11 @@ try {
       });
       return { w: bounds.width, h: bounds.height, clipped, orientation: canvas.dataset.orientation };
     })()`)
+    }
+    assert.ok(result)
     assert.equal(result.orientation, portrait ? 'portrait' : 'landscape')
     assert.ok(Math.abs(result.w - Math.min(width, portrait ? width : height * ratio)) < .03)
-    assert.ok(Math.abs(result.h - (portrait ? height : result.w / ratio)) < .03)
+    assert.ok(Math.abs(result.h - (portrait ? height : frameHeight(width, height))) < .03)
     console.log(`${width} × ${height} control containment: ${result.clipped.join(', ') || 'all inside canvas'}`)
     assert.deepEqual(result.clipped, [])
   }
@@ -229,9 +271,17 @@ try {
             document.querySelector('.map-context--outgoing') || document.querySelector('.map-labels')?.inert) return null;
         const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
         const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
-        const rect = canvas.getBoundingClientRect();
+        const { groupBounds, nodesForTarget } = await import('/src/features/orchestra-map/utils/composition.ts');
+        const nodes = createOrchestraPositions(orchestraSceneConfig);
+        const brassBounds = groupBounds(nodesForTarget(nodes, { level: 'family', familyId: 'brass' }));
+        if (JSON.stringify(diagnostics.group) !== JSON.stringify(brassBounds)) return null;
+        const rect = canvas.parentElement.getBoundingClientRect();
+        if (Math.abs(rect.height - ${frameHeight(width, height)}) > .03) return null;
+        const layer = document.querySelector('.map-context:not(.map-context--outgoing) .map-identity-content');
+        const matrix = new DOMMatrix(getComputedStyle(layer).transform);
         const { scale, translation } = diagnostics.camera;
-        return createOrchestraPositions(orchestraSceneConfig).filter(node => node.instrument === 'horn' && node.visible !== false)
+        if (Math.abs(matrix.a - scale * diagnostics.unit / 400) > .00001) return null;
+        return nodes.filter(node => node.instrument === 'horn' && node.visible !== false)
           .map(({ position: [x, y] }) => ({ x: rect.left + x * scale + translation.x, y: rect.top - y * scale + translation.y }))
           .find(({ x, y }) => document.elementFromPoint(x, y) === canvas) ?? null;
       })()`)
@@ -300,15 +350,42 @@ try {
     })()`)
   }
   assert.ok(editor)
-  assert.ok(Math.abs(editor[2] / editor[3] - ratio) < .01)
+  assert.ok(Math.abs(editor[3] - frameHeight(editor[0], editor[1])) < 1)
   await evaluate("document.querySelector('.composition-editor-toggle').click()")
   assert.deepEqual(await evaluate(`(() => {
     const iframe = document.querySelector('.composition-preview-frame iframe');
     const canvas = iframe.contentDocument.querySelector('.atlas-experience');
     return [iframe.clientWidth, iframe.clientHeight, canvas.offsetWidth, canvas.offsetHeight];
   })()`), editor)
-  await evaluate(`document.querySelector('.composition-editor-toggle').click();
-    [...document.querySelectorAll('.composition-editor label')].find(label => label.textContent.includes('Free-aspect preview')).querySelector('input').click()`)
+  await evaluate("document.querySelector('.composition-editor-toggle').click()")
+  let editorVisible
+  for (let attempt = 0; attempt < 30 && !editorVisible; attempt++) {
+    await wait(100)
+    editorVisible = await evaluate("Boolean(document.querySelector('.composition-editor'))")
+  }
+  assert.ok(editorVisible)
+  await evaluate(`[...document.querySelectorAll('.composition-editor label')].find(label =>
+    label.textContent.includes('Virtual cinematic frame')).querySelector('input').click()`)
+  let overlay
+  for (let attempt = 0; attempt < 30 && !overlay; attempt++) {
+    await wait(100)
+    overlay = await evaluate("Boolean(document.querySelector('[data-virtual-frame]'))")
+  }
+  assert.ok(overlay)
+  await evaluate(`[...document.querySelectorAll('.composition-editor label')].find(label =>
+    label.textContent.includes('Adaptive framing')).querySelector('input').click()`)
+  let fixedAspect
+  for (let attempt = 0; attempt < 30 && !fixedAspect; attempt++) {
+    await wait(100)
+    fixedAspect = await evaluate(`(() => {
+      const iframe = document.querySelector('.composition-preview-frame iframe');
+      const canvas = iframe.contentDocument.querySelector('.atlas-experience');
+      return Math.abs(canvas.offsetWidth / canvas.offsetHeight - ${ratio}) < .01;
+    })()`)
+  }
+  assert.ok(fixedAspect, 'Disabling adaptive framing should restore the preferred ratio')
+  await evaluate(`[...document.querySelectorAll('.composition-editor label')].find(label =>
+    label.textContent.includes('Free-aspect preview')).querySelector('input').click()`)
   let freeAspect
   for (let attempt = 0; attempt < 30 && !freeAspect; attempt++) {
     await wait(100)

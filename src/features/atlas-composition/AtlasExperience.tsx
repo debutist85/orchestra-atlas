@@ -1,3 +1,4 @@
+import { landscapeSizingDefaults, type LandscapeSizing } from '../orchestra-map/art-direction/landscape-sizing'
 import { useExperienceStore } from '../../store/experience-store'
 import { instrumentExperience } from '../instrument-explorer/content/explorable-instruments'
 import definitionsFile from '../orchestra-map/art-direction/definitions.json'
@@ -17,7 +18,7 @@ import ExploreScreen from './ExploreScreen'
 import { PersonalEnsemble } from './PersonalEnsemble'
 import { loadEnsemble, saveEnsemble, updateEnsemble, type EnsembleEntry } from './ensemble'
 import { connectMapActivity } from './map-activity'
-import { CINEMATIC_ASPECT_RATIO, PORTRAIT_MEDIA_QUERY } from './cinematic-viewport'
+import { landscapeFramingDefaults, PORTRAIT_MEDIA_QUERY, type LandscapeFraming } from './cinematic-viewport'
 import '../listening/playback-controls.css'
 import './atlas-composition.css'
 
@@ -26,10 +27,12 @@ const zoneStyle = ({ x, y, width, height }: Rect): CSSProperties => ({ left: x, 
 
 const finalizedDefinitions = readDefinitions(definitionsFile)
 
-export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto', freeAspect = false, onPreviewFrame }: {
+export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto', freeAspect = false, landscapeFraming, landscapeSizing, onPreviewFrame }: {
   drafts?: Definitions
   profile?: PreviewProfile
   freeAspect?: boolean
+  landscapeFraming?: LandscapeFraming
+  landscapeSizing?: LandscapeSizing
   onPreviewFrame?: (frame: FocusDiagnostics) => void
 } = {}) {
   const navigation = useNavigationStore(state => state.navigation)
@@ -56,6 +59,7 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
   const [ready, setReady] = useState(false)
   const [viewport, setViewport] = useState({ width: 1, height: 1, playbackHeight: 0, portrait: false, insets: noInsets })
   const cinematic = !(import.meta.env.DEV && freeAspect)
+  const framing = (import.meta.env.DEV && landscapeFraming) || landscapeFramingDefaults
   const stage = useRef<HTMLDivElement>(null)
   const safeArea = useRef<HTMLDivElement>(null)
   const playback = useRef<HTMLElement>(null)
@@ -107,15 +111,18 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
   const artFor = useCallback((state: typeof navigation) => resolveComposition(drafts, targetKey(state), width, height, profile, cinematic && !portrait),
     [drafts, width, height, profile, cinematic, portrait])
   const art = useMemo(() => artFor(navigation), [artFor, navigation])
+  const preferredAspect = cinematic && !portrait && framing.adaptive ? framing.aspectRatio : undefined
+  const screenSizing = portrait ? undefined : (import.meta.env.DEV && landscapeSizing) || landscapeSizingDefaults
   const composition = useMemo<CompositionFrame>(() => ({
-    settings, portrait, insets, reserved, onFrame, art,
-  }), [settings, portrait, insets, reserved, onFrame, art])
+    settings, portrait, insets, reserved, onFrame, art, preferredAspect, screenSizing,
+  }), [settings, portrait, insets, reserved, onFrame, art, preferredAspect, screenSizing])
   const rects = compositionRects(width, height, composition)
   const goBack = () => navigateTo(back(navigation))
 
   return (
     <div className="atlas-viewport" data-cinematic={cinematic}
-      style={{ '--atlas-aspect': CINEMATIC_ASPECT_RATIO } as CSSProperties}>
+      style={{ '--atlas-aspect': framing.aspectRatio,
+        '--atlas-min-height': framing.adaptive ? `${100 - 2 * framing.maxLetterbox}cqh` : '0px' } as CSSProperties}>
       <div className="atlas-experience" data-orientation={portrait ? 'portrait' : 'landscape'}
         onKeyDown={event => {
           if (!event.defaultPrevented && event.key === 'Escape' && !event.repeat && explored && !experience) {

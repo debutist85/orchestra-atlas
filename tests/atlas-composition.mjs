@@ -86,11 +86,15 @@ try {
     assert.deepEqual([light.x, light.y, light.radius], [node.position[0], -node.position[1], node.radius])
     assert.match(light.color, /^#[a-f\d]{6}$/i)
   }
-  const { cinematicViewport, CINEMATIC_ASPECT_RATIO } =
+  const { cinematicViewport, CINEMATIC_ASPECT_RATIO, landscapeFramingDefaults } =
     await server.ssrLoadModule('/src/features/atlas-composition/cinematic-viewport.ts')
   for (const [width, height] of [[1024, 768], [1440, 900], [1920, 1080], [2520, 1080], [2560, 720], [568, 320]]) {
     const canvas = cinematicViewport(width, height)
-    assert.ok(Math.abs(canvas.width / canvas.height - CINEMATIC_ASPECT_RATIO) < 1e-10)
+    const fixed = cinematicViewport(width, height, false, { ...landscapeFramingDefaults, adaptive: false })
+    assert.ok(Math.abs(fixed.width / fixed.height - CINEMATIC_ASPECT_RATIO) < 1e-10)
+    assert.equal(canvas.width, fixed.width)
+    assert.ok(Math.abs(canvas.height - Math.max(fixed.height, height * .88)) < 1e-10)
+    assert.ok(canvas.y <= height * .06 + 1e-10)
     assert.ok(canvas.x >= -1e-10 && canvas.y >= -1e-10)
     assert.ok(Math.abs(canvas.x * 2 + canvas.width - width) < 1e-10)
     assert.ok(Math.abs(canvas.y * 2 + canvas.height - height) < 1e-10)
@@ -99,6 +103,38 @@ try {
   for (const [width, height, freeAspect] of [[390, 844, false], [800, 800, false], [1440, 900, true]]) {
     assert.deepEqual(cinematicViewport(width, height, freeAspect), { x: 0, y: 0, width, height })
   }
+  assert.deepEqual(cinematicViewport(1024, 768, false, { aspectRatio: 2, maxLetterbox: 0, adaptive: true }),
+    { x: 0, y: 0, width: 1024, height: 768 })
+  assert.ok(Math.abs(cinematicViewport(1024, 768, false, { aspectRatio: 2, maxLetterbox: 20, adaptive: true }).height - 512) < 1e-8)
+  const thresholdWidth = 768 * .88 * CINEMATIC_ASPECT_RATIO
+  assert.ok(Math.abs(cinematicViewport(thresholdWidth - .01, 768).height - cinematicViewport(thresholdWidth + .01, 768).height) < .01)
+
+  // Fit only the selected formation and semantic caption, then project the
+  // same reference rectangles at the new camera scale.
+  const essentialWorld = groupBounds(nodesForTarget(nodes, strings))
+  const referenceGroup = { x: 0, y: 0, width: 440, height: 120 }
+  const framing = { x: -40, y: -70, width: 250, height: 66 }
+  const reference = { group: referenceGroup, framing, block: framing, focusHeight: 300, text: new Map([['title', framing]]) }
+  const tabletStage = { x: 0, y: 0, width: 1024, height: 675.84 }
+  const available = { x: 140, y: 20, width: 744, height: 580 }
+  const enlargedFit = fitComposition(essentialWorld, tabletStage, available, config.camera.fov, 40, 4.5, 1, undefined,
+    { ...reference, desiredDistance: .2 })
+  assert.ok(enlargedFit.bounds.width > referenceGroup.width)
+  assert.ok(enlargedFit.combined.x >= available.x - 1e-8)
+  assert.ok(enlargedFit.combined.x + enlargedFit.combined.width <= available.x + available.width + 1e-8)
+  assert.ok(enlargedFit.combined.y >= available.y - 1e-8)
+  assert.ok(enlargedFit.combined.y + enlargedFit.combined.height <= available.y + available.height + 1e-8)
+  const { landscapeSizingDefaults, landscapeControlSizes, fittedTitleScale } =
+    await server.ssrLoadModule('/src/features/orchestra-map/art-direction/landscape-sizing.ts')
+  const preferredHeight = 1024 / CINEMATIC_ASPECT_RATIO
+  const wideSizes = landscapeControlSizes(landscapeSizingDefaults, 1920, 800, 800)
+  const fixedSizes = landscapeControlSizes(landscapeSizingDefaults, 1024, preferredHeight, preferredHeight)
+  const tabletSizes = landscapeControlSizes(landscapeSizingDefaults, 1024, tabletStage.height, preferredHeight)
+  assert.equal(wideSizes.diameter, 64)
+  assert.ok(Math.abs(tabletSizes.diameter / (fixedSizes.diameter * tabletStage.height / preferredHeight) - .72) < 1e-8)
+  assert.equal(fittedTitleScale(100, 200), 1)
+  assert.equal(fittedTitleScale(400, 200), .5)
+
   const { actionDefaults, readDefinitions, resolveComposition } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/model.ts')
   const actionsDraft = readDefinitions({ 'instrument:horn': {
     landscape: { actions: { arrangement: 'vertical', diameter: .2, x: .15, iconScale: 20 } },
@@ -123,6 +159,11 @@ try {
     const heading = text.get('title')
     const buttons = text.get('actions')
     const parent = text.get('parent')
+    const screenCaption = { ...caption, screenSized: true }
+    const smallProjection = compositionCaptionLayout(group, screenCaption).text
+    const bigProjection = compositionCaptionLayout({ ...group, width: unit * 2, height: unit }, screenCaption).text
+    assert.deepEqual([smallProjection.get('title').width, smallProjection.get('actions').width],
+      [bigProjection.get('title').width, bigProjection.get('actions').width])
     assert.equal(parent.x, heading.x)
     assert.ok(Math.abs(heading.y - (parent.y + parent.height + 6)) < 1e-8)
     assert.ok(buttons.height >= 44)
@@ -130,6 +171,13 @@ try {
     assert.equal(buttons.width, count * buttons.height + actions.spacing * unit * (count - 1))
     assert.ok(Math.abs(buttons.y - (heading.y + heading.height + 8)) < 1e-8)
     assert.ok(Math.abs(buttons.x + buttons.width - (heading.x + heading.width)) < 1e-8)
+    if (count === 1) {
+      const family = compositionCaptionLayout(group, { ...caption, actions: { ...actions, besideTitle: true } }).text
+      const familyTitle = family.get('title')
+      const familyPin = family.get('actions')
+      assert.ok(Math.abs(familyPin.x - (familyTitle.x + familyTitle.width + 32)) < 1e-8)
+      assert.equal(familyPin.y, familyTitle.y)
+    }
   }
 
   const { tintMatrix, migrateMask, suppressionEllipses } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/render.ts')

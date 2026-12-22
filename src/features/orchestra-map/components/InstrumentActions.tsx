@@ -19,7 +19,7 @@ export function InstrumentActions({ name, color, art, pinned, onToggle, onExplor
   const pinTitle = pinned ? `Unpin ${name} from Personal Ensemble` : `Pin ${name} to Personal Ensemble`
   const exploreTitle = `Explore ${name}`
   const style = {
-    '--action-color': color, '--action-viewport-diameter': `${actionViewportPercent}cqmin`,
+    '--action-color': color, '--action-viewport-diameter': `calc(var(--map-art-short-side, 100cqmin) * ${actionViewportPercent / 100})`,
     '--action-spacing': values.spacing, '--action-icon-scale': values.iconScale,
     '--title-action-gap': `${titleActionGap}px`,
     '--action-min-target': `${minimumActionTarget}px`,

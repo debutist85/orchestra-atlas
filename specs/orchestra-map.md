@@ -63,7 +63,7 @@ Explore uses `src/store/experience-store.ts` to track the active experience inde
 - Click/tap a family or instrument constellation to enter that destination. Its visually hidden HTML label remains available to keyboard users and in the scene-error fallback.
 - Hovering a constellation or its caption highlights both. Hover is not required for selection.
 - Escape and ← Back withdraw one level. At family depth, hovering anywhere inside an instrument sub-region highlights that instrument, and clicking anywhere in it enters the instrument. Gaps inside the selected family's authored section regions keep the family selected; gaps outside them, including the woodwind gap within Strings, withdraw. At instrument depth an instrument of up to three lights is triggered by its individual lights; one of four or more by the shape its lights form (their convex outline, widened by their radius to take in the outer circles), gaps between the lights included. A light of another instrument is never part of it. Hovering the trigger lights up all of the instrument's lights, with a pointer cursor when the instrument has an Explore view, and clicking or tapping it enters Explore. For the small instruments, clicking between the lights inside the region keeps the instrument selected. Viola's region follows its bent node path, leaving the dimmed-node pocket outside it. A canvas click outside the selected cluster withdraws one level.
-- A title-anchored row of circular actions pins or unpins the selected family or instrument in the Personal Ensemble and opens instrument exploration when available. Pinning leaves selection and camera framing in place. The explorer returns to the same map selection and ensemble. The action group is right-aligned 8px below the title in both orientations, and its bounds take part in framing and typography suppression.
+- A title-anchored row of circular actions pins or unpins the selected family or instrument in the Personal Ensemble and opens instrument exploration when available. Pinning leaves selection and camera framing in place. The explorer returns to the same map selection and ensemble. Instrument actions sit right-aligned 8px below the title. The family pin sits 32px to the right of the title with their top edges aligned. Both placements apply in landscape and portrait and take part in framing and typography suppression.
 - Native buttons handle Enter/Space. The canvas is decorative to assistive technology; each destination has exactly one focusable HTML control.
 
 ### Visual behavior
@@ -202,9 +202,11 @@ DEV geometry tools: press `D` or open `?debug=true`.
 
 ## Cinematic canvas
 
-Landscape viewports center the largest 2.39:1 canvas that fits, with black letterboxing or pillarboxing. The map, camera, Personal Ensemble and playback layout use the canvas dimensions. The landscape composition resolves to its authored endpoint across these viewports. Artwork can extend past the camera’s focus area to the canvas edge.
+Landscape rendering fills the viewport. The centered virtual frame prefers 2.39:1 and grows vertically whenever the preferred ratio would require more than 6% letterboxing per side. It remains the camera and interface reference. Illustrations and inactive nodes can extend past the virtual frame and crop at the viewport edge.
 
-Portrait begins at a square viewport and fills the available viewport. The Composition Editor simulates the device viewport and displays the rendering canvas dimensions separately. Its free-aspect preview fills the simulated viewport.
+Landscape titles and breadcrumbs use shared responsive font sizes. Authored title font scales multiply the base size. A title whose measured width exceeds its slot shrinks to fit. Action button surfaces use a responsive diameter independent of camera zoom and retain at least 44px hit areas.
+
+Portrait begins at a square viewport and fills the available viewport. The Composition Editor shows the simulated viewport and virtual frame dimensions separately. It can overlay the virtual frame and adjust framing, title and breadcrumb bases, and action sizing live. Free-aspect preview uses the device viewport for framing.
 
 ## Validation
 
