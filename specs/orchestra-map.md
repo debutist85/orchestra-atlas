@@ -129,7 +129,7 @@ is capped at half the safe height for top/bottom edges and half the safe width
 for left/right edges, to retain room for the lights on small stages. Back-link space
 is present from the start, fading with the title and disabled until navigation settles.
 
-Projection follows the existing camera transitions. Group size changes trigger
+Caption opacity follows the existing camera transitions. Group size changes trigger
 layout, including loading copy and keyboard focus. Departing visual captions
 include the same context rows so their measurement remains consistent. The full
 orchestra uses the same edge/alignment placement API with independent portrait
@@ -224,16 +224,20 @@ Landscape rendering fills the viewport. The virtual frame is centered in the are
 
 Landscape titles, breadcrumbs, button surfaces, and spacing use shared sizes that decrease continuously with the available frame width and height. A title whose measured width exceeds its slot shrinks to fit. Pitched percussions and Unpitched percussions break before “percussions” in both orientations. Action button surfaces use a responsive diameter independent of camera zoom and retain at least 44px hit areas.
 
-Portrait begins at a square viewport. The production canvas still fills the viewport. One shared preferred portrait ratio (0.7 width to height) defines the largest composition frame that fits between Personal Ensemble and playback after device insets. The frame is centered in that space and its composition margins define the safe area. The camera retains the authored pose where the protected composition fits. Otherwise it pans and zooms out as needed. If the authored caption anchor overlaps active nodes and a shared camera adjustment cannot separate them, the caption uses an adjacent slot without changing its saved offset. During zoom travel in either orientation, the caption appears once its projection clears the reserved areas and active nodes. The Composition Editor shows the simulated viewport and virtual frame dimensions separately. It can overlay the virtual frame and adjust framing, title and breadcrumb bases, and action sizing live. Free-aspect preview uses the device viewport for framing.
+Portrait begins at a square viewport. The production canvas still fills the viewport. One shared preferred portrait ratio (0.7 width to height) defines the largest composition frame that fits between Personal Ensemble and playback after device insets. The frame is centered in that space and its composition margins define the safe area. The camera retains the authored pose where the protected composition fits. Otherwise it pans and zooms out as needed. If the authored caption anchor overlaps active nodes and a shared camera adjustment cannot separate them, the caption uses an adjacent slot without changing its saved offset. During zoom travel in either orientation, the caption fades in at its fitted destination as the zoom begins. The Composition Editor shows the simulated viewport and virtual frame dimensions separately. It can overlay the virtual frame and adjust framing, title and breadcrumb bases, and action sizing live. Free-aspect preview uses the device viewport for framing.
 
 ## Validation
 
 `npm test` covers layout, motion, path parsing, idle/ghosts, and listening independence. Visual feel, touch, and reduced-motion still require browser review.
 
-During camera zoom travel, both caption groups follow their projected anchors
-without position clamping against the stage. No position clamp is applied after
-the transition settles either. Outside destination
-framing still reserves caption space before the transition starts.
+During camera zoom travel, the production map fades the departing caption at
+its starting position and the incoming caption at its destination position.
+Both fades start with the camera zoom. The destination fit clears the reserved
+controls and the lights at their settled position.
+At every map zoom, family and instrument titles widen on exit and tighten on
+entry. Outside destination framing reserves caption space before
+travel begins.
+Reduced motion switches captions immediately.
 
 `gap` specifies viewport-relative separation between the selected bounding-box edge and
 the corresponding edge of the complete caption group (including Back and hint).

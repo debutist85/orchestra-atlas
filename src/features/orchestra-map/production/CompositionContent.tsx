@@ -13,6 +13,7 @@ import { instrumentCatalog } from '../catalog'
 import { BackArrow } from '../components/BackArrow'
 import { orchestraSceneConfig } from '../config'
 import { back, familyName, familySections, sameNavigation } from '../utils/navigation'
+import { navigationPath } from '../utils/navigation-path'
 import { mapComposition } from './compositions'
 import type { MapFrame } from './framing'
 import { contentProjection, inside, overlaps, protectedRects } from './protected-framing'
@@ -50,7 +51,9 @@ function Content({ selection, frame }: { selection: Selection; frame: MapFrame }
       const measured = text.getBoundingClientRect().width
       const fontSize = fitContentTitle(titleSize, measured, titleLimit)
       node.style.fontSize = `${fontSize}px`
-      if (measured * fontSize / titleSize > titleLimit) {
+      const needsWrap = measured * fontSize / titleSize > titleLimit
+      node.toggleAttribute('data-title-wrap', needsWrap)
+      if (needsWrap) {
         node.style.maxWidth = `${titleLimit}px`
         node.style.whiteSpace = multilineTitle ? 'pre-wrap' : 'normal'
       }
@@ -79,7 +82,9 @@ function Content({ selection, frame }: { selection: Selection; frame: MapFrame }
     }}><ActionSurface><ActionIcon media="pin" filled={pinned} /></ActionSurface></button>
   return <section className="map-composition-content" data-level={selection.level} style={style} aria-label={title}>
     <button className="map-content-parent" type="button" onClick={() => navigateTo(back(selection))}><BackArrow />{parent}</button>
-    <div className="map-content-heading"><h1 ref={titleRef}>{displayTitle}</h1></div>
+    <div className="map-content-heading">
+      <h1 ref={titleRef} data-title={displayTitle}><span>{displayTitle}</span></h1>
+    </div>
     <div className="map-content-actions">{pin}{selection.level === 'family' &&
       <button type="button" className="circular-action" aria-label={`Read about ${title}`} disabled>
         <ActionSurface><ActionIcon media="discover" /></ActionSurface>
@@ -92,14 +97,49 @@ function Content({ selection, frame }: { selection: Selection; frame: MapFrame }
 
 export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () => void) {
   const root = createRoot(host)
+  const departing = new Map<string, {
+    element: HTMLDivElement; opacity: number; from: number; tracking: number; fromTracking: number
+  }>()
   let previous: MapFrame | undefined
   let rendered: MapFrame | undefined
   let measured: MapFrame['captionSize']
+  let destination: string | undefined
+  let opacity = 0
+  let fromOpacity = 0
+  let tracking = 1
+  let fromTracking = 1
+  let previousProgress = 1
   let cameraX = NaN, cameraY = NaN, cameraZ = NaN
   let force = false
 
   const prepare = (frame: MapFrame, synchronous = false) => {
     const { navigation, viewport } = frame
+    const path = navigationPath(navigation)
+    if (path !== destination) {
+      // Measurement can replace the active React content before the first zoom frame.
+      if (destination && opacity > 0) {
+        const element = host.cloneNode(true) as HTMLDivElement
+        element.className = 'production-map-caption-departing'
+        element.inert = true
+        element.setAttribute('aria-hidden', 'true')
+        host.after(element)
+        departing.set(destination, { element, opacity, from: opacity, tracking, fromTracking: tracking })
+      }
+      const returning = departing.get(path)
+      opacity = returning?.opacity ?? 0
+      tracking = returning?.tracking ?? 0
+      returning?.element.remove()
+      departing.delete(path)
+      for (const layer of departing.values()) {
+        layer.from = layer.opacity
+        layer.fromTracking = layer.tracking
+      }
+      destination = path
+      fromOpacity = opacity
+      fromTracking = tracking
+      host.style.opacity = String(opacity)
+      host.style.setProperty('--content-title-tracking-progress', String(tracking))
+    }
     const landscape = viewport.width > viewport.height
     const { content } = mapComposition(navigation, landscape ? 'landscape' : 'portrait')
     const visible = navigation.level !== 'orchestra' && content.visible
@@ -138,20 +178,47 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
       if (!host.hidden) measured ??= readSize()
       return measured
     },
-    draw(frame: MapFrame, camera: Readonly<Vector3>) {
+    draw(frame: MapFrame, camera: Readonly<Vector3>, progress: number) {
       if (frame !== previous) prepare(frame)
-      if (!host.hidden && (force || frame !== previous || camera.x !== cameraX || camera.y !== cameraY || camera.z !== cameraZ)) {
-        const projected = contentProjection(frame, camera)
-        const { x, y, content } = projected
-        const anchor = anchorPoint({ x: 0, y: 0, width: 100, height: 100 }, content.elementPoint)
-        host.style.transform = `translate(${x}px, ${y}px) translate(${-anchor.x}%, ${-anchor.y}%)`
-        const rects = frame.protectedFit && protectedRects(frame, camera, projected)
-        // The destination caption enters when its projected position is clear
-        // of the reserved controls and active lights during camera travel.
-        host.style.visibility = rects && rects.caption &&
-          (!inside(rects.caption, frame.safe) || overlaps(rects.caption, rects.nodes)) ? 'hidden' : ''
+      if (progress < previousProgress) {
+        fromOpacity = opacity
+        fromTracking = tracking
+        for (const layer of departing.values()) {
+          layer.from = layer.opacity
+          layer.fromTracking = layer.tracking
+        }
+      }
+      if (force || frame !== previous || camera.x !== cameraX || camera.y !== cameraY || camera.z !== cameraZ || progress !== previousProgress) {
+        for (const [path, layer] of departing) {
+          if (progress === 1) {
+            layer.element.remove()
+            departing.delete(path)
+            continue
+          }
+          layer.opacity = layer.from * (1 - progress)
+          layer.element.style.opacity = String(layer.opacity)
+          layer.tracking = layer.fromTracking * (1 - progress)
+          layer.element.style.setProperty('--content-title-tracking-progress', String(layer.tracking))
+        }
+        if (!host.hidden) {
+          const [targetX, targetY, targetZ] = frame.position
+          const target = { x: targetX, y: targetY, z: targetZ }
+          const projected = contentProjection(frame, frame.protectedFit || progress < 1 ? target : camera)
+          const { x, y, content } = projected
+          const anchor = anchorPoint({ x: 0, y: 0, width: 100, height: 100 }, content.elementPoint)
+          host.style.transform = `translate(${x}px, ${y}px) translate(${-anchor.x}%, ${-anchor.y}%)`
+          const rects = frame.protectedFit && protectedRects(frame, target, projected)
+          const blocked = rects && rects.caption &&
+            (!inside(rects.caption, frame.safe) || overlaps(rects.caption, rects.nodes))
+          opacity = blocked ? 0 : fromOpacity + (1 - fromOpacity) * progress
+          tracking = fromTracking + (1 - fromTracking) * progress
+          host.style.opacity = String(opacity)
+          host.style.setProperty('--content-title-tracking-progress', String(tracking))
+          host.style.visibility = opacity === 0 ? 'hidden' : ''
+        }
       }
       previous = frame
+      previousProgress = progress
       cameraX = camera.x
       cameraY = camera.y
       cameraZ = camera.z
@@ -160,6 +227,8 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
     invalidate() { force = true },
     dispose() {
       observer.disconnect()
+      for (const { element } of departing.values()) element.remove()
+      departing.clear()
       queueMicrotask(() => root.unmount())
     },
   }

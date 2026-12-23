@@ -11,6 +11,7 @@ const wait = milliseconds => new Promise(resolve => setTimeout(resolve, millisec
 let child, directory, browser, page, targetId
 const phaseOne = process.argv.includes('--phase-one')
 const artworkMotion = process.argv.includes('--artwork-motion')
+const captionEntry = process.argv.includes('--caption-entry')
 const percussionTitles = process.argv.includes('--percussion-titles')
 const orchestraCamera = process.argv.includes('--orchestra-camera')
 const portraitFraming = process.argv.includes('--portrait-framing')
@@ -52,7 +53,7 @@ try {
   }
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
-  const created = await browser.send('Target.createTarget', { url: phaseOne || artworkMotion || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview' })
+  const created = await browser.send('Target.createTarget', { url: phaseOne || artworkMotion || captionEntry || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview' })
   targetId = created.result.targetId
   let info
   for (let attempt = 0; attempt < 30 && !info; attempt++) {
@@ -338,6 +339,54 @@ try {
       }
     }
     console.log('Passed the two-line percussion captions in landscape and portrait.')
+  } else if (captionEntry) {
+    await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
+    for (const [width, height] of [[1000, 640], [390, 844]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      await goTo('/woodwinds')
+      await until(`innerWidth === ${width} && document.querySelector('.production-map-content h1')?.textContent === 'Woodwinds'`,
+        'Woodwinds caption unavailable')
+      await evaluate('document.fonts.ready.then(() => true)')
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+      await until("!matchMedia('(prefers-reduced-motion: reduce)').matches", 'Motion preference did not update')
+      for (const [path, title] of [['/woodwinds/oboe', 'Oboe'], ['/woodwinds', 'Woodwinds']]) {
+        const samples = await evaluate(`(async () => {
+          const url = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/gsap.js'))?.name;
+          const { gsap } = await import(url);
+          const timeline = gsap.globalTimeline;
+          const host = document.querySelector('.production-map-content');
+          const samples = [];
+          timeline.pause();
+          try {
+            history.pushState(null, '', '${path}');
+            window.dispatchEvent(new PopStateEvent('popstate'));
+            for (let step = 0; step < 24; step++) {
+              timeline.time(timeline.time() + .04);
+              await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+              const { x, y } = host.getBoundingClientRect();
+              const departing = document.querySelector('.production-map-caption-departing');
+              samples.push({ title: host.querySelector('h1')?.textContent, x, y, opacity: Number(host.style.opacity),
+                outgoing: Number(departing?.style.opacity ?? 0) });
+            }
+          } finally {
+            timeline.resume();
+          }
+          return samples;
+        })()`)
+        const final = samples.at(-1)
+        const visible = samples.filter(sample => sample.opacity > .01)
+        assert.equal(final.title, title)
+        assert.equal(final.opacity, 1)
+        assert.ok(visible.every(sample => sample.title === title && Math.hypot(sample.x - final.x, sample.y - final.y) < 1),
+          `${title} appeared away from its destination at ${width}×${height}`)
+        assert.ok(samples.every((sample, index) => !index || sample.opacity >= samples[index - 1].opacity),
+          `${title} blinked during its fade-in at ${width}×${height}`)
+        assert.ok(samples.every(sample => Math.abs(sample.opacity + sample.outgoing - 1) < .001),
+          `${title} did not fade in with the zoom at ${width}×${height}`)
+      }
+    }
+    console.log('Passed Oboe and Woodwinds caption entry in landscape and portrait.')
   } else if (artworkMotion) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 360, deviceScaleFactor: 1, mobile: false })
     await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
@@ -411,6 +460,7 @@ try {
       return new Promise(resolve => {
         const strings = document.querySelector('${artworkSelector}');
         const startTransform = strings.style.transform;
+        const captionStart = document.querySelector('.production-map-content').style.transform;
         const deadline = performance.now() + 8000;
         // Hold the real map timeline halfway through travel for software WebGL.
         const timeline = gsap.globalTimeline;
@@ -431,7 +481,25 @@ try {
               [...document.querySelectorAll('.production-orchestra-artwork__figure')].every(figure => figure.parentElement === layer) &&
               layer.nextElementSibling?.matches('.production-orchestra-map__canvas') &&
               layer.nextElementSibling.nextElementSibling?.matches('.production-map-content');
+            const departing = document.querySelector('.production-map-caption-departing');
+            const caption = document.querySelector('.production-map-content');
+            const captionRect = caption.getBoundingClientRect();
+            const heading = caption.querySelector('h1');
+            const departingHeading = departing?.querySelector('h1');
+            const captionBlend = {
+              outgoing: Number(departing?.style.opacity),
+              incoming: Number(caption?.style.opacity),
+              inert: departing?.inert && departing?.getAttribute('aria-hidden') === 'true',
+              fixed: departing?.style.transform === captionStart,
+              destination: { x: captionRect.x, y: captionRect.y },
+              tracking: parseFloat(getComputedStyle(heading, '::after').letterSpacing),
+              restingTracking: parseFloat(getComputedStyle(heading).letterSpacing),
+              fontSize: parseFloat(getComputedStyle(heading).fontSize),
+              outgoingTracking: departingHeading && parseFloat(getComputedStyle(departingHeading, '::after').letterSpacing),
+              outgoingResting: departingHeading && (parseFloat(getComputedStyle(departingHeading).letterSpacing) || 0),
+            };
             resolve({ outgoing, incoming, dedicatedLayer, stringsMoved: strings.style.transform !== startTransform,
+              captionBlend,
               fadingNodes: window.orbOpacity().some(opacity => opacity > .1 && opacity < .9) });
           } else if (performance.now() >= deadline) {
             timeline.resume();
@@ -445,6 +513,31 @@ try {
     assert.ok(Math.abs(blend.outgoing + blend.incoming - 1) < .001)
     assert.ok(blend.fadingNodes, 'Inactive nodes must fade during the zoom')
     assert.ok(blend.dedicatedLayer, 'Map illustrations must share an isolated DOM layer behind the canvas')
+    assert.ok(blend.captionBlend.inert, 'The departing caption must be decorative and non-interactive')
+    assert.ok(blend.captionBlend.fixed, 'The departing caption must stay at its starting position')
+    assert.ok(Math.abs(blend.captionBlend.outgoing - blend.outgoing) < .001, 'The departing caption must follow zoom progress')
+    assert.ok(blend.captionBlend.outgoingTracking > blend.captionBlend.outgoingResting,
+      'The family title must widen as it fades out toward the instrument')
+    assert.ok(Math.abs(blend.captionBlend.incoming - blend.incoming) < .001,
+      'The incoming caption must fade in with zoom progress')
+    const { tracking, restingTracking, fontSize, incoming: captionOpacity } = blend.captionBlend
+    assert.ok(tracking > restingTracking && Math.abs(tracking - restingTracking - fontSize * .06 * (1 - captionOpacity)) < .01,
+      'The incoming title must contract its letter spacing with its fade')
+    await until(`!document.querySelector('.production-map-caption-departing') &&
+      document.querySelector('.production-map-content').style.opacity === '1' &&
+      document.querySelector('.production-map-content h1')?.textContent === 'Violin'`,
+    'The destination caption did not settle at full opacity')
+    assert.equal(await evaluate(`(() => {
+      const heading = document.querySelector('.production-map-content h1');
+      return getComputedStyle(heading, '::after').letterSpacing === getComputedStyle(heading).letterSpacing;
+    })()`), true, 'The title must settle at its normal letter spacing')
+    const captionDestination = await evaluate(`(() => {
+      const { x, y } = document.querySelector('.production-map-content').getBoundingClientRect();
+      return { x, y };
+    })()`)
+    assert.ok(Math.hypot(captionDestination.x - blend.captionBlend.destination.x,
+      captionDestination.y - blend.captionBlend.destination.y) < 1,
+    'The incoming caption must stay at its destination throughout travel')
     await until(`(() => {
       const figures = document.querySelectorAll('${artworkSelector}');
       return figures.length === 1 && figures[0].style.opacity === '1' &&
@@ -471,8 +564,36 @@ try {
         layer.previousElementSibling?.matches('.production-orchestra-map__canvas') &&
         getComputedStyle(layer).isolation === 'isolate' && Number(getComputedStyle(layer).zIndex) > 0;
     })()`, 'The caption and its buttons did not share the interactive layer above the canvas')
+    await evaluate(`(async () => {
+      const url = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/gsap.js'))?.name;
+      const { gsap } = await import(url);
+      gsap.globalTimeline.pause();
+      document.querySelector('${captionLayer} button.map-content-parent').click();
+      gsap.globalTimeline.time(gsap.globalTimeline.time() + .43);
+    })()`)
+    try {
+      await until(`(() => {
+        const departing = document.querySelector('.production-map-caption-departing');
+        const title = departing?.querySelector('h1');
+        const parentTitle = document.querySelector('${captionLayer} h1');
+        if (!title || !parentTitle || Number(departing.style.opacity) >= 1) return false;
+        const expanded = parseFloat(getComputedStyle(title, '::after').letterSpacing);
+        const resting = parseFloat(getComputedStyle(title).letterSpacing) || 0;
+        const parentTracking = parseFloat(getComputedStyle(parentTitle, '::after').letterSpacing) || 0;
+        const parentResting = parseFloat(getComputedStyle(parentTitle).letterSpacing) || 0;
+        return expanded > resting && parentTracking > parentResting;
+      })()`, 'Zooming out must widen the departing title and tighten the returning family title')
+    } finally {
+      await evaluate(`(async () => {
+        const url = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/gsap.js'))?.name;
+        const { gsap } = await import(url);
+        gsap.globalTimeline.resume();
+      })()`)
+    }
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
     await until("matchMedia('(prefers-reduced-motion: reduce)').matches", 'Reduced motion preference did not update')
+    await goTo('/strings/violin')
+    await until(`document.querySelector('${captionLayer} h1')?.textContent === 'Violin'`, 'Violin caption did not return')
     await evaluate(`document.querySelector('${captionLayer} button.map-content-parent').click()`)
     assert.equal(await evaluate('location.pathname'), '/strings')
     assert.ok(await evaluate(`(() => {

@@ -1,4 +1,5 @@
-.production-map-content {
+.production-map-content,
+.production-map-caption-departing {
   position: absolute;
   top: 0;
   left: 0;
@@ -6,6 +7,7 @@
   isolation: isolate;
   width: max-content;
 }
+.production-map-caption-departing { pointer-events: none; }
 .map-composition-content {
   display: flex;
   flex-direction: column;
@@ -29,6 +31,24 @@
 }
 .map-content-actions { display: flex; align-items: center; gap: var(--content-spacing); }
 .map-content-heading h1 { font-family: var(--font-identity); line-height: var(--content-title-leading); letter-spacing: var(--content-title-tracking); overflow-wrap: anywhere; white-space: nowrap; margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .map-content-heading h1 { position: relative; }
+  /* The semantic text keeps the caption's measured size stable during the fade. */
+  .map-content-heading h1 > span { opacity: 0; }
+  .map-content-heading h1::after {
+    content: attr(data-title) / "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: max-content;
+    pointer-events: none;
+    letter-spacing: calc(var(--content-title-tracking) + .06em * (1 - var(--content-title-tracking-progress, 1)));
+  }
+  .map-content-heading h1[data-title-wrap]::after {
+    max-inline-size: 100%;
+    letter-spacing: inherit;
+  }
+}
 .map-content-actions { align-self: flex-end; margin-top: var(--content-action-row-gap); }
 .map-composition-content .circular-action {
   display: grid;

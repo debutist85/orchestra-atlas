@@ -73,7 +73,7 @@ export default function ProductionMap() {
           heading.hidden = opacity === 0
         }
         illustrations.draw(frame, position, travelProgress)
-        block.draw(frame, position)
+        block.draw(frame, position, travelProgress)
       })
       const restoreLocation = () => {
         const { navigation, rest } = parseNavigationPath(location.pathname)
