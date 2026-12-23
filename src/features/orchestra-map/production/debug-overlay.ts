@@ -1,9 +1,14 @@
 import type { Vector3 } from 'three'
 import type { MapFrame } from './framing'
 import type { Rect } from '../utils/composition'
+import { rectUnion } from '../art-direction/typography'
+import { inside, overlaps, protectedRects } from './protected-framing'
+import { mapComposition } from './compositions'
 
 export function bindFramingGuides(svg: SVGSVGElement) {
   const [viewport, virtual, safe, selection, ensemble, mirror] = svg.querySelectorAll('rect')
+  const protectedOutline = svg.querySelector<SVGPathElement>('[data-protected-bounds]')!
+  const constraint = svg.querySelector<SVGTextElement>('[data-framing-constraint]')!
   const target = svg.querySelector<SVGPathElement>('[data-camera-target]')!
   const playbackOutline = svg.querySelector<SVGPathElement>('[data-playback-outline]')!
   const setRect = (element: SVGRectElement, rect: Rect) => {
@@ -14,8 +19,14 @@ export function bindFramingGuides(svg: SVGSVGElement) {
   }
   let previous: MapFrame | undefined
   let x = NaN, y = NaN, z = NaN
+  let contentX: number | undefined, contentY: number | undefined
   return (frame: MapFrame, camera: Readonly<Vector3>) => {
-    if (frame === previous && x === camera.x && y === camera.y && z === camera.z) return
+    const editingContent = frame.captionSize && !frame.protectedFit
+      ? mapComposition(frame.navigation, frame.viewport.width > frame.viewport.height ? 'landscape' : 'portrait').content : undefined
+    if (frame === previous && x === camera.x && y === camera.y && z === camera.z &&
+      contentX === editingContent?.x && contentY === editingContent?.y) return
+    contentX = editingContent?.x
+    contentY = editingContent?.y
     if (frame !== previous) {
       svg.setAttribute('viewBox', `0 0 ${frame.viewport.width} ${frame.viewport.height}`)
       setRect(viewport, { x: .5, y: .5, width: frame.viewport.width - 1, height: frame.viewport.height - 1 })
@@ -23,7 +34,7 @@ export function bindFramingGuides(svg: SVGSVGElement) {
       setRect(safe, frame.safe)
       setRect(ensemble, frame.ensemble)
       const { x, y, width, height } = frame.playback
-      const { x: left, width: sharedWidth } = frame.virtual
+      const { x: left, width: sharedWidth } = frame.mirroredEnsemble ? frame.virtual : frame.playback
       playbackOutline.setAttribute('d',
         `M${left} ${y}H${x}V${y + height}H${x + width}V${y}H${left + sharedWidth}`)
       mirror.style.display = frame.mirroredEnsemble ? '' : 'none'
@@ -42,6 +53,18 @@ export function bindFramingGuides(svg: SVGSVGElement) {
     const projectY = (worldY: number) => frame.viewport.height / 2 - (worldY - y) * scale
     setRect(selection, { x: projectX(group.left), y: projectY(group.top),
       width: (group.right - group.left) * scale, height: (group.top - group.bottom) * scale })
+    if (frame.captionSize) {
+      const { nodes, caption } = protectedRects(frame, camera)
+      const bounds = caption ? rectUnion([nodes, caption]) : nodes
+      const violation = !inside(bounds, frame.safe) || Boolean(caption && overlaps(nodes, caption))
+      const warning = frame.fitConstraint ?? (violation ? 'Protected composition exceeds safe framing' : '')
+      if (constraint.textContent !== warning) constraint.textContent = warning
+      protectedOutline.setAttribute('stroke', violation ? '#ff8e86' : '#fff1bc')
+      protectedOutline.setAttribute('d', `M${bounds.x} ${bounds.y}h${bounds.width}v${bounds.height}h${-bounds.width}Z`)
+    } else {
+      protectedOutline.removeAttribute('d')
+      constraint.textContent = ''
+    }
     const cx = projectX(frame.center[0]), cy = projectY(frame.center[1])
     target.setAttribute('d', `M${cx - 5} ${cy}h10 M${cx} ${cy - 5}v10`)
   }

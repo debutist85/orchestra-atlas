@@ -41,9 +41,10 @@ export default function ProductionMap() {
         undefined, undefined, undefined, undefined, undefined, true)
       } catch (error) { session?.dispose(); throw error }
       const illustrations = bindIllustrations(artwork.current!)
-      const block = bindCompositionContent(content.current!)
-      scene.setMapArtwork((frame, position) => {
-        illustrations.draw(frame, position)
+      const block = bindCompositionContent(content.current!, () => scene.refreshMapCaptionFrame())
+      scene.setMapCaptionMeasurement(block.measure)
+      scene.setMapArtwork((frame, position, travelProgress) => {
+        illustrations.draw(frame, position, travelProgress)
         block.draw(frame, position)
       })
       const restoreLocation = () => {
@@ -85,29 +86,37 @@ export default function ProductionMap() {
       if (useExperienceStore.getState().experienceMode === 'explore') scene.setActive(false)
       window.addEventListener('popstate', onPopState)
       let onKey: ((event: KeyboardEvent) => void) | undefined
+      let showCalibrationGuides: ((active: boolean) => void) | undefined
       if (import.meta.env.DEV && guides.current && placeholders.current) {
         const overlay = guides.current
         const ui = placeholders.current
         const draw = bindFramingGuides(overlay)
         const drawUI = bindUIPlaceholders(ui)
-        onKey = event => {
-          if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
-          if (event.key === 'Escape' && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') navigateTo(back(useNavigationStore.getState().navigation))
-          const key = event.key.toLowerCase()
-          if (key !== 'd' && key !== 'u') return
-          const layer = key === 'd' ? overlay : ui
-          layer.toggleAttribute('data-hidden')
-          const showGuides = !overlay.hasAttribute('data-hidden')
+        let guidesOn = false
+        let calibrating = false
+        const updateDebug = () => {
+          const showGuides = guidesOn || calibrating
           const showUI = !ui.hasAttribute('data-hidden')
+          overlay.toggleAttribute('data-hidden', !showGuides)
           scene.setMapDebug(showGuides || showUI ? (frame, position) => {
             if (showGuides) draw(frame, position)
             if (showUI) drawUI(frame)
           } : undefined)
         }
+        showCalibrationGuides = active => { calibrating = active; updateDebug() }
+        onKey = event => {
+          if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
+          if (event.key === 'Escape' && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') navigateTo(back(useNavigationStore.getState().navigation))
+          const key = event.key.toLowerCase()
+          if (key !== 'd' && key !== 'u') return
+          if (key === 'd') guidesOn = !guidesOn
+          else ui.toggleAttribute('data-hidden')
+          updateDebug()
+        }
         window.addEventListener('keydown', onKey)
       }
       if (tools && session && calibration.current) {
-        controls = tools.bindCameraCalibration(scene, host.current!, calibration.current, session, content.current!, block.invalidate)
+        controls = tools.bindCameraCalibration(scene, host.current!, calibration.current, session, content.current!, block.invalidate, showCalibrationGuides)
       }
       cleanup = () => {
         controls?.dispose()
@@ -140,11 +149,14 @@ export default function ProductionMap() {
     {import.meta.env.DEV && <svg ref={guides} className="production-orchestra-map__guides" data-hidden="" aria-hidden="true">
       <rect stroke="#aaa" />
       <rect stroke="#73aaff" strokeDasharray="6 4" />
-      <rect stroke="#75df9c" strokeDasharray="6 4" />
+      {/* Zero-padding frames can share edges with the viewport and reserved areas. */}
+      <rect stroke="#75df9c" strokeWidth="4" strokeDasharray="6 4" />
       <rect stroke="#f3bd68" strokeDasharray="6 4" />
       <rect stroke="#c197e8" strokeDasharray="4 4" />
       <rect stroke="#c197e8" strokeDasharray="4 4" />
       <path data-playback-outline stroke="#e9a1ad" strokeDasharray="4 4" />
+      <path data-protected-bounds stroke="#fff1bc" strokeDasharray="2 4" />
+      <text data-framing-constraint x="50%" y="100%" dy="-12" textAnchor="middle" fill="#ffb5af" />
       <path data-camera-target stroke="#fff" />
     </svg>}
     {import.meta.env.DEV && <div ref={placeholders} className="map-debug-ui" data-hidden="" aria-hidden="true">

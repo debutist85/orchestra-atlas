@@ -6,9 +6,15 @@ import { spawn } from 'node:child_process'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import sharp from 'sharp'
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 let child, directory, browser, page, targetId
 const phaseOne = process.argv.includes('--phase-one')
+const artworkMotion = process.argv.includes('--artwork-motion')
+const percussionTitles = process.argv.includes('--percussion-titles')
+const orchestraCamera = process.argv.includes('--orchestra-camera')
+const portraitFraming = process.argv.includes('--portrait-framing')
+const landscapeFraming = process.argv.includes('--landscape-framing')
 
 function connect(url) {
   return new Promise((resolve, reject) => {
@@ -46,7 +52,7 @@ try {
   }
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
-  const created = await browser.send('Target.createTarget', { url: phaseOne ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview' })
+  const created = await browser.send('Target.createTarget', { url: phaseOne || artworkMotion || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview' })
   targetId = created.result.targetId
   let info
   for (let attempt = 0; attempt < 30 && !info; attempt++) {
@@ -65,15 +71,374 @@ try {
   await page.send('Page.bringToFront')
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 
-  if (phaseOne) {
-    const until = async (expression, message) => {
-      for (let attempt = 0; attempt < 75; attempt++) {
-        const value = await evaluate(expression)
-        if (value) return value
-        await wait(100)
-      }
-      throw Error(message)
+  const until = async (expression, message) => {
+    for (let attempt = 0; attempt < 75; attempt++) {
+      const value = await evaluate(expression)
+      if (value) return value
+      await wait(100)
     }
+    throw Error(message)
+  }
+
+  const goTo = path => evaluate(`history.pushState(null, '', '${path}'); window.dispatchEvent(new PopStateEvent('popstate'))`)
+  const contentSizing = title => until(`(() => {
+    const section = document.querySelector('.map-composition-content');
+    const heading = section?.querySelector('h1');
+    if (heading?.textContent !== ${JSON.stringify(title)}) return null;
+    return [parseFloat(getComputedStyle(heading).fontSize),
+      section.querySelector('.circular-action').getBoundingClientRect().width];
+  })()`, `Content sizing unavailable for ${title}`)
+
+  if (landscapeFraming) {
+    await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 667, height: 375, deviceScaleFactor: 1, mobile: false })
+    await goTo('/strings/cello')
+    const measure = `(() => {
+      const guides = document.querySelector('.production-orchestra-map__guides');
+      if (guides?.dataset.focus !== 'cello') return null;
+      const [viewport, frame, safe, nodes, ensemble, mirror] = [...guides.querySelectorAll('rect')].map(rect =>
+        ['x', 'y', 'width', 'height'].map(attribute => Number(rect.getAttribute(attribute))));
+      const host = document.querySelector('.production-map-content');
+      const art = document.querySelector('.production-orchestra-artwork__figure:not([hidden]) img');
+      const heading = host.querySelector('h1'), button = host.querySelector('.circular-action');
+      if (!heading || !button || !art?.naturalWidth || !guides.querySelector('[data-protected-bounds]').hasAttribute('d')) return null;
+      const rect = element => { const { x, y, width, height } = element.getBoundingClientRect(); return [x, y, width, height]; };
+      const [ax, ay, aw, ah] = rect(art);
+      return { viewport, frame, safe, nodes, ensemble, mirror, caption: rect(host.firstElementChild), hit: rect(button)[2],
+        surface: rect(button.firstElementChild)[2], title: parseFloat(getComputedStyle(heading).fontSize),
+        breadcrumb: parseFloat(getComputedStyle(host.querySelector('.map-content-parent')).fontSize),
+        visible: getComputedStyle(host).visibility === 'visible',
+        artwork: [(ax - nodes[0]) / nodes[2], (ay - nodes[1]) / nodes[2], aw / nodes[2], ah / nodes[2]] };
+    })()`
+    const storage = "localStorage.getItem('orchestra-atlas.camera-calibration.v1')"
+    const saved = await evaluate(storage)
+    const close = (a, b) => Math.abs(a - b) < .15
+    const inside = (a, b) => a[0] >= b[0] - .15 && a[1] >= b[1] - .15 &&
+      a[0] + a[2] <= b[0] + b[2] + .15 && a[1] + a[3] <= b[1] + b[3] + .15
+    let phone, artwork
+    for (const [width, height] of [[667, 375], [755, 381], [844, 390], [901, 409], [952, 427], [1024, 768], [1366, 768], [1920, 1080], [2560, 1080], [667, 375]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      const sample = await until(`(() => {
+        const sample = ${measure};
+        return sample?.viewport[2] === ${width - 1} && sample.viewport[3] === ${height - 1} && sample.visible && sample;
+      })()`, `Landscape caption unavailable at ${width} × ${height}`)
+      const { frame, safe, nodes, caption, ensemble, mirror } = sample
+      assert.ok(close(frame[0] * 2 + frame[2], width) && close(safe[0] * 2 + safe[2], width))
+      assert.ok(close(frame[1] * 2 + frame[3], height - 52.8))
+      assert.ok(close(ensemble[0] + mirror[0] + ensemble[2], width) && close(ensemble[2], mirror[2]))
+      assert.ok(inside(caption, safe) && inside(nodes, safe), `Protected content escaped at ${width} × ${height}`)
+      assert.ok(caption[0] + caption[2] <= nodes[0] || nodes[0] + nodes[2] <= caption[0] ||
+        caption[1] + caption[3] <= nodes[1] || nodes[1] + nodes[3] <= caption[1], 'Caption overlaps active nodes')
+      assert.ok(sample.hit >= 43.99 && sample.breadcrumb >= 11)
+      phone ??= sample
+      if (width === 1024) assert.ok(phone.title < sample.title && phone.surface < sample.surface)
+      artwork ??= sample.artwork
+      sample.artwork.forEach((value, i) => assert.ok(Math.abs(value - artwork[i]) < .001))
+    }
+    await evaluate(`(() => {
+      const style = document.querySelector('.production-orchestra-map__canvas').style;
+      for (const [edge, pixels] of [['left', 28], ['right', 12], ['top', 18], ['bottom', 16]]) {
+        style.setProperty('--map-safe-' + edge, pixels + 'px');
+      }
+    })()`)
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
+    const inset = await until(`(() => {
+      const sample = ${measure};
+      return sample?.viewport[2] === 843 && sample.visible && sample;
+    })()`, 'Landscape framing did not pick up device insets')
+    assert.ok(inset.frame[0] >= 28 && inset.frame[1] >= 18 && close(inset.frame[0] * 2 + inset.frame[2], 844))
+    assert.ok(inside(inset.caption, inset.safe) && inside(inset.nodes, inset.safe))
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 340, height: 125, deviceScaleFactor: 1, mobile: false })
+    await until(`(() => {
+      const guides = document.querySelector('.production-orchestra-map__guides');
+      return Number(guides.querySelector('rect')?.getAttribute('width')) === 339 &&
+        guides.querySelector('[data-framing-constraint]').textContent.includes('readable size');
+    })()`, 'The development guide did not report an impossible fit')
+    assert.equal(await evaluate(storage), saved)
+    console.log('Passed compact, tablet, desktop and ultrawide landscape framing, device insets, and shared caption sizing.')
+  } else if (portraitFraming) {
+    await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
+    const press = key => evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}' }))`)
+    await press('d')
+    const measure = `(() => {
+      const guides = document.querySelector('.production-orchestra-map__guides');
+      if (guides?.dataset.focus !== 'violin') return null;
+      const [viewport, frame, safe, nodes, ensemble] = [...guides.querySelectorAll('rect')].map(rect =>
+        ['x', 'y', 'width', 'height'].map(attribute => Number(rect.getAttribute(attribute))));
+      const host = document.querySelector('.production-map-content');
+      const art = document.querySelector('.production-orchestra-artwork__figure:not([hidden]) img');
+      const protectedOutline = guides.querySelector('[data-protected-bounds]');
+      if (!host?.firstElementChild || !art?.complete || !art.naturalWidth || !protectedOutline.hasAttribute('d')) return null;
+      const image = art.getBoundingClientRect(), caption = host.firstElementChild.getBoundingClientRect();
+      return { viewport, frame, safe, nodes, ensemble, caption: [caption.x, caption.y, caption.width, caption.height],
+        visible: getComputedStyle(host).visibility === 'visible',
+        artwork: [(image.x - nodes[0]) / nodes[2], (image.y - nodes[1]) / nodes[2],
+          image.width / nodes[2], image.height / nodes[2]] };
+    })()`
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 1, mobile: false })
+    await goTo('/strings/violin')
+    const storage = "localStorage.getItem('orchestra-atlas.camera-calibration.v1')"
+    const original = await evaluate(storage)
+    const close = (a, b) => Math.abs(a - b) < .15
+    const inside = (a, b) => a[0] >= b[0] - .15 && a[1] >= b[1] - .15 &&
+      a[0] + a[2] <= b[0] + b[2] + .15 && a[1] + a[3] <= b[1] + b[3] + .15
+    let artwork
+    for (const [width, height] of [[375, 667], [393, 760], [410, 840], [427, 952], [500, 979], [640, 1000], [768, 1024], [375, 667]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      const sample = await until(`(() => {
+        const sample = ${measure};
+        return sample?.viewport[2] === ${width - 1} && sample.viewport[3] === ${height - 1} && sample.visible && sample;
+      })()`, `Caption unavailable at ${width} × ${height}`)
+      const { frame, ensemble, safe, nodes, caption } = sample
+      const topSpace = frame[1] - ensemble[1] - ensemble[3]
+      const bottomSpace = height - 52.8 - frame[1] - frame[3]
+      assert.ok(close(topSpace, bottomSpace), `Unbalanced frame at ${width} × ${height}`)
+      assert.ok(Math.abs(frame[2] / frame[3] - .7) < .001)
+      assert.ok(inside(caption, safe) && inside(nodes, safe), `Protected content escaped at ${width} × ${height}`)
+      assert.ok(caption[0] + caption[2] <= nodes[0] || nodes[0] + nodes[2] <= caption[0] ||
+        caption[1] + caption[3] <= nodes[1] || nodes[1] + nodes[3] <= caption[1], 'Caption overlaps active nodes')
+      artwork ??= sample.artwork
+      sample.artwork.forEach((value, i) => assert.ok(Math.abs(value - artwork[i]) < .001))
+    }
+    await evaluate(`(() => {
+      const style = document.querySelector('.production-orchestra-map__canvas').style;
+      for (const [edge, pixels] of [['left', 20], ['top', 22], ['bottom', 16]]) {
+        style.setProperty('--map-safe-' + edge, pixels + 'px');
+      }
+    })()`)
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 376, height: 667, deviceScaleFactor: 1, mobile: false })
+    const insetFrame = await until(`(() => {
+      const sample = ${measure};
+      return sample?.viewport[2] === 375 && sample.visible && sample;
+    })()`, 'The asymmetric safe insets were not fitted')
+    assert.ok(insetFrame.ensemble[1] >= 22 && insetFrame.frame[0] >= 20)
+    assert.ok(inside(insetFrame.caption, insetFrame.safe) && inside(insetFrame.nodes, insetFrame.safe))
+    await evaluate(`(() => {
+      const style = document.querySelector('.production-orchestra-map__canvas').style;
+      for (const edge of ['left', 'top', 'bottom']) style.removeProperty('--map-safe-' + edge);
+    })()`)
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 1, mobile: false })
+    await until(`(() => {
+      const sample = ${measure};
+      return sample?.viewport[2] === 374 && sample.visible && sample;
+    })()`, 'The portrait frame did not restore after clearing insets')
+    assert.equal(await evaluate(storage), original)
+    const captionTransform = "document.querySelector('.production-map-content').style.transform"
+    const protectedTransform = await evaluate(captionTransform)
+    await press('c')
+    const calibrationCaption = await until(`(() => {
+      const sample = ${measure};
+      return !document.querySelector('.map-camera-calibration').hidden &&
+        ${captionTransform} !== ${JSON.stringify(protectedTransform)} && sample?.visible && sample.caption;
+    })()`, 'The authored caption was not exposed in calibration')
+    const [left, top, captionWidth, captionHeight] = calibrationCaption
+    const point = {
+      x: (Math.max(1, left) + Math.min(374, left + captionWidth)) / 2,
+      y: (Math.max(1, top) + Math.min(666, top + captionHeight)) / 2,
+    }
+    const hit = await evaluate(`document.elementFromPoint(${point.x}, ${point.y})?.closest('.production-map-content')?.className`)
+    assert.equal(hit, 'production-map-content', `Calibration drag origin missed the caption at ${JSON.stringify(calibrationCaption)}`)
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x, y: 640, button: 'left', buttons: 1 })
+    const outside = await until(`(() => {
+      const sample = ${measure};
+      return sample && sample.caption[1] + sample.caption[3] > sample.safe[1] + sample.safe[3] + 20 && sample;
+    })()`, 'Calibration should allow dragging the caption outside the safe area')
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x, y: 640, button: 'left' })
+    assert.ok(outside.visible)
+    await press('c')
+    const saved = await evaluate(storage)
+    assert.ok(JSON.parse(saved).instruments.violin.portrait.content)
+    await until(`(() => {
+      const sample = ${measure};
+      return sample?.visible && sample.caption[1] + sample.caption[3] <= sample.safe[1] + sample.safe[3] + .15;
+    })()`, 'Closing calibration did not restore protected fitting')
+    assert.equal(await evaluate(storage), saved)
+    console.log('Passed portrait framing, protected captions, stable illustration proportions, and calibration persistence.')
+  } else if (orchestraCamera) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 640, deviceScaleFactor: 1, mobile: false })
+    const press = key => evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}' }))`)
+    const selection = `[...document.querySelectorAll('.production-orchestra-map__guides rect')].at(3)`
+    const bounds = `['x', 'y', 'width', 'height'].map(attribute => Number(${selection}.getAttribute(attribute)))`
+    const readout = "document.querySelector('[data-camera-readout]').textContent"
+    const showFrame = async () => {
+      await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
+      await press('d')
+      await until(`Boolean(${selection}?.hasAttribute('width'))`, 'Full-orchestra frame unavailable')
+    }
+    await showFrame()
+    const original = await evaluate(bounds)
+    await press('c')
+    await until(`${readout}.includes('Full orchestra · landscape')`, 'Full-orchestra calibration unavailable')
+    const point = { x: 500, y: 310 }
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY: 120 })
+    const zoomed = await until(`${bounds}[2] < ${original[2]} - 5 && ${bounds}`, 'The orchestra did not zoom out')
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x + 12, y: point.y + 14, button: 'left', buttons: 1 })
+    const calibrated = await until(`${bounds}[1] > ${zoomed[1]} + 10 && ${bounds}`, 'The orchestra did not pan')
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x + 12, y: point.y + 14, button: 'left', clickCount: 1 })
+    await press('e')
+    const fragment = JSON.parse(await until("document.querySelector('.map-camera-calibration textarea').value", 'No orchestra camera export'))
+    assert.ok(fragment.orchestra.landscape.camera.zoom < 1)
+    assert.ok(fragment.orchestra.landscape.camera.y > .5)
+    const matches = expected => until(`Boolean(${selection}) && ${bounds}.every((value, i) =>
+      Math.abs(value - ${JSON.stringify(expected)}[i]) < .02)`, 'The orchestra camera did not match its saved pose')
+    await press('c')
+    await matches(calibrated)
+    await page.send('Page.reload')
+    await showFrame()
+    await matches(calibrated)
+    await press('c')
+    await until(`${readout}.includes('modified')`, 'Reloaded calibration unavailable')
+    await press('r')
+    await matches(original)
+
+    const inwardZoom = await evaluate(`(async () => {
+      const { frameMap } = await import('/src/features/orchestra-map/production/framing.ts');
+      const { calibrationExport, calibrationPose } = await import('/src/features/orchestra-map/production/camera-calibration.ts');
+      const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
+      const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
+      const { groupBounds } = await import('/src/features/orchestra-map/utils/composition.ts');
+      const nodes = createOrchestraPositions({ ...orchestraSceneConfig, showConductor: false });
+      const selected = groupBounds(nodes);
+      const glow = groupBounds(nodes, 1.35);
+      return [[1000, 640], [1440, 900], [1920, 850], [390, 844]].some(([width, height]) => {
+        const frame = camera => frameMap(width, height, orchestraSceneConfig.camera.fov,
+          orchestraSceneConfig.camera.desktopOccupancy, nodes, selected, { level: 'orchestra' }, undefined, glow, camera);
+        const initial = frame();
+        const adjustment = { x: .6, y: .4, zoom: 1.03 };
+        if (!calibrationExport(initial, adjustment)) return false;
+        const preview = calibrationPose(initial, adjustment);
+        const authored = frame(adjustment);
+        return authored.position[2] < initial.position[2] &&
+          authored.position.every((value, i) => Math.abs(value - [preview.x, preview.y, preview.z][i]) < 1e-8);
+      });
+    })()`)
+    assert.ok(inwardZoom, 'An exportable zoom above the default must reproduce the preview camera')
+    console.log('Passed full-orchestra camera pan, zoom, export, reload, and reset.')
+  } else if (percussionTitles) {
+    await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
+    for (const [width, height] of [[1440, 900], [360, 480]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await until(`Number(document.querySelector('.production-orchestra-map__guides rect')?.getAttribute('width')) === ${width - 1}`, 'Title viewport unavailable')
+      await goTo('/brass/horn')
+      const [, actionWidth] = await contentSizing('Horn')
+      for (const [slug, firstLine] of [['pitched-percussion', 'Pitched'], ['unpitched-percussion', 'Unpitched']]) {
+        await goTo(`/percussion/${slug}`)
+        const [fontSize, diameter] = await contentSizing(`${firstLine}\npercussions`)
+        assert.ok(fontSize >= 20)
+        assert.equal(diameter, actionWidth)
+        const lines = await evaluate(`(() => {
+          const heading = document.querySelector('.map-composition-content h1');
+          return heading.getBoundingClientRect().height / parseFloat(getComputedStyle(heading).lineHeight);
+        })()`)
+        assert.ok(Math.abs(lines - 2) < .02, `Expected two lines for ${firstLine} percussions, got ${lines}`)
+      }
+    }
+    console.log('Passed the two-line percussion captions in landscape and portrait.')
+  } else if (artworkMotion) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 360, deviceScaleFactor: 1, mobile: false })
+    await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
+    await evaluate(`(async () => {
+      const moduleUrl = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/three.js'))?.name;
+      const { BufferGeometry } = await import(moduleUrl);
+      const getAttribute = BufferGeometry.prototype.getAttribute;
+      const orbLights = new Set();
+      BufferGeometry.prototype.getAttribute = function (name) {
+        const attribute = getAttribute.call(this, name);
+        if (name === 'orbLight' && attribute) orbLights.add(attribute);
+        return attribute;
+      };
+      window.orbOpacity = () => [...orbLights].flatMap(attribute =>
+        Array.from({ length: attribute.count }, (_, i) => attribute.getW(i)));
+    })()`)
+    const artworkSelector = '.production-orchestra-artwork__figure:not([hidden])'
+    await goTo('/strings')
+    await until(`Boolean(document.querySelector('${artworkSelector} img[src$="/strings.webp"]'))`, 'Strings illustration unavailable')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await until("!matchMedia('(prefers-reduced-motion: reduce)').matches", 'Motion preference did not update')
+    const blend = await evaluate(`(async () => {
+      const moduleUrl = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/gsap.js'))?.name;
+      const { gsap } = await import(moduleUrl);
+      return new Promise(resolve => {
+        const strings = document.querySelector('${artworkSelector}');
+        const startTransform = strings.style.transform;
+        const deadline = performance.now() + 8000;
+        // Hold the real map timeline halfway through travel for software WebGL.
+        const timeline = gsap.globalTimeline;
+        timeline.pause();
+        history.pushState(null, '', '/strings/violin');
+        window.dispatchEvent(new PopStateEvent('popstate'));
+        timeline.time(timeline.time() + .43);
+        function sample() {
+          const violin = [...document.querySelectorAll('${artworkSelector}')].find(figure => figure !== strings);
+          const outgoing = Number(strings.style.opacity);
+          const incoming = Number(violin?.style.opacity);
+          if (!strings.hidden && incoming > .1 && incoming < .9) {
+            timeline.resume();
+            const layer = document.querySelector('.production-orchestra-map > .production-orchestra-artwork');
+            const layerStyle = layer && getComputedStyle(layer);
+            const dedicatedLayer = layer?.getAttribute('aria-hidden') === 'true' &&
+              layerStyle.isolation === 'isolate' && layerStyle.pointerEvents === 'none' &&
+              [...document.querySelectorAll('.production-orchestra-artwork__figure')].every(figure => figure.parentElement === layer) &&
+              layer.nextElementSibling?.matches('.production-orchestra-map__canvas') &&
+              layer.nextElementSibling.nextElementSibling?.matches('.production-map-content');
+            resolve({ outgoing, incoming, dedicatedLayer, stringsMoved: strings.style.transform !== startTransform,
+              fadingNodes: window.orbOpacity().some(opacity => opacity > .1 && opacity < .9) });
+          } else if (performance.now() >= deadline) {
+            timeline.resume();
+            resolve(null);
+          } else requestAnimationFrame(sample);
+        }
+        requestAnimationFrame(sample);
+      });
+    })()`)
+    assert.ok(blend?.stringsMoved && blend.outgoing > .1 && blend.outgoing < .9, `Strings and Violin did not crossfade while zooming: ${JSON.stringify(blend)}`)
+    assert.ok(Math.abs(blend.outgoing + blend.incoming - 1) < .001)
+    assert.ok(blend.fadingNodes, 'Inactive nodes must fade during the zoom')
+    assert.ok(blend.dedicatedLayer, 'Map illustrations must share an isolated DOM layer behind the canvas')
+    await until(`(() => {
+      const figures = document.querySelectorAll('${artworkSelector}');
+      return figures.length === 1 && figures[0].style.opacity === '1' &&
+        figures[0].querySelector('img')?.src.endsWith('/violin.webp');
+    })()`, 'The outgoing illustration did not clear after zooming')
+    const violinOpacity = await until(`(() => {
+      const opacity = window.orbOpacity();
+      return opacity.some(value => value === 0) && opacity.some(value => value > .99) &&
+        opacity.every(value => value === 0 || value > .99) && opacity;
+    })()`, 'Inactive nodes did not fade out completely')
+    for (const active of [true, false]) {
+      await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }))")
+      await until(`document.querySelector('.map-camera-calibration').hidden === ${!active}`, 'Calibration did not toggle')
+      assert.deepEqual(await evaluate('window.orbOpacity()'), violinOpacity)
+    }
+    const captionLayer = '.production-orchestra-map > .production-map-content'
+    await until(`(() => {
+      const layer = document.querySelector('${captionLayer}');
+      const caption = layer?.querySelector('.map-composition-content');
+      return caption?.querySelector('h1')?.textContent === 'Violin' &&
+        caption.querySelector('button.map-content-parent')?.textContent.trim() === 'Strings' &&
+        caption.querySelector('button[aria-label="Pin Violin to Personal Ensemble"]') &&
+        caption.querySelector('button[aria-label="Explore Violin"]') &&
+        layer.previousElementSibling?.matches('.production-orchestra-map__canvas') &&
+        getComputedStyle(layer).isolation === 'isolate' && Number(getComputedStyle(layer).zIndex) > 0;
+    })()`, 'The caption and its buttons did not share the interactive layer above the canvas')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await until("matchMedia('(prefers-reduced-motion: reduce)').matches", 'Reduced motion preference did not update')
+    await evaluate(`document.querySelector('${captionLayer} button.map-content-parent').click()`)
+    assert.equal(await evaluate('location.pathname'), '/strings')
+    assert.ok(await evaluate(`(() => {
+      const figures = document.querySelectorAll('${artworkSelector}');
+      return figures.length === 1 && figures[0].style.opacity === '1' &&
+        figures[0].querySelector('img')?.src.endsWith('/strings.webp');
+    })()`), 'Reduced motion did not switch illustrations immediately')
+    await goTo('/')
+    await until('window.orbOpacity().length > 0 && window.orbOpacity().every(value => value > .99)',
+      'Returning to the orchestra did not restore all nodes')
+    console.log('Passed map DOM layers, caption Back, illustration crossfade, and inactive node visibility.')
+  } else if (phaseOne) {
     await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
     await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
     await until("document.querySelector('.production-orchestra-map__guides').dataset.focus", 'Debug frame unavailable')
@@ -99,8 +464,9 @@ try {
       await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       const sample = await until(`window.phaseOneFrame().viewport[2] === ${width - 1} && window.phaseOneFrame()`, 'Resize did not update debug bounds')
       const availableHeight = height - 52.8
-      const expectedWidth = width <= height ? width : Math.min(width, availableHeight * 2.39)
-      const expectedHeight = width <= height ? availableHeight : Math.min(availableHeight, Math.max(width / 2.39, availableHeight * .88))
+      const ensembleHeight = Math.min(availableHeight * .27, Math.max(66, availableHeight * .12))
+      const expectedWidth = width <= height ? Math.min(width, (availableHeight - ensembleHeight) * .7) : Math.min(width, availableHeight * 2.39)
+      const expectedHeight = width <= height ? expectedWidth / .7 : Math.min(availableHeight, Math.max(width / 2.39, availableHeight * .88))
       assert.deepEqual(sample.canvas, [0, 0, width, height])
       assert.ok(Math.abs(sample.virtual[2] - expectedWidth) < .01 && Math.abs(sample.virtual[3] - expectedHeight) < .01)
       const placeholders = await evaluate(`[...document.querySelectorAll('[data-placeholder]')].map(element => {
@@ -109,8 +475,9 @@ try {
       })`)
       const [[ex, ey, ew], [px, py, pw, ph]] = placeholders
       const [vx, vy, vw, vh] = sample.virtual
-      assert.ok(Math.abs(px) < .03 && Math.abs(pw - width) < .03 && Math.abs(py + ph - height) < .03 && Math.abs(py - vy - vh) < .03)
-      assert.ok(width <= height ? Math.abs(ey - vy) < .03 : Math.abs(ex + ew - vx - vw) < .03)
+      assert.ok(Math.abs(px) < .03 && Math.abs(pw - width) < .03 && Math.abs(py + ph - height) < .03 &&
+        (width <= height ? Math.abs(vy - ey - ensembleHeight - (py - vy - vh)) < .03 : Math.abs(vy - (py - vy - vh)) < .03))
+      assert.ok(width <= height ? Math.abs(ey) < .03 : Math.abs(ex + ew - vx - vw) < .03)
       assert.equal(sample.controls, 0)
       const [x, y, w, h] = sample.selection
       const [sx, sy, sw, sh] = sample.safe
@@ -166,26 +533,40 @@ try {
         assert.ok(Math.abs(sample.rotation + 25) < .01)
       } else {
         assert.ok(Math.abs(sample.rotation + 27) < .01)
+        const { result } = await page.send('Page.captureScreenshot', { format: 'png' })
+        const { data, info } = await sharp(Buffer.from(result.data, 'base64')).raw().toBuffer({ resolveWithObject: true })
+        let greenPixels = 0
+        for (let y = 250; y < 650; y++) {
+          const pixel = (y * info.width + 1) * info.channels
+          if (data[pixel] === 0x75 && data[pixel + 1] === 0xdf && data[pixel + 2] === 0x9c) greenPixels++
+        }
+        assert.ok(greenPixels > 20, 'The green safe-area guide must remain visible along the portrait viewport edge')
       }
     }
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-    const beforeCalibration = await evaluate('window.phaseOneFrame()')
+    const beforeCalibration = await until(`(() => {
+      const frame = window.phaseOneFrame();
+      return frame.selection.every((value, i) => Math.abs(value - ${JSON.stringify(settled)}[i]) < .02) && frame;
+    })()`, 'The landscape camera did not settle before calibration')
     await press('c')
     await until("!document.querySelector('.map-camera-calibration').hidden", 'Calibration did not open')
-    const point = { x: 512, y: 380 }
+    const point = { x: 100, y: 380 }
+    await until(`document.elementFromPoint(${point.x}, ${point.y}) instanceof HTMLCanvasElement &&
+      document.querySelector('.production-orchestra-map__canvas').hasAttribute('data-calibrating')`, 'Calibration canvas unavailable')
+    const authoredCalibration = await evaluate('window.phaseOneFrame()')
     await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 384, button: 'left', buttons: 1 })
-    await until(`window.phaseOneFrame().selection[0] > ${beforeCalibration.selection[0] + 7}`, 'The drag did not start')
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x + 12, y: point.y + 4, button: 'left', buttons: 1 })
+    await until(`window.phaseOneFrame().selection[0] > ${authoredCalibration.selection[0] + 10}`, 'The drag did not start')
     await evaluate(`document.querySelector('.production-orchestra-map__canvas canvas')
       .dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 1 }))`)
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 532, y: 386, button: 'left', buttons: 1 })
-    await until(`window.phaseOneFrame().selection[0] > ${beforeCalibration.selection[0] + 19}`, 'The same drag did not continue')
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 532, y: 386, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: point.x + 24, y: point.y + 6, button: 'left', buttons: 1 })
+    await until(`window.phaseOneFrame().selection[0] > ${authoredCalibration.selection[0] + 22}`, 'The same drag did not continue')
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: point.x + 24, y: point.y + 6, button: 'left', clickCount: 1 })
     await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY: 100 })
     await wait(400)
     assert.equal(await evaluate('location.pathname'), '/brass/horn')
     const calibrated = await evaluate('window.phaseOneFrame()')
-    assert.ok(calibrated.selection[2] < beforeCalibration.selection[2])
+    assert.ok(calibrated.selection[2] < authoredCalibration.selection[2])
     assert.deepEqual(calibrated.safe, beforeCalibration.safe)
     assert.deepEqual(calibrated.virtual, beforeCalibration.virtual)
     await press('e')
@@ -224,23 +605,29 @@ try {
     const { x, y, zoom, maxZoom } = JSON.parse(json).instruments.horn.landscape.camera
     assert.deepEqual(persisted, { x, y, zoom })
     assert.equal(maxZoom, 4.5)
+    const responsiveSelection = await until(`(() => {
+      const block = document.querySelector('.production-map-content');
+      return block && getComputedStyle(block).visibility === 'visible' && window.phaseOneFrame().selection;
+    })()`, 'The normal caption did not return after calibration')
     await page.send('Page.reload')
-    await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Reload did not restore the map')
+    await until("!window.phaseOneFrame && Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Reload did not restore the map')
     await press('d')
+    await until("document.querySelector('.production-orchestra-map__guides').dataset.focus === 'horn'", 'Reloaded map guides unavailable')
     const selection = `[...document.querySelectorAll('.production-orchestra-map__guides rect')].at(3)`
-    await until(`(() => {
+    const matchesSelection = (bounds, message) => until(`(() => {
       const rect = ${selection};
-      return ['x', 'y', 'width', 'height'].every((name, i) =>
-        Math.abs(Number(rect.getAttribute(name)) - ${JSON.stringify(calibrated.selection)}[i]) < .02);
-    })()`, 'Reloaded map did not use the saved configuration')
+      return rect && ['x', 'y', 'width', 'height'].every((name, i) =>
+        Math.abs(Number(rect.getAttribute(name)) - ${JSON.stringify(bounds)}[i]) < .02);
+    })()`, message)
+    await matchesSelection(responsiveSelection, 'Reloaded map did not restore the responsive pose')
     await press('c')
     await until("!document.querySelector('.map-camera-calibration').hidden && document.querySelector('[data-camera-readout]').textContent.includes('modified')", 'Calibration did not reopen')
+    await matchesSelection(calibrated.selection, 'Reopening calibration did not restore the manual pose')
     assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem('orchestra-atlas.camera-calibration.v1')).instruments.horn.landscape.content"), contentOverride)
     await press('r')
-    await until(`['x', 'y', 'width', 'height'].every((name, i) =>
-      Math.abs(Number(${selection}.getAttribute(name)) - ${JSON.stringify(beforeCalibration.selection)}[i]) < .02)`,
-    'Reset did not restore the authored pose')
+    await matchesSelection(authoredCalibration.selection, 'Reset did not restore the authored pose')
     await press('c')
+    await matchesSelection(beforeCalibration.selection, 'The map did not restore the original responsive pose')
     assert.ok(await evaluate("document.querySelector('.map-camera-calibration').hidden"))
     const pin = "document.querySelector('.map-content-actions button[aria-pressed]')"
     await until(`Boolean(${pin})`, 'Instrument pin action unavailable')
@@ -251,14 +638,6 @@ try {
     await evaluate("document.querySelector('.atlas-explore-back').click()")
     await until("location.pathname === '/brass/horn'", 'Explore did not restore the map selection')
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
-    const goTo = path => evaluate(`history.pushState(null, '', '${path}'); window.dispatchEvent(new PopStateEvent('popstate'))`)
-    const contentSizing = title => until(`(() => {
-      const section = document.querySelector('.map-composition-content');
-      const heading = section?.querySelector('h1');
-      if (heading?.textContent !== ${JSON.stringify(title)}) return null;
-      return [parseFloat(getComputedStyle(heading).fontSize),
-        section.querySelector('.circular-action').getBoundingClientRect().width];
-    })()`, `Content sizing unavailable for ${title}`)
     let shared
     for (const [path, name] of [['/brass/horn', 'Horn'], ['/strings/cello', 'Cello'],
       ['/strings/viola', 'Viola'], ['/woodwinds/clarinet', 'Clarinet'], ['/strings', 'Strings']]) {
@@ -266,16 +645,10 @@ try {
       await wait(250)
       const sizes = await contentSizing(name)
       shared ??= sizes
-      sizes.forEach((value, i) => assert.ok(Math.abs(value - shared[i]) < .02))
+      const titleScale = name === 'Strings' ? .9 : 1
+      assert.ok(Math.abs(sizes[0] - shared[0] * titleScale) < .02)
+      assert.ok(Math.abs(sizes[1] - shared[1]) < .02)
     }
-    await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 320, deviceScaleFactor: 1, mobile: false })
-    await until("Number(document.querySelector('.production-orchestra-map__guides rect').getAttribute('width')) === 359", 'Narrow title viewport unavailable')
-    await goTo('/brass/horn')
-    const short = await contentSizing('Horn')
-    await goTo('/percussion/unpitched-percussion')
-    const long = await contentSizing('Unpitched percussions')
-    assert.ok(long[0] < short[0] && long[0] >= 20, `Expected title reduction: short ${short}, long ${long}`)
-    assert.equal(long[1], short[1])
     console.log('Passed production framing, authored illustrations, picking, and camera calibration.')
 
   } else {

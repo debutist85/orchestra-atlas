@@ -1,5 +1,6 @@
 import { navigationPath } from '../utils/navigation-path'
 import { frameMap, type MapFrame } from '../production/framing'
+import { fitProtectedComposition } from '../production/protected-framing'
 import { fittedTitleScale, landscapeControlSizes } from '../art-direction/landscape-sizing'
 import { actionDefaults } from '../art-direction/model'
 import { compositionCamera, compositionSpace, designUnit } from '../art-direction/space'
@@ -110,9 +111,9 @@ export class OrchestraScene {
   readonly #renderProjectionScale = new THREE.Matrix4()
   readonly #mapOnly: boolean
   #mapFrame?: MapFrame
-  #calibrationOpacity?: ReadonlyMap<string, number>
+  #measureMapCaption?: (frame: MapFrame) => MapFrame['captionSize']
   #mapCalibration?: (frame: MapFrame, position: THREE.Vector3) => boolean
-  #mapArtwork?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
+  #mapArtwork?: (frame: MapFrame, position: Readonly<THREE.Vector3>, travelProgress: number) => void
   #mapDebug?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
   readonly #mapGroupBounds = new Map<string, { nodes: NonNullable<ReturnType<typeof groupBounds>>; glow: NonNullable<ReturnType<typeof groupBounds>> }>()
   #renderWidth = 0
@@ -179,7 +180,7 @@ export class OrchestraScene {
   readonly #suppression = new Map<string, number>()
   readonly #suppressionDestination = new Map<string, number>()
   readonly #suppressionFrom = new Map<string, number>()
-  #suppressionProgress = 1
+  #travelProgress = 1
   #renderedSuppressionProgress = 1
   readonly #maskPose = new THREE.Vector3(Infinity, Infinity, Infinity)
   #maskFrame: CompositionFrame | undefined
@@ -484,7 +485,7 @@ export class OrchestraScene {
       const sectionId = hit.object.userData.sectionId as OrchestraSectionId
       if (hit.instanceId === undefined || this.#state[sectionId].opacity < 0.01) continue
       const nodeId = hit.object.userData.nodeIds[hit.instanceId] as string
-      if (((import.meta.env.DEV ? this.#calibrationOpacity?.get(nodeId) : undefined) ?? this.#suppression.get(nodeId) ?? 1) <= .01) continue
+      if ((this.#suppression.get(nodeId) ?? 1) <= .01) continue
       return { nodeId, sectionId }
     }
     return null
@@ -1136,7 +1137,16 @@ export class OrchestraScene {
       if (value.focused && !composition && !this.#mapOnly) Object.assign(value.target, value.values)
     }
     this.#navigation = state
-    if (import.meta.env.DEV && this.#mapCalibration) this.#updateCalibrationOpacity()
+    if (this.#mapOnly) {
+      this.#suppressionDestination.clear()
+      if (state.level !== 'orchestra') {
+        const active = new Set(nodesForTarget(this.#positions, state))
+        for (const node of this.#positions) {
+          if (!active.has(node)) this.#suppressionDestination.set(node.id, 0)
+        }
+      }
+      this.#renderedSuppressionProgress = -1
+    }
     this.#labelLayoutDirty = true
     this.#updateNodeSemanticStates()
     this.#mapHoveredInstrument = undefined
@@ -1155,7 +1165,7 @@ export class OrchestraScene {
     // destination mask is derived separately from its canonical geometry.
     this.#suppressionFrom.clear()
     if (!reduced) for (const [id, opacity] of this.#suppression) this.#suppressionFrom.set(id, opacity)
-    this.#suppressionProgress = reduced ? 1 : 0
+    this.#travelProgress = reduced ? 1 : 0
     const departingLabel = this.#travelingTargetId
       ? this.#annotationUI?.labels.querySelector<HTMLElement>(`[data-target="${this.#travelingTargetId}"]`) ?? undefined
       : undefined
@@ -1171,7 +1181,7 @@ export class OrchestraScene {
       planar: this.#mapOnly || Boolean(composition),
       cameraDuration: this.#mapOnly ? compositionDefaults.cameraDuration : composition?.settings.cameraDuration,
       departingLabel,
-      onTravelProgress: progress => { this.#suppressionProgress = progress },
+      onTravelProgress: progress => { this.#travelProgress = progress },
       handoff: () => {
         this.#labelNavigation = state
         this.#ghostFocusNavigation = state
@@ -1380,18 +1390,10 @@ export class OrchestraScene {
     return Math.min(1, composition.settings.selectionScale * (Number(composition.art?.sections.focus.zoom) || 1))
   }
 
-  #updateCalibrationOpacity() {
-    this.#calibrationOpacity = undefined
-    if (!import.meta.env.DEV || !this.#mapCalibration || this.#navigation.level === 'orchestra') return
-    const active = new Set(nodesForTarget(this.#positions, this.#navigation))
-    this.#calibrationOpacity = new Map(this.#positions.filter(node => !active.has(node)).map(node => [node.id, 0]))
-  }
-
   setMapCalibration(draw?: (frame: MapFrame, position: THREE.Vector3) => boolean) {
     if (!import.meta.env.DEV) return
     this.#motion.finish()
     this.#mapCalibration = draw
-    this.#updateCalibrationOpacity()
     this.#applyResizedFocus(this.#resizedWidth, this.#resizedHeight)
     if (draw && this.#mapFrame) draw(this.#mapFrame, this.#camera.position)
     this.#scheduleFrame()
@@ -1401,9 +1403,20 @@ export class OrchestraScene {
     if (import.meta.env.DEV) this.#scheduleFrame()
   }
 
-  setMapArtwork(draw: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void) {
+  setMapCaptionMeasurement(measure: (frame: MapFrame) => MapFrame['captionSize']) {
+    this.#measureMapCaption = measure
+  }
+
+  refreshMapCaptionFrame() {
+    if (this.#disposed || this.#mapCalibration || !this.#mapFrame?.protectedFit) return
+    this.#motion.finish()
+    this.#applyResizedFocus(this.#resizedWidth, this.#resizedHeight)
+    this.#scheduleFrame()
+  }
+
+  setMapArtwork(draw: (frame: MapFrame, position: Readonly<THREE.Vector3>, travelProgress: number) => void) {
     this.#mapArtwork = draw
-    if (this.#mapFrame) draw(this.#mapFrame, this.#camera.position)
+    if (this.#mapFrame) draw(this.#mapFrame, this.#camera.position, this.#travelProgress)
   }
 
   setMapDebug(draw?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void) {
@@ -1431,6 +1444,11 @@ export class OrchestraScene {
         const safe = { left: inset('left'), right: inset('right'), top: inset('top'), bottom: inset('bottom') }
         const frame = frameMap(width, height, this.#config.camera.fov, this.#config.camera.desktopOccupancy,
           this.#positions, bounds.nodes, this.#navigation, safe, bounds.glow)
+        if (this.#navigation.level !== 'orchestra') {
+          frame.captionSize = this.#measureMapCaption?.(frame)
+          frame.protectedFit = !this.#mapCalibration
+          if (frame.protectedFit) fitProtectedComposition(frame)
+        }
         this.#mapFrame = frame
         this.#camera.fov = frame.renderFov
         this.#camera.updateProjectionMatrix()
@@ -1781,7 +1799,7 @@ export class OrchestraScene {
     let best: typeof candidates[number] | undefined
     let bestDistance = Infinity
     for (const node of candidates) {
-      if (((import.meta.env.DEV ? this.#calibrationOpacity?.get(node.id) : undefined) ?? this.#suppression.get(node.id) ?? 1) <= .01) continue
+      if ((this.#suppression.get(node.id) ?? 1) <= .01) continue
       const distance = node.point.distanceTo(this.#pointerPoint) - node.radius
       if (distance <= padding && distance < bestDistance) {
         bestDistance = distance
@@ -1799,7 +1817,7 @@ export class OrchestraScene {
     let bestSection: OrchestraSectionId | null = null
     let bestDistance = Infinity
     for (const node of this.#sectionHoverNodes) {
-      if (((import.meta.env.DEV ? this.#calibrationOpacity?.get(node.id) : undefined) ?? this.#suppression.get(node.id) ?? 1) <= .01) continue
+      if ((this.#suppression.get(node.id) ?? 1) <= .01) continue
       const distance = node.point.distanceTo(point) - node.radius
       if (distance <= padding && distance < bestDistance) {
         bestDistance = distance
@@ -1972,8 +1990,8 @@ export class OrchestraScene {
   }
 
   #updateSuppression() {
-    this.#updateSuppressionDestination()
-    const progress = this.#suppressionProgress
+    if (!this.#mapOnly) this.#updateSuppressionDestination()
+    const progress = this.#travelProgress
     if (progress === this.#renderedSuppressionProgress) return
     this.#renderedSuppressionProgress = progress
     this.#suppression.clear()
@@ -1999,7 +2017,7 @@ export class OrchestraScene {
     if (this.#lastFrameTime !== null) this.#trackAdaptiveQuality(time - this.#lastFrameTime, interval)
     this.#lastFrameTime = time
     this.#updateSuppression()
-    const opacity = (import.meta.env.DEV ? this.#calibrationOpacity : undefined) ?? this.#suppression
+    const opacity = this.#suppression
     if (this.#activitySource) {
       const sample = this.#activitySource()
       if (sample.epoch !== this.#activityEpoch) {
@@ -2336,7 +2354,7 @@ export class OrchestraScene {
     this.#composer.render(0)
     if (this.#mapOnly) {
       if (this.#mapFrame) {
-        this.#mapArtwork?.(this.#mapFrame, this.#camera.position)
+        this.#mapArtwork?.(this.#mapFrame, this.#camera.position, this.#travelProgress)
         this.#mapDebug?.(this.#mapFrame, this.#camera.position)
       }
     } else this.#layoutAnnotations()

@@ -21,6 +21,12 @@ html:has(.production-orchestra-map), body:has(.production-orchestra-map) {
 .production-orchestra-map__guides { fill: none; pointer-events: none; }
 .production-orchestra-map p { position: relative; margin: 1rem; }
 
+.production-orchestra-map__guides [data-framing-constraint] {
+  font: 11px monospace;
+  paint-order: stroke;
+  stroke: var(--color-canvas);
+  stroke-width: 3px;
+}
 .production-orchestra-map__guides[data-hidden] { display: none; }
 
 .map-debug-ui { position: absolute; inset: 0; pointer-events: none; }
@@ -61,7 +67,12 @@ html:has(.production-orchestra-map), body:has(.production-orchestra-map) {
   border-top-color: transparent;
 }
 
-.production-orchestra-artwork { position: absolute; inset: 0; pointer-events: none; }
+.production-orchestra-artwork {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  pointer-events: none;
+}
 .production-orchestra-artwork__figure { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .production-orchestra-artwork__figure img { position: absolute; max-width: none; max-height: none; }
 .production-orchestra-artwork__figure svg { position: absolute; }

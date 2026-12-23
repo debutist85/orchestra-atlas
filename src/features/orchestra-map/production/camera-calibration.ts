@@ -1,5 +1,5 @@
 import { mapComposition } from './compositions'
-import { contentProjection } from './CompositionContent'
+import { contentProjection } from './protected-framing'
 import './camera-calibration.css'
 import type { Vector3 } from 'three'
 import type { OrchestraScene } from '../three/OrchestraScene'
@@ -38,7 +38,7 @@ export function calibrationExport(frame: MapFrame, adjustment: Adjustment) {
   if (!calibration) return
   const pose = calibrationPose(frame, adjustment)
   if (adjustment.x < 0 || adjustment.x > 1 || adjustment.y < 0 || adjustment.y > 1 ||
-      adjustment.zoom * calibration.zoomBasis > 1 + 1e-8 ||
+      (navigation.level !== 'orchestra' && adjustment.zoom * calibration.zoomBasis > 1 + 1e-8) ||
       pose.distance < calibration.minimumDistance - 1e-8 || pose.slackX < -1e-8 || pose.slackY < -1e-8) return
   const orientation = frame.viewport.width <= frame.viewport.height ? 'portrait' : 'landscape'
   const variant = { [orientation]: { camera: adjustment } }
@@ -47,7 +47,7 @@ export function calibrationExport(frame: MapFrame, adjustment: Adjustment) {
     : { instruments: { [navigation.instrumentId]: variant } }
 }
 
-export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, panel: HTMLElement, session: ReturnType<typeof createCalibrationSession>, block: HTMLElement, invalidateBlock: () => void) {
+export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, panel: HTMLElement, session: ReturnType<typeof createCalibrationSession>, block: HTMLElement, invalidateBlock: () => void, showGuides?: (active: boolean) => void) {
   const readout = panel.querySelector<HTMLElement>('[data-camera-readout]')!
   const status = panel.querySelector<HTMLElement>('[data-camera-status]')!
   const output = panel.querySelector<HTMLTextAreaElement>('textarea')!
@@ -78,7 +78,8 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
     if (next !== frame) {
       frame = next
       orientation = next.viewport.width <= next.viewport.height ? 'portrait' : 'landscape'
-      const nextKey = `${navigationPath(next.navigation)} · ${orientation}`
+      const name = next.navigation.level === 'orchestra' ? 'Full orchestra' : navigationPath(next.navigation)
+      const nextKey = `${name} · ${orientation}`
       if (nextKey !== key || !current) {
         key = nextKey
         const base = next.calibration.camera
@@ -127,6 +128,7 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
     block.toggleAttribute('data-editing-content', resume)
     blockDrag = undefined
     scene.setMapCalibration(resume ? draw : undefined)
+    showGuides?.(resume)
   }
 
   const onPointerDown = (event: PointerEvent) => {

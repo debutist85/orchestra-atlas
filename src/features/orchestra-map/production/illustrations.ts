@@ -12,7 +12,9 @@ import type { MapFrame } from './framing'
 
 const svgNamespace = 'http://www.w3.org/2000/svg'
 
-function createIllustration(frame: MapFrame, orientation: 'landscape' | 'portrait', filterId: string) {
+type IllustrationGroup = Pick<MapFrame, 'navigation' | 'selected'>
+
+function createIllustration(frame: IllustrationGroup, orientation: 'landscape' | 'portrait', filterId: string) {
   const { navigation } = frame
   const figures = identityFigures(navigation)
   const figure = figures[orientation] ?? figures.landscape ?? figures.portrait
@@ -63,38 +65,83 @@ function createIllustration(frame: MapFrame, orientation: 'landscape' | 'portrai
 }
 
 export function bindIllustrations(host: HTMLElement) {
-  const cache = new Map<string, ReturnType<typeof createIllustration>>()
-  let active: ReturnType<typeof createIllustration> = null
+  type Illustration = ReturnType<typeof createIllustration>
+  const cache = new Map<string, Illustration>()
+  const layers = new Map<string, {
+    group: IllustrationGroup
+    illustration: Illustration
+    fromOpacity: number
+    opacity: number
+  }>()
   let previous: MapFrame | undefined
+  let destination: string | undefined
+  let orientation: 'landscape' | 'portrait' | undefined
+  let previousProgress = 1
   let x = NaN, y = NaN, z = NaN
-  const draw = (frame: MapFrame, camera: Readonly<Vector3>) => {
-    if (frame === previous && x === camera.x && y === camera.y && z === camera.z) return
-    if (frame !== previous) {
-      const orientation = frame.viewport.width > frame.viewport.height ? 'landscape' : 'portrait'
-      const key = `${orientation}:${navigationPath(frame.navigation)}`
-      if (!cache.has(key)) {
-        const entry = createIllustration(frame, orientation, `production-artwork-tint-${cache.size}`)
-        if (entry) {
-          entry.layer.hidden = true
-          host.append(entry.layer)
+
+  const getIllustration = (group: IllustrationGroup, path: string, variant: 'landscape' | 'portrait') => {
+    const key = `${variant}:${path}`
+    if (!cache.has(key)) {
+      const entry = createIllustration(group, variant, `production-artwork-tint-${cache.size}`)
+      if (entry) {
+        entry.layer.hidden = true
+        host.append(entry.layer)
+      }
+      cache.set(key, entry)
+    }
+    return cache.get(key) ?? null
+  }
+
+  const draw = (frame: MapFrame, camera: Readonly<Vector3>, progress: number) => {
+    const frameChanged = frame !== previous
+    const cameraMoved = x !== camera.x || y !== camera.y || z !== camera.z
+    if (!frameChanged && !cameraMoved && progress === previousProgress) return
+    if (frameChanged) {
+      const variant = frame.viewport.width > frame.viewport.height ? 'landscape' : 'portrait'
+      const path = navigationPath(frame.navigation)
+      if (!layers.has(path)) {
+        const group = { navigation: frame.navigation, selected: frame.selected }
+        layers.set(path, { group, illustration: getIllustration(group, path, variant), fromOpacity: 0, opacity: 0 })
+      }
+      if (orientation !== variant) {
+        for (const [key, state] of layers) {
+          if (state.illustration) state.illustration.layer.hidden = true
+          state.illustration = getIllustration(state.group, key, variant)
         }
-        cache.set(key, entry)
+        orientation = variant
       }
-      const next = cache.get(key) ?? null
-      if (next !== active) {
-        if (active) active.layer.hidden = true
-        if (next) next.layer.hidden = false
-        active = next
+      if (path !== destination || progress < previousProgress) {
+        // A new zoom, including a refit on resize, starts at the displayed blend.
+        for (const state of layers.values()) state.fromOpacity = state.opacity
       }
+      destination = path
     }
     previous = frame
+    previousProgress = progress
     x = camera.x
     y = camera.y
     z = camera.z
-    if (!active) return
-    const { left, top, depth } = frame.selected
-    const { scale, translation } = compositionCamera(frame.viewport, frame.renderFov, camera, depth)
-    active.layer.style.transform = `translate(${left * scale + translation.x}px, ${-top * scale + translation.y}px) scale(${active.worldPerPixel * scale})`
+    for (const [path, state] of layers) {
+      const target = path === destination ? 1 : 0
+      const opacity = state.fromOpacity + (target - state.fromOpacity) * progress
+      const { illustration } = state
+      if (illustration) {
+        const { layer, worldPerPixel } = illustration
+        const wasHidden = layer.hidden
+        const hidden = opacity === 0
+        if (hidden !== wasHidden) layer.hidden = hidden
+        if (!hidden) {
+          if (wasHidden || opacity !== state.opacity) layer.style.opacity = String(opacity)
+          if (wasHidden || frameChanged || cameraMoved) {
+            const { left, top, depth } = state.group.selected
+            const { scale, translation } = compositionCamera(frame.viewport, frame.renderFov, camera, depth)
+            layer.style.transform = `translate(${left * scale + translation.x}px, ${-top * scale + translation.y}px) scale(${worldPerPixel * scale})`
+          }
+        }
+      }
+      state.opacity = opacity
+      if (target === 0 && opacity === 0) layers.delete(path)
+    }
   }
-  return { draw, dispose: () => { host.replaceChildren(); cache.clear() } }
+  return { draw, dispose: () => { host.replaceChildren(); cache.clear(); layers.clear() } }
 }
