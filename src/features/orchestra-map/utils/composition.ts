@@ -34,7 +34,7 @@ export type CompositionFrame = {
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
-export function compositionRects(width: number, height: number, composition: CompositionFrame) {
+export function compositionRects(width: number, height: number, composition: CompositionFrame, authored = composition.art?.sections.focus) {
   const { insets, portrait, reserved, settings } = composition
   const stage = { x: 0, y: 0, width, height }
   const safe = {
@@ -51,7 +51,6 @@ export function compositionRects(width: number, height: number, composition: Com
   const focus = !reserved ? safe : portrait
     ? { ...safe, y: safe.y + ensembleSize, height: safe.height - ensembleSize }
     : { ...safe, x: safe.x + ensembleSize, width: safe.width - 2 * ensembleSize }
-  const authored = composition.art?.sections.focus
   const area = authored ? {
     width: Math.min(focus.width, Math.max(Math.min(185, focus.width), focus.width * numeric(authored, 'width'))),
     height: Math.min(focus.height, Math.max(Math.min(245, focus.height), focus.height * numeric(authored, 'height'))),

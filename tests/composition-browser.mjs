@@ -146,7 +146,78 @@ try {
     await wait(1100)
     const returned = await evaluate('window.phaseOneFrame().selection')
     returned.forEach((value, i) => assert.ok(Math.abs(value - settled[i]) < .02))
-    console.log('Passed Phase 1 full viewport, virtual framing, picking, parent navigation, rapid retargeting, and deterministic return.')
+    let landscapeArtwork
+    for (const [width, height] of [[1024, 768], [2560, 1080], [390, 844], [1024, 768]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      const sample = await until(`(() => {
+        const { selection, viewport, focus } = window.phaseOneFrame();
+        const img = document.querySelector('.production-orchestra-artwork__figure:not([hidden]) img');
+        if (viewport[2] !== ${width - 1} || focus !== 'horn' || !img?.complete || !img.naturalWidth) return null;
+        const [x, y, w] = selection;
+        const rect = img.getBoundingClientRect();
+        const imageTransform = new DOMMatrix(getComputedStyle(img).transform);
+        return { box: [(rect.x - x) / w, (rect.y - y) / w, rect.width / w, rect.height / w],
+          rotation: Math.atan2(imageTransform.b, imageTransform.a) * 180 / Math.PI,
+          cached: document.querySelectorAll('.production-orchestra-artwork__figure').length };
+      })()`, 'The authored Horn illustration did not load')
+      if (width > height) {
+        landscapeArtwork ??= sample
+        sample.box.forEach((value, i) => assert.ok(Math.abs(value - landscapeArtwork.box[i]) < .001))
+        assert.ok(Math.abs(sample.rotation + 25) < .01)
+      } else {
+        assert.ok(Math.abs(sample.rotation + 27) < .01)
+      }
+    }
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    const beforeCalibration = await evaluate('window.phaseOneFrame()')
+    await press('c')
+    await until("!document.querySelector('.map-camera-calibration').hidden", 'Calibration did not open')
+    const point = { x: 512, y: 380 }
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 384, button: 'left', buttons: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 520, y: 384, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY: 100 })
+    await wait(400)
+    assert.equal(await evaluate('location.pathname'), '/brass/horn')
+    const calibrated = await evaluate('window.phaseOneFrame()')
+    assert.ok(calibrated.selection[2] < beforeCalibration.selection[2])
+    assert.deepEqual(calibrated.safe, beforeCalibration.safe)
+    assert.deepEqual(calibrated.virtual, beforeCalibration.virtual)
+    await press('e')
+    const json = await until("document.querySelector('.map-camera-calibration textarea').value", 'No camera export was generated')
+    assert.deepEqual(Object.keys(JSON.parse(json).instruments.horn.landscape.camera).sort(), ['x', 'y', 'zoom'])
+    await evaluate('document.activeElement?.blur()')
+    await press('Escape')
+    await until("location.pathname === '/brass' && window.phaseOneFrame().focus === 'brass'", 'Calibration did not navigate to the parent')
+    await wait(1000)
+    const hornPoint = await pickHorn()
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...hornPoint, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...hornPoint, button: 'left', clickCount: 1 })
+    await until("location.pathname === '/brass/horn'", 'Clicking during calibration did not select Horn')
+    await until(`window.phaseOneFrame().selection.every((value, i) =>
+      Math.abs(value - ${JSON.stringify(calibrated.selection)}[i]) < .02)`, 'Revisiting did not restore the adjustment')
+    await press('c')
+    const persisted = await evaluate("JSON.parse(localStorage.getItem('orchestra-atlas.camera-calibration.v1')).instruments.horn.landscape.camera")
+    assert.deepEqual(persisted, JSON.parse(json).instruments.horn.landscape.camera)
+    await page.send('Page.reload')
+    await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Reload did not restore the map')
+    await press('d')
+    const selection = `[...document.querySelectorAll('.production-orchestra-map__guides rect')].at(3)`
+    await until(`(() => {
+      const rect = ${selection};
+      return ['x', 'y', 'width', 'height'].every((name, i) =>
+        Math.abs(Number(rect.getAttribute(name)) - ${JSON.stringify(calibrated.selection)}[i]) < .02);
+    })()`, 'Reloaded map did not use the saved configuration')
+    await press('c')
+    await until("!document.querySelector('.map-camera-calibration').hidden && document.querySelector('[data-camera-readout]').textContent.includes('modified')", 'Calibration did not reopen')
+    await press('r')
+    await until(`['x', 'y', 'width', 'height'].every((name, i) =>
+      Math.abs(Number(${selection}.getAttribute(name)) - ${JSON.stringify(beforeCalibration.selection)}[i]) < .02)`,
+    'Reset did not restore the authored pose')
+    await press('c')
+    assert.ok(await evaluate("document.querySelector('.map-camera-calibration').hidden"))
+    console.log('Passed production framing, authored illustrations, picking, and camera calibration.')
+
   } else {
   await evaluate(`new Promise(resolve => {
     if (document.querySelector('.orchestra-prototype__canvas')) resolve(true);

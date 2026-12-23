@@ -60,3 +60,8 @@ html:has(.production-orchestra-map), body:has(.production-orchestra-map) {
 .production-orchestra-map__guides:not([data-hidden]) ~ .map-debug-ui [data-placeholder="playback"] {
   border-top-color: transparent;
 }
+
+.production-orchestra-artwork { position: absolute; inset: 0; pointer-events: none; }
+.production-orchestra-artwork__figure { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+.production-orchestra-artwork__figure img { position: absolute; max-width: none; max-height: none; }
+.production-orchestra-artwork__figure svg { position: absolute; }

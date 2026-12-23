@@ -1,0 +1,796 @@
+{
+  "defaults": {
+    "camera": {
+      "x": 0.5,
+      "y": 0.5,
+      "width": 1,
+      "height": 1,
+      "zoom": 1
+    },
+    "illustration": {
+      "anchor": "center",
+      "x": 0,
+      "y": 0,
+      "groupX": 0,
+      "groupY": 0,
+      "scale": 1,
+      "rotation": 0,
+      "originX": 0.5,
+      "originY": 0.5
+    },
+    "treatment": {
+      "visible": true,
+      "brightness": 1,
+      "contrast": 1,
+      "strength": 0.25
+    },
+    "gradient": {
+      "mode": "original",
+      "angle": 0,
+      "start": 0.25,
+      "end": 0.9,
+      "softness": 0.5
+    }
+  },
+  "orchestra": {},
+  "families": {
+    "strings": {
+      "landscape": {
+        "camera": {
+          "x": 0.5,
+          "y": 0.82,
+          "zoom": 1
+        },
+        "illustration": {
+          "groupX": -0.03,
+          "groupY": 0.05,
+          "scale": 0.39
+        }
+      }
+    },
+    "woodwinds": {
+      "landscape": {
+        "camera": {
+          "y": 0.41,
+          "zoom": 0.66
+        },
+        "illustration": {
+          "groupX": -0.04,
+          "groupY": 0.04,
+          "scale": 0.93
+        }
+      }
+    },
+    "brass": {
+      "landscape": {
+        "camera": {
+          "y": 0.5,
+          "zoom": 1.2
+        },
+        "illustration": {
+          "groupX": -0.05,
+          "groupY": 0.01,
+          "scale": 0.45
+        }
+      }
+    },
+    "percussion": {
+      "landscape": {
+        "illustration": {
+          "groupY": -0.01,
+          "scale": 0.93
+        }
+      }
+    },
+    "other": {
+      "landscape": {
+        "camera": {
+          "x": 0.06,
+          "zoom": 0.8
+        }
+      }
+    }
+  },
+  "instruments": {
+    "viola": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.5,
+        "brightness": 1,
+        "contrast": 1.3,
+        "opacity": 0.66
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.5,
+          "y": 0.58,
+          "zoom": 0.75
+        },
+        "illustration": {
+          "groupX": 0.28,
+          "groupY": -0.25,
+          "scale": 0.58,
+          "rotation": 10
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 66,
+          "start": 0.2,
+          "end": 0.7,
+          "softness": 0.58,
+          "invert": false
+        }
+      },
+      "portrait": {
+        "camera": {
+          "y": 0.5
+        },
+        "illustration": {
+          "groupX": -0.29,
+          "groupY": -0.24,
+          "scale": 1.51,
+          "rotation": -95
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -90,
+          "end": 0.84,
+          "invert": true
+        }
+      }
+    },
+    "clarinet": {
+      "treatment": {
+        "visible": true,
+        "tint": true,
+        "strength": 0.66,
+        "brightness": 1.63,
+        "opacity": 0.8
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.52,
+          "y": 0.46
+        },
+        "illustration": {
+          "anchor": "left",
+          "groupX": 0.16,
+          "groupY": 0.47,
+          "scale": 1.2,
+          "rotation": -13
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -87,
+          "start": 0.37,
+          "end": 0.54,
+          "softness": 0,
+          "invert": true
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.77,
+          "y": 0.34
+        },
+        "illustration": {
+          "groupX": -0.54,
+          "scale": 2.85,
+          "rotation": -14
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -46,
+          "start": 0.4
+        }
+      }
+    },
+    "horn": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.67,
+        "brightness": 1.35,
+        "contrast": 1.78,
+        "opacity": 0.66
+      },
+      "landscape": {
+        "camera": {
+          "maxZoom": 4.5,
+          "zoom": 0.62
+        },
+        "illustration": {
+          "anchor": "top-left",
+          "groupX": 0.16,
+          "groupY": -0.3,
+          "scale": 1.26,
+          "rotation": -25
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -132,
+          "start": 0.44,
+          "end": 0.78,
+          "softness": 0.11
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.5,
+          "y": 0.85,
+          "width": 1,
+          "height": 1,
+          "padding": 0,
+          "maxZoom": 4.5,
+          "zoom": 0.95
+        },
+        "illustration": {
+          "groupX": 0.07,
+          "groupY": -0.47,
+          "scale": 1.31,
+          "rotation": -27
+        }
+      }
+    },
+    "trumpet": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.76,
+        "opacity": 0.66
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.5,
+          "y": 0.17,
+          "zoom": 0.75
+        },
+        "illustration": {
+          "groupX": -0.32,
+          "groupY": 0.07,
+          "scale": 1.16,
+          "rotation": -19
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -127,
+          "start": 0.44,
+          "end": 0.73,
+          "softness": 0.28
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.28,
+          "y": 0.25
+        },
+        "illustration": {
+          "groupX": -1.15,
+          "groupY": 0.79,
+          "scale": 2.56,
+          "rotation": -24
+        }
+      }
+    },
+    "trombone": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.8,
+        "opacity": 0.66
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.66,
+          "y": 0,
+          "zoom": 0.65
+        },
+        "illustration": {
+          "groupX": 0.45,
+          "groupY": 0.48,
+          "scale": 1.35,
+          "rotation": -26
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 140,
+          "start": 0.51,
+          "end": 0.86,
+          "softness": 0.39
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.35,
+          "y": 0.75,
+          "padding": 0,
+          "zoom": 0.91
+        },
+        "illustration": {
+          "groupX": -0.26,
+          "groupY": -0.13,
+          "scale": 2.12
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -170
+        }
+      }
+    },
+    "tuba": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.67,
+        "opacity": 0.66
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.69
+        },
+        "illustration": {
+          "groupX": -1.39,
+          "groupY": -0.53,
+          "scale": 2.8,
+          "rotation": -11
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -107,
+          "start": 0.37,
+          "end": 0.9
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.95,
+          "y": 0.66,
+          "zoom": 1
+        },
+        "illustration": {
+          "groupX": -1.9,
+          "groupY": -1.01,
+          "scale": 6.1,
+          "rotation": 12
+        }
+      }
+    },
+    "violin": {
+      "treatment": {
+        "tint": true,
+        "source": "automatic",
+        "strength": 0.3,
+        "opacity": 0.8
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.41,
+          "y": 0.42,
+          "padding": 0.03,
+          "maxZoom": 4.7,
+          "zoom": 1
+        },
+        "illustration": {
+          "y": 0,
+          "groupX": -0.6,
+          "groupY": -0.13,
+          "scale": 0.76,
+          "rotation": -15
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 99,
+          "start": 0.28,
+          "end": 0.74,
+          "softness": 0.72
+        }
+      },
+      "portrait": {
+        "camera": {
+          "y": 0,
+          "padding": 0.1,
+          "zoom": 1.04
+        },
+        "illustration": {
+          "groupX": 0.36,
+          "groupY": 0.19,
+          "scale": 1.16,
+          "rotation": 5
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 127,
+          "start": 0.37,
+          "end": 0.72
+        }
+      }
+    },
+    "cello": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.33,
+        "opacity": 0.67
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.62,
+          "y": 0.05,
+          "width": 1,
+          "zoom": 0.63
+        },
+        "illustration": {
+          "groupX": -0.51,
+          "groupY": -0.53,
+          "scale": 0.89,
+          "rotation": -13
+        }
+      },
+      "portrait": {
+        "camera": {
+          "zoom": 0.9
+        },
+        "illustration": {
+          "groupX": -0.56,
+          "groupY": -0.96,
+          "scale": 1.9,
+          "rotation": -10
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -25,
+          "start": 0.36,
+          "end": 0.66,
+          "softness": 0.69
+        }
+      }
+    },
+    "doubleBass": {
+      "treatment": {
+        "tint": true,
+        "source": "automatic",
+        "strength": 0.5,
+        "opacity": 0.85
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.32,
+          "zoom": 0.66
+        },
+        "illustration": {
+          "groupX": 0.36,
+          "groupY": -0.63,
+          "scale": 0.74,
+          "rotation": 9
+        }
+      },
+      "portrait": {
+        "illustration": {
+          "groupX": -0.19,
+          "groupY": -0.74,
+          "scale": 1.5,
+          "rotation": 10
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -45,
+          "start": 0,
+          "end": 0.77
+        }
+      }
+    },
+    "bassoon": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.5,
+        "opacity": 0.7
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.36,
+          "y": 0.89,
+          "padding": 0.06,
+          "zoom": 0.9
+        },
+        "illustration": {
+          "groupX": 0.05,
+          "groupY": 0.25,
+          "scale": 1.32,
+          "rotation": 20
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -180,
+          "end": 0.73
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.29,
+          "y": 0.48
+        },
+        "illustration": {
+          "groupX": -0.32,
+          "groupY": -0.13,
+          "scale": 2.61,
+          "rotation": 15
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 30,
+          "start": 0.66,
+          "invert": false
+        }
+      }
+    },
+    "flute": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.33,
+        "opacity": 0.65
+      },
+      "landscape": {
+        "camera": {
+          "zoom": 0.95
+        },
+        "illustration": {
+          "groupX": -0.52,
+          "groupY": -0.27,
+          "scale": 1.28,
+          "rotation": -68
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -113,
+          "start": 0.59
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.49,
+          "y": 0.35
+        },
+        "illustration": {
+          "scale": 2.38,
+          "rotation": -43
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 14,
+          "start": 0.55,
+          "end": 1
+        }
+      }
+    },
+    "oboe": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.33,
+        "opacity": 0.66
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.5
+        },
+        "illustration": {
+          "groupX": 0.32,
+          "groupY": 0.84,
+          "scale": 1.2,
+          "rotation": 11
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 89,
+          "start": 0.17,
+          "end": 0.61,
+          "invert": true
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.36,
+          "y": 0.36
+        },
+        "illustration": {
+          "groupX": 0.49,
+          "groupY": 0.22,
+          "scale": 2.65,
+          "rotation": 13
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -65,
+          "start": 0.66,
+          "end": 0.89
+        }
+      }
+    },
+    "pitchedPercussion": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.6,
+        "opacity": 0.6
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.44,
+          "zoom": 0.92
+        },
+        "illustration": {
+          "groupX": -1.39,
+          "groupY": 1.13,
+          "scale": 3.16,
+          "rotation": -8,
+          "flipX": false,
+          "originX": 0.54
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -171,
+          "start": 0.3,
+          "end": 0.73,
+          "softness": 0.47
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.38,
+          "y": 0.9
+        },
+        "illustration": {
+          "groupX": 1.13,
+          "groupY": -1.37,
+          "scale": 8,
+          "rotation": 2
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -180
+        }
+      }
+    },
+    "unpitchedPercussion": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.6,
+        "opacity": 0.6
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.4,
+          "zoom": 0.93
+        },
+        "illustration": {
+          "groupX": -1.13,
+          "groupY": -0.24,
+          "scale": 2.91,
+          "rotation": 4
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 90
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.81,
+          "y": 0.87
+        },
+        "illustration": {
+          "groupX": -0.48,
+          "groupY": -0.38,
+          "scale": 6.22,
+          "rotation": 14
+        }
+      }
+    },
+    "timpani": {
+      "treatment": {
+        "opacity": 0.66
+      },
+      "landscape": {
+        "illustration": {
+          "groupX": -1.75,
+          "groupY": 1.76,
+          "scale": 2.3,
+          "rotation": 13
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -94,
+          "start": 0.32,
+          "end": 0.94
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.83,
+          "y": 0.82,
+          "padding": 0.06,
+          "zoom": 0.94
+        },
+        "illustration": {
+          "groupX": -1.43,
+          "groupY": 0.9,
+          "scale": 5.66,
+          "rotation": 7
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 144,
+          "end": 0.67
+        }
+      }
+    },
+    "piano": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.33,
+        "opacity": 0.66
+      },
+      "landscape": {
+        "camera": {
+          "x": 0.03,
+          "y": 0.24,
+          "zoom": 0.83
+        },
+        "illustration": {
+          "groupX": 0.36,
+          "groupY": -0.37,
+          "scale": 3.36
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 92,
+          "start": 0.23,
+          "end": 0.78
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.55,
+          "y": 0.95
+        },
+        "illustration": {
+          "anchor": "center",
+          "groupX": -0.94,
+          "groupY": -1.02,
+          "scale": 4.8
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": 98
+        }
+      }
+    },
+    "harp": {
+      "treatment": {
+        "tint": true,
+        "strength": 0.5,
+        "opacity": 0.66
+      },
+      "landscape": {
+        "camera": {
+          "zoom": 0.79
+        },
+        "illustration": {
+          "groupX": -0.96,
+          "scale": 3.04
+        }
+      },
+      "portrait": {
+        "camera": {
+          "x": 0.53,
+          "y": 0.17
+        },
+        "illustration": {
+          "groupX": -1.53,
+          "groupY": 3,
+          "scale": 6.27,
+          "rotation": 6
+        },
+        "gradient": {
+          "mode": "custom",
+          "angle": -4,
+          "start": 0.63,
+          "end": 0.93
+        }
+      }
+    }
+  }
+}

@@ -4,11 +4,14 @@ import { orchestraSceneConfig } from '../config'
 import { back, sameNavigation } from '../utils/navigation'
 import { historyMode, navigationPath, parseNavigationPath } from '../utils/navigation-path'
 import { bindFramingGuides, bindUIPlaceholders } from './debug-overlay'
+import { bindIllustrations } from './illustrations'
 import './production-map.css'
 
 const config = { ...orchestraSceneConfig, showConductor: false }
 
 export default function ProductionMap() {
+  const calibration = useRef<HTMLDivElement>(null)
+  const artwork = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const placeholders = useRef<HTMLDivElement>(null)
   const guides = useRef<SVGSVGElement>(null)
@@ -17,10 +20,19 @@ export default function ProductionMap() {
   useLayoutEffect(() => {
     let cancelled = false
     let cleanup: (() => void) | undefined
-    void import('../three/OrchestraScene').then(({ OrchestraScene }) => {
+    void import('../three/OrchestraScene').then(async ({ OrchestraScene }) => {
+      const tools = import.meta.env.DEV && calibration.current ? await import('./camera-calibration') : undefined
       if (cancelled) return
-      const scene = new OrchestraScene(host.current!, config, false, undefined, navigateTo,
+      const session = tools && calibration.current ? tools.createCalibrationSession(message => {
+        calibration.current?.querySelector('[data-camera-persistence]')?.replaceChildren(message)
+      }) : undefined
+      let scene: InstanceType<typeof OrchestraScene>
+      try {
+        scene = new OrchestraScene(host.current!, config, false, undefined, navigateTo,
         undefined, undefined, undefined, undefined, undefined, true)
+      } catch (error) { session?.dispose(); throw error }
+      const illustrations = bindIllustrations(artwork.current!)
+      scene.setMapArtwork(illustrations.draw)
       const restoreLocation = () => navigateTo(parseNavigationPath(location.pathname).navigation)
       restoreLocation()
       scene.setNavigation(useNavigationStore.getState().navigation)
@@ -30,8 +42,10 @@ export default function ProductionMap() {
         restoreLocation()
         restoring = false
       }
+      let controls: ReturnType<NonNullable<typeof tools>['bindCameraCalibration']> | undefined
       const unsubscribe = useNavigationStore.subscribe(({ navigation }, previous) => {
         if (sameNavigation(navigation, previous.navigation)) return
+        controls?.beforeNavigation()
         scene.setNavigation(navigation)
         if (restoring) return
         const next = navigationPath(navigation) + location.search + location.hash
@@ -62,18 +76,32 @@ export default function ProductionMap() {
         }
         window.addEventListener('keydown', onKey)
       }
+      if (tools && session && calibration.current) {
+        controls = tools.bindCameraCalibration(scene, host.current!, calibration.current, session)
+      }
       cleanup = () => {
+        controls?.dispose()
+        session?.dispose()
         unsubscribe()
         window.removeEventListener('popstate', onPopState)
         if (onKey) window.removeEventListener('keydown', onKey)
         scene.dispose()
+        illustrations.dispose()
       }
     }).catch(() => { if (!cancelled) setFailed(true) })
     return () => { cancelled = true; cleanup?.() }
   }, [])
 
   return <main className="production-orchestra-map" aria-label="Orchestra map">
+    <div ref={artwork} className="production-orchestra-artwork" aria-hidden="true" />
     <div ref={host} className="production-orchestra-map__canvas" />
+    {import.meta.env.DEV && <div ref={calibration} className="map-camera-calibration" hidden>
+      <output data-camera-readout />
+      <span>C toggle · R reset · E copy · Shift+E download · Shift+R reset all</span>
+      <span data-camera-persistence />
+      <span role="status" data-camera-status />
+      <textarea hidden readOnly aria-label="Exported camera JSON" rows={10} />
+    </div>}
     {failed && <p role="status">The orchestra map could not be displayed.</p>}
     {import.meta.env.DEV && <svg ref={guides} className="production-orchestra-map__guides" data-hidden="" aria-hidden="true">
       <rect stroke="#aaa" />

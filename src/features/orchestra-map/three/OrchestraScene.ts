@@ -110,6 +110,8 @@ export class OrchestraScene {
   readonly #renderProjectionScale = new THREE.Matrix4()
   readonly #mapOnly: boolean
   #mapFrame?: MapFrame
+  #mapCalibration?: (frame: MapFrame, position: THREE.Vector3) => boolean
+  #mapArtwork?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
   #mapDebug?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
   readonly #mapGroupBounds = new Map<string, { nodes: NonNullable<ReturnType<typeof groupBounds>>; glow: NonNullable<ReturnType<typeof groupBounds>> }>()
   #renderWidth = 0
@@ -1158,7 +1160,7 @@ export class OrchestraScene {
     // React has already committed the new heading, but its projected box
     // would otherwise wait for the next animation frame and briefly render at
     // the stage origin. Place it at the camera's current pose before travel.
-    this.#render()
+    if (!(import.meta.env.DEV && this.#mapCalibration)) this.#render()
     this.#motion.travel({
       from: previous, to: state,
       camera: this.#camera.position, center: this.#cameraCenter,
@@ -1374,6 +1376,24 @@ export class OrchestraScene {
 
   #selectionScale(composition: CompositionFrame) {
     return Math.min(1, composition.settings.selectionScale * (Number(composition.art?.sections.focus.zoom) || 1))
+  }
+
+  setMapCalibration(draw?: (frame: MapFrame, position: THREE.Vector3) => boolean) {
+    if (!import.meta.env.DEV) return
+    this.#motion.finish()
+    this.#mapCalibration = draw
+    this.#applyResizedFocus(this.#resizedWidth, this.#resizedHeight)
+    if (draw && this.#mapFrame) draw(this.#mapFrame, this.#camera.position)
+    this.#scheduleFrame()
+  }
+
+  requestMapCalibrationFrame() {
+    if (import.meta.env.DEV) this.#scheduleFrame()
+  }
+
+  setMapArtwork(draw: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void) {
+    this.#mapArtwork = draw
+    if (this.#mapFrame) draw(this.#mapFrame, this.#camera.position)
   }
 
   setMapDebug(draw?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void) {
@@ -2239,6 +2259,11 @@ export class OrchestraScene {
     if (this.#disposed || document.hidden || (!force && !this.#active)) return
     // Expanding the render frustum keeps the virtual frame's pixels-per-unit
     // and centered optical axis. Picking and fitting still use the map camera.
+    if (import.meta.env.DEV && this.#mapCalibration && this.#mapFrame && !this.#motion.traveling) {
+      const pending = this.#mapCalibration(this.#mapFrame, this.#camera.position)
+      this.#camera.lookAt(this.#camera.position.x, this.#camera.position.y, this.#mapFrame.selected.depth)
+      if (pending) this.#scheduleFrame()
+    }
     this.#camera.updateMatrixWorld()
     const renderCamera = this.#renderCamera
     renderCamera.matrix.copy(this.#camera.matrix)
@@ -2299,7 +2324,10 @@ export class OrchestraScene {
     } else this.#bloomPass.dirty = true
     this.#composer.render(0)
     if (this.#mapOnly) {
-      if (this.#mapFrame) this.#mapDebug?.(this.#mapFrame, this.#camera.position)
+      if (this.#mapFrame) {
+        this.#mapArtwork?.(this.#mapFrame, this.#camera.position)
+        this.#mapDebug?.(this.#mapFrame, this.#camera.position)
+      }
     } else this.#layoutAnnotations()
   }
 

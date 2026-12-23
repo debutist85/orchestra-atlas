@@ -157,6 +157,34 @@ try {
         frame.virtual.height / Math.tan(config.camera.fov * Math.PI / 360)) < 1e-8)
     }
   }
+  const { calibrationPose, calibrationExport } =
+    await server.ssrLoadModule('/src/features/orchestra-map/production/camera-calibration.ts')
+  const calibrationTarget = { level: 'instrument', familyId: 'brass', instrumentId: 'horn' }
+  const hornNodes = nodesForTarget(nodes, calibrationTarget)
+  const hornBounds = groupBounds(hornNodes)
+  const hornGlow = groupBounds(hornNodes, 1.35)
+  const adjustment = { x: .62, y: .36, zoom: .71 }
+  for (const [width, height] of mapViewports) {
+    const args = [width, height, config.camera.fov, config.camera.desktopOccupancy, nodes, hornBounds, calibrationTarget, undefined, hornGlow]
+    const frame = frameMap(...args)
+    const preview = calibrationPose(frame, adjustment)
+    const exported = calibrationExport(frame, adjustment)
+    const variant = width > height ? 'landscape' : 'portrait'
+    assert.deepEqual(exported, { instruments: { horn: { [variant]: { camera: adjustment } } } })
+    const applied = frameMap(...args, exported.instruments.horn[variant].camera)
+    applied.position.forEach((value, i) => assert.ok(Math.abs(value - [preview.x, preview.y, preview.z][i]) < 1e-8))
+    assert.equal(calibrationExport(frame, { ...adjustment, x: -1 }), undefined)
+  }
+  const { mergeCameraOverrides } = await server.ssrLoadModule('/src/features/orchestra-map/production/calibration-session.ts')
+  const { originalMapCompositions } = await server.ssrLoadModule('/src/features/orchestra-map/production/compositions.ts')
+  const original = structuredClone(originalMapCompositions())
+  const effective = mergeCameraOverrides({ orchestra: {}, families: {}, instruments: {
+    horn: { landscape: { camera: adjustment } },
+  } })
+  const expected = structuredClone(original)
+  expected.instruments.horn.landscape.camera = { ...expected.instruments.horn.landscape.camera, ...adjustment }
+  assert.deepEqual(effective, expected)
+  assert.deepEqual(originalMapCompositions(), original)
   for (const radius of [.001, .5]) {
     const group = groupBounds([{ position: [1, 2, 0], radius }])
     const frame = frameMap(1024, 768, config.camera.fov, config.camera.desktopOccupancy, nodes, group, instruments[0])

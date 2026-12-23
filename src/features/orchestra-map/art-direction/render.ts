@@ -5,7 +5,13 @@ import { designUnit } from './space'
 import type { Rect } from '../utils/composition'
 
 export function artworkStyle(art: ResolvedComposition, tintId: string): CSSProperties {
-  const { treatment, illustration, gradient } = art.sections
+  return intrinsicArtworkStyle(art.sections, tintId)
+}
+
+export function intrinsicArtworkStyle(
+  { treatment, illustration, gradient }: Pick<ResolvedComposition['sections'], 'treatment' | 'illustration' | 'gradient'>,
+  tintId: string,
+): CSSProperties {
   const x = numeric(illustration, 'x') * designUnit
   const y = numeric(illustration, 'y') * designUnit
   const groupX = numeric(illustration, 'groupX')

@@ -1,0 +1,23 @@
+.production-orchestra-map__canvas[data-calibrating] { cursor: grab; touch-action: none; }
+.production-orchestra-map__canvas[data-calibrating]:active { cursor: grabbing; }
+.map-camera-calibration {
+  position: absolute;
+  z-index: 2;
+  top: .75rem;
+  left: .75rem;
+  max-width: min(25rem, calc(100% - 1.5rem));
+  padding: .5rem .65rem;
+  color: #eee;
+  background: rgb(0 0 0 / 80%);
+  font: .75rem/1.5 monospace;
+  pointer-events: none;
+}
+.map-camera-calibration > :not([hidden]) { display: block; }
+.map-camera-calibration textarea {
+  width: min(21rem, 75vw);
+  margin-top: .5rem;
+  padding: .35rem;
+  color: inherit;
+  background: #17181a;
+  pointer-events: auto;
+}

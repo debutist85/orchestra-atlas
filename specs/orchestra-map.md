@@ -206,6 +206,14 @@ The default application renders the full-viewport map and its orchestra, family,
 
 In development, press **D** to display the actual viewport, virtual frame, safe bounds, projected selection, and camera target. **Escape** goes to the parent group. The optional Composition Editor and its preview retain the experimental artwork and interface for later phases. The exported definitions are preserved. Phase 1 fits the nodes plus reserved areas, so it can land at a different zoom than a preview with captions.
 
+## Authored map compositions
+
+The production map reads family and instrument camera and artwork variants from `src/features/orchestra-map/production/compositions.json`. Camera offsets place the selected formation within the safe area after the adaptive fit. A decorative illustration is projected from the same world bounds and camera as the lights, and crops only at the viewport edge. Missing variant overrides use the shared settings and the existing illustration for that orientation.
+
+### Development camera calibration
+
+Press **C** to toggle calibration, drag to pan, and scroll to zoom around the safe area's center. **R** restores the authored camera for the current variant, **Shift+R** clears all local adjustments after confirmation, and **E** copies a camera-only JSON fragment. **Shift+E** downloads the complete merged configuration. Adjustments save locally and are used during normal development navigation after calibration is closed. Merge the fragment into the matching group and orientation in the production configuration. The preview can move outside the normal safe bounds, but poses that normal fitting cannot reproduce need to return inside those limits before export.
+
 ## Cinematic canvas
 
 Landscape rendering fills the viewport. The centered virtual frame prefers 2.39:1 and grows vertically whenever the preferred ratio would require more than 6% letterboxing per side. It remains the camera and interface reference. Illustrations and inactive nodes can extend past the virtual frame and crop at the viewport edge.
