@@ -1,0 +1,17 @@
+.map-illustration-debug {
+  position: absolute;
+  z-index: 4;
+  inset-block-start: 3.25rem;
+  inset-inline-end: .75rem;
+  max-width: calc(100% - 1.5rem);
+  max-height: 55%;
+  overflow: hidden;
+  padding: .6rem .75rem;
+  margin: 0;
+  background: rgb(0 0 0 / 85%);
+  color: #eee;
+  font: .72rem/1.45 ui-monospace, monospace;
+  white-space: pre-wrap;
+  pointer-events: none;
+  user-select: none;
+}

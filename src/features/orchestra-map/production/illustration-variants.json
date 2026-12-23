@@ -1,0 +1,152 @@
+{
+  "bass-drum.webp": {
+    "width": 1143,
+    "height": 1185,
+    "bytes": 697372
+  },
+  "bassoon.webp": {
+    "width": 335,
+    "height": 1421,
+    "bytes": 100498
+  },
+  "brass.webp": {
+    "width": 1478,
+    "height": 1064,
+    "bytes": 563676,
+    "small": {
+      "width": 320,
+      "height": 230,
+      "bytes": 35202
+    }
+  },
+  "celesta.webp": {
+    "width": 992,
+    "height": 1022,
+    "bytes": 490698
+  },
+  "cello.webp": {
+    "width": 523,
+    "height": 1516,
+    "bytes": 229436,
+    "small": {
+      "width": 262,
+      "height": 759,
+      "bytes": 57382
+    }
+  },
+  "clarinet.webp": {
+    "width": 270,
+    "height": 1401,
+    "bytes": 100484
+  },
+  "contrabass.webp": {
+    "width": 847,
+    "height": 1857,
+    "bytes": 373472,
+    "small": {
+      "width": 424,
+      "height": 930,
+      "bytes": 96000
+    }
+  },
+  "flute.webp": {
+    "width": 202,
+    "height": 1448,
+    "bytes": 86684
+  },
+  "harp.webp": {
+    "width": 898,
+    "height": 1752,
+    "bytes": 522636
+  },
+  "horn.webp": {
+    "width": 1149,
+    "height": 1039,
+    "bytes": 364028,
+    "small": {
+      "width": 575,
+      "height": 520,
+      "bytes": 117520
+    }
+  },
+  "marimba.webp": {
+    "width": 1509,
+    "height": 894,
+    "bytes": 396376
+  },
+  "oboe.webp": {
+    "width": 212,
+    "height": 1428,
+    "bytes": 98334
+  },
+  "percussions.webp": {
+    "width": 1086,
+    "height": 1448,
+    "bytes": 575740,
+    "small": {
+      "width": 320,
+      "height": 427,
+      "bytes": 61524
+    }
+  },
+  "strings.webp": {
+    "width": 1086,
+    "height": 1448,
+    "bytes": 781776,
+    "small": {
+      "width": 543,
+      "height": 724,
+      "bytes": 258548
+    }
+  },
+  "timpani.webp": {
+    "width": 1025,
+    "height": 1360,
+    "bytes": 537632
+  },
+  "trombone.webp": {
+    "width": 1086,
+    "height": 1448,
+    "bytes": 134186
+  },
+  "trumpet.webp": {
+    "width": 1774,
+    "height": 587,
+    "bytes": 265074
+  },
+  "tuba.webp": {
+    "width": 937,
+    "height": 1679,
+    "bytes": 619352
+  },
+  "viola.webp": {
+    "width": 588,
+    "height": 1397,
+    "bytes": 304802,
+    "small": {
+      "width": 294,
+      "height": 698,
+      "bytes": 92950
+    }
+  },
+  "violin.webp": {
+    "width": 522,
+    "height": 1403,
+    "bytes": 289448,
+    "small": {
+      "width": 261,
+      "height": 702,
+      "bytes": 83012
+    }
+  },
+  "woodwinds.webp": {
+    "width": 1086,
+    "height": 1448,
+    "bytes": 508760,
+    "small": {
+      "width": 320,
+      "height": 427,
+      "bytes": 55252
+    }
+  }
+}

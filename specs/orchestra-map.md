@@ -228,6 +228,13 @@ than a preview with captions.
 
 The production map reads family and instrument camera and artwork variants from `src/features/orchestra-map/production/compositions.json`. Camera offsets place the selected formation within the safe area after the adaptive fit. All decorative map illustrations live in a dedicated DOM layer behind the canvas. Each illustration is projected from the same world bounds and camera as the lights, and crops only at the viewport edge. During a zoom, outgoing and incoming illustrations crossfade with the eased camera progress, each following its own group bounds. If only one group has artwork, it fades on its own. Reduced motion switches artwork immediately. Missing variant overrides use the shared settings and the existing illustration for that orientation.
 
+The map preloads likely artwork destinations and raises priority when the pointer
+enters an eligible navigation region. Decoded artwork follows the camera crossfade.
+Late artwork fades in independently while the camera continues. A decoded small
+variant can cover the transition and crossfade to the original at the same
+position when its projected resolution requires it. **I** shows loading diagnostics
+in development. See [illustration loading](../docs/illustration-loading.md).
+
 The active caption, its Back button, and its actions share a dedicated, interactive DOM layer above the canvas.
 
 Each family and instrument has one group-relative content block containing parent navigation, the title and applicable actions. The family pin and instrument actions share a row below the title, aligned to its end. Its typography and touch controls size from the adaptive frame independently of camera zoom. In both orientations, the full rendered block and the active nodes, including their visual clearance, form the protected composition. Stable node bounds continue to anchor the art, caption, and calibration offsets. Illustrations and nodes can extend beyond the safe area. In the production map, nodes outside the selected group fade to zero as the camera travels, then fade back when they rejoin the selection. Reduced motion switches node visibility immediately. Camera calibration uses the same visibility as normal navigation.

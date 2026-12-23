@@ -116,6 +116,7 @@ export class OrchestraScene {
   readonly #mapOnly: boolean
   #mapHitRegions: ReturnType<typeof createGroupHitRegions> = new Map()
   #mapHitDebug?: MapHitDebugDraw
+  #mapIllustrationIntent?: (navigation?: NavigationState) => void
   #mapPointerId: number | undefined
   #mapFrame?: MapFrame
   #measureMapCaption?: (frame: MapFrame) => MapFrame['captionSize']
@@ -1437,6 +1438,10 @@ export class OrchestraScene {
     if (this.#mapFrame) draw(this.#mapFrame, this.#camera.position, this.#travelProgress)
   }
 
+  setMapIllustrationIntent(listener: (navigation?: NavigationState) => void) {
+    this.#mapIllustrationIntent = listener
+  }
+
   setMapDebug(draw?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void) {
     this.#mapDebug = draw
     if (draw && this.#mapFrame) draw(this.#mapFrame, this.#camera.position)
@@ -1822,6 +1827,10 @@ export class OrchestraScene {
 
   #updatePointerHover() {
     const inside = this.#resolvePointerHover()
+    if (this.#mapIllustrationIntent) {
+      const hit = inside ? this.mapNavigationAt(this.#pointerClient.x, this.#pointerClient.y) : undefined
+      this.#mapIllustrationIntent(hit?.winner && hit.destination)
+    }
     // Decided last: the hover bookkeeping above clears the cursor at this
     // depth. Same hit test as the click (#selectedInstrumentNodeHit).
     if (this.#navigation.level === 'instrument') {
@@ -1908,6 +1917,7 @@ export class OrchestraScene {
 
   #handlePointerLeave = () => {
     if (!this.#active) return
+    this.#mapIllustrationIntent?.()
     this.#mapHoveredInstrument = undefined
     this.#scheduleFrame()
     this.#pointerDirty = false

@@ -34,8 +34,8 @@ export default function ProductionMap() {
     let cancelled = false
     let cleanup: (() => void) | undefined
     void import('../three/OrchestraScene').then(async ({ OrchestraScene }) => {
-      const [tools, hitDebugTools] = import.meta.env.DEV && calibration.current
-        ? await Promise.all([import('./camera-calibration'), import('./hit-region-debug')]) : []
+      const [tools, hitDebugTools, illustrationDebugTools] = import.meta.env.DEV && calibration.current
+        ? await Promise.all([import('./camera-calibration'), import('./hit-region-debug'), import('./illustration-debug')]) : []
       if (cancelled) return
       const session = tools && calibration.current ? tools.createCalibrationSession(message => {
         calibration.current?.querySelector('[data-camera-persistence]')?.replaceChildren(message)
@@ -46,6 +46,7 @@ export default function ProductionMap() {
         undefined, undefined, undefined, undefined, undefined, true)
       } catch (error) { session?.dispose(); throw error }
       const illustrations = bindIllustrations(artwork.current!)
+      scene.setMapIllustrationIntent(illustrations.intent)
       const block = bindCompositionContent(content.current!, () => scene.refreshMapCaptionFrame())
       scene.setMapCaptionMeasurement(block.measure)
       const heading = title.current!
@@ -117,6 +118,8 @@ export default function ProductionMap() {
       let onKey: ((event: KeyboardEvent) => void) | undefined
       let showCalibrationGuides: ((active: boolean) => void) | undefined
       const hitDebug = import.meta.env.DEV ? hitDebugTools?.bindHitRegionDebug(host.current!, scene, config) : undefined
+      const illustrationDebug = import.meta.env.DEV && artwork.current?.parentElement
+        ? illustrationDebugTools?.bindIllustrationDebug(artwork.current.parentElement, illustrations) : undefined
       if (import.meta.env.DEV && guides.current && placeholders.current) {
         const overlay = guides.current
         const ui = placeholders.current
@@ -138,8 +141,11 @@ export default function ProductionMap() {
           if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
           if (event.key === 'Escape' && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') navigateTo(back(useNavigationStore.getState().navigation))
           const key = event.key.toLowerCase()
-          if (key === 'h' && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') {
-            if (!(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) hitDebug?.toggle()
+          if ((key === 'h' || key === 'i') && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') {
+            if (!(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) {
+              if (key === 'h') hitDebug?.toggle()
+              else illustrationDebug?.toggle()
+            }
             return
           }
           if (key !== 'd' && key !== 'u') return
@@ -153,6 +159,7 @@ export default function ProductionMap() {
         controls = tools.bindCameraCalibration(scene, host.current!, calibration.current, session, content.current!, block.invalidate, showCalibrationGuides)
       }
       cleanup = () => {
+        illustrationDebug?.dispose()
         hitDebug?.dispose()
         controls?.dispose()
         session?.dispose()

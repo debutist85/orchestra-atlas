@@ -3,6 +3,8 @@
 // When unset, media resolves to local public/ files. Development uses the
 // Vite proxy for a configured CDN so local playback does not depend on CORS.
 const mediaBaseUrl = import.meta.env.VITE_MEDIA_URL as string | undefined
+const illustrationBaseUrl = (import.meta.env.VITE_ILLUSTRATION_URL as string | undefined)
+  ?? 'https://pub-b1bf77b1de4041058ea711624e25791a.r2.dev/assets/images/instruments'
 
 // Builds a URL for a media asset that lives under public/ locally and, in
 // production, under VITE_MEDIA_URL instead — so callers never need to know
@@ -14,6 +16,12 @@ export function mediaUrl(path: string): string {
   if (!mediaBaseUrl) return localMediaUrl(path)
   if (import.meta.env.DEV) return `/__media/${publicRelative(path)}`
   return `${mediaBaseUrl.replace(/\/+$/, '')}/${publicRelative(path)}`
+}
+
+// Illustration variants share one public directory, independently of other media.
+export function illustrationUrl(path: string): string {
+  if (!illustrationBaseUrl) return mediaUrl(path)
+  return `${illustrationBaseUrl.replace(/\/+$/, '')}/${publicRelative(path).split('/').at(-1)}`
 }
 
 // The same asset from the local public/ folder, ignoring VITE_MEDIA_URL.
