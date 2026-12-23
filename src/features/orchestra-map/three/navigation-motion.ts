@@ -198,6 +198,8 @@ export class NavigationMotion {
     })
   }
 
+  get traveling() { return this.#finish !== undefined }
+
   finish() { this.#finish?.() }
   dispose() {
     this.#finish = undefined

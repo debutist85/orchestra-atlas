@@ -1,0 +1,52 @@
+@import "../../../styles/global.css";
+
+html:has(.production-orchestra-map), body:has(.production-orchestra-map) {
+  min-width: 0;
+  overflow: clip;
+}
+.production-orchestra-map {
+  position: fixed;
+  inset: 0;
+  overflow: clip;
+  background: var(--color-canvas);
+}
+.production-orchestra-map__canvas,
+.production-orchestra-map__guides {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.production-orchestra-map__canvas canvas { display: block; width: 100%; height: 100%; }
+.production-orchestra-map__guides { fill: none; pointer-events: none; }
+.production-orchestra-map p { position: relative; margin: 1rem; }
+
+.production-orchestra-map__guides[data-hidden] { display: none; }
+
+.map-debug-ui { position: absolute; inset: 0; pointer-events: none; }
+.map-debug-ui[data-hidden] { display: none; }
+.map-debug-ui [data-placeholder] {
+  position: absolute;
+  display: flex;
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px dashed rgb(255 255 255 / 28%);
+  background: rgb(0 0 0 / 25%);
+  color: var(--color-ivory);
+  font-size: .75rem;
+}
+.map-debug-ui [data-placeholder="ensemble"] {
+  flex-direction: column;
+  align-items: center;
+  gap: .3rem;
+  padding: clamp(.4rem, 1vw, 1.2rem);
+  padding-top: clamp(.5rem, 5vh, 4rem);
+  text-align: center;
+}
+.map-debug-ui[data-orientation="portrait"] [data-placeholder="ensemble"] {
+  align-items: flex-start;
+  padding: .35rem max(.8rem, 4vw) 0;
+}
+.map-debug-ui__miniature { color: #a9bbe3; letter-spacing: .3em; }
+.map-debug-ui [data-placeholder="playback"] { align-items: center; justify-content: center; gap: .55rem; }
+.map-debug-ui [data-placeholder="playback"] i { width: min(45%, 18rem); height: 3px; background: currentColor; opacity: .4; }

@@ -135,6 +135,31 @@ try {
   assert.equal(fittedTitleScale(100, 200), 1)
   assert.equal(fittedTitleScale(400, 200), .5)
 
+  const { frameMap } = await server.ssrLoadModule('/src/features/orchestra-map/production/framing.ts')
+  const mapViewports = [[2520, 1080], [1920, 1080], [1440, 900], [1024, 768], [390, 844]]
+  for (const [width, height] of mapViewports) {
+    for (const target of [targets[0], strings, instruments[0]]) {
+      const group = groupBounds(nodesForTarget(nodes, target))
+      const args = [width, height, config.camera.fov, config.camera.desktopOccupancy, nodes, group, target]
+      const frame = frameMap(...args)
+      assert.deepEqual(frameMap(...args), frame)
+      assert.deepEqual(frame.virtual, cinematicViewport(width, height))
+      assert.ok(Math.abs(frame.bounds.width / frame.bounds.height -
+        (group.right - group.left) / (group.top - group.bottom)) < 1e-8)
+      const { safe, bounds } = frame
+      assert.ok(bounds.x >= safe.x - 1e-8 && bounds.y >= safe.y - 1e-8)
+      assert.ok(bounds.x + bounds.width <= safe.x + safe.width + 1e-8)
+      assert.ok(bounds.y + bounds.height <= safe.y + safe.height + 1e-8)
+      assert.ok(Math.abs(height / Math.tan(frame.renderFov * Math.PI / 360) -
+        frame.virtual.height / Math.tan(config.camera.fov * Math.PI / 360)) < 1e-8)
+    }
+  }
+  for (const radius of [.001, .5]) {
+    const group = groupBounds([{ position: [1, 2, 0], radius }])
+    const frame = frameMap(1024, 768, config.camera.fov, config.camera.desktopOccupancy, nodes, group, instruments[0])
+    assert.ok(frame.position.every(Number.isFinite) && frame.bounds.width > 0 && frame.bounds.height > 0)
+  }
+
   const { actionDefaults, readDefinitions, resolveComposition } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/model.ts')
   const actionsDraft = readDefinitions({ 'instrument:horn': {
     landscape: { actions: { arrangement: 'vertical', diameter: .2, x: .15, iconScale: 20 } },

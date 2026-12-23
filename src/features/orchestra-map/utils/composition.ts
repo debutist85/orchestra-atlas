@@ -244,6 +244,9 @@ export function fitComposition(
     }
     distance = high
   }
+  if (!caption && !canonical && desiredDistance !== undefined) {
+    distance = Math.max(desiredDistance, width * focalPixels / focus.width, height * focalPixels / focus.height, .2)
+  }
   const fitted = atDistance(distance)
   const { pixelsPerUnit, projected, label } = fitted
   const limits = placement?.limits ?? focus

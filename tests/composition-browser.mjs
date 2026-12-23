@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 let child, directory, browser, page, targetId
+const phaseOne = process.argv.includes('--phase-one')
 
 function connect(url) {
   return new Promise((resolve, reject) => {
@@ -45,7 +46,7 @@ try {
   }
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
-  const created = await browser.send('Target.createTarget', { url: 'http://127.0.0.1:4174/?composition-preview' })
+  const created = await browser.send('Target.createTarget', { url: phaseOne ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview' })
   targetId = created.result.targetId
   let info
   for (let attempt = 0; attempt < 30 && !info; attempt++) {
@@ -64,6 +65,87 @@ try {
   await page.send('Page.bringToFront')
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 
+  if (phaseOne) {
+    const until = async (expression, message) => {
+      for (let attempt = 0; attempt < 75; attempt++) {
+        const value = await evaluate(expression)
+        if (value) return value
+        await wait(100)
+      }
+      throw Error(message)
+    }
+    await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
+    await until("document.querySelector('.production-orchestra-map__guides').dataset.focus", 'Debug frame unavailable')
+    const overlays = () => evaluate(`['.production-orchestra-map__guides', '.map-debug-ui']
+      .map(selector => !document.querySelector(selector).hasAttribute('data-hidden'))`)
+    const press = key => evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}' }))`)
+    assert.deepEqual(await overlays(), [true, false])
+    await press('u')
+    assert.deepEqual(await overlays(), [true, true])
+    await press('d')
+    assert.deepEqual(await overlays(), [false, true])
+    await press('d')
+
+    await evaluate(`window.phaseOneFrame = () => {
+      const canvas = document.querySelector('.production-orchestra-map__canvas canvas').getBoundingClientRect();
+      const svg = document.querySelector('.production-orchestra-map__guides');
+      const [viewport, virtual, safe, selection] = [...svg.querySelectorAll('rect')].map(rect =>
+        ['x', 'y', 'width', 'height'].map(attribute => Number(rect.getAttribute(attribute))));
+      return { canvas: [canvas.x, canvas.y, canvas.width, canvas.height], viewport, virtual, safe, selection,
+        focus: svg.dataset.focus, controls: document.querySelector('.production-orchestra-map').querySelectorAll('button, h1, img, footer, aside').length };
+    }`)
+    for (const [width, height] of [[2520, 1080], [1920, 1080], [1440, 900], [1024, 768], [390, 844]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      const sample = await until(`window.phaseOneFrame().viewport[2] === ${width - 1} && window.phaseOneFrame()`, 'Resize did not update debug bounds')
+      const expectedWidth = width <= height ? width : Math.min(width, height * 2.39)
+      const expectedHeight = width <= height ? height : Math.min(height, Math.max(width / 2.39, height * .88))
+      assert.deepEqual(sample.canvas, [0, 0, width, height])
+      assert.ok(Math.abs(sample.virtual[2] - expectedWidth) < .01 && Math.abs(sample.virtual[3] - expectedHeight) < .01)
+      const placeholders = await evaluate(`[...document.querySelectorAll('[data-placeholder]')].map(element => {
+        const { x, y, width, height } = element.getBoundingClientRect();
+        return [x, y, width, height];
+      })`)
+      const [[ex, ey, ew], [px, py, pw, ph]] = placeholders
+      const [vx, vy, vw, vh] = sample.virtual
+      assert.ok(Math.abs(px - vx) < .03 && Math.abs(pw - vw) < .03 && Math.abs(py + ph - vy - vh) < .03)
+      assert.ok(width <= height ? Math.abs(ey - vy) < .03 : Math.abs(ex + ew - vx - vw) < .03)
+      assert.equal(sample.controls, 0)
+      const [x, y, w, h] = sample.selection
+      const [sx, sy, sw, sh] = sample.safe
+      assert.ok(x >= sx - .1 && y >= sy - .1 && x + w <= sx + sw + .1 && y + h <= sy + sh + .1)
+    }
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false })
+    await until('window.phaseOneFrame().viewport[2] === 1023', 'Tablet frame unavailable')
+    const pickHorn = () => evaluate(`(async () => {
+      const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
+      const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
+      const { groupBounds, nodesForTarget } = await import('/src/features/orchestra-map/utils/composition.ts');
+      const nodes = createOrchestraPositions({ ...orchestraSceneConfig, showConductor: false });
+      const { focus, selection } = window.phaseOneFrame();
+      const target = focus === '/' ? { level: 'orchestra' } : { level: 'family', familyId: 'brass' };
+      const world = groupBounds(nodesForTarget(nodes, target));
+      const [sx, sy, sw] = selection;
+      const scale = sw / (world.right - world.left);
+      const { position: [x, y] } = nodes.find(node => node.instrument === 'horn' && node.visible !== false);
+      return { x: sx + (x - world.left) * scale, y: sy + (world.top - y) * scale };
+    })()`)
+    for (const path of ['/brass', '/brass/horn']) {
+      const point = await pickHorn()
+      await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...point, button: 'left', clickCount: 1 })
+      await until(`location.pathname === '${path}'`, `Picking did not reach ${path}`)
+    }
+    const settled = await evaluate('window.phaseOneFrame().selection')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))")
+    await until("location.pathname === '/brass'", 'Development parent navigation failed')
+    await evaluate("history.pushState(null, '', '/brass/horn'); window.dispatchEvent(new PopStateEvent('popstate'))")
+    await wait(1100)
+    const returned = await evaluate('window.phaseOneFrame().selection')
+    returned.forEach((value, i) => assert.ok(Math.abs(value - settled[i]) < .02))
+    console.log('Passed Phase 1 full viewport, virtual framing, picking, parent navigation, rapid retargeting, and deterministic return.')
+  } else {
   await evaluate(`new Promise(resolve => {
     if (document.querySelector('.orchestra-prototype__canvas')) resolve(true);
     else window.addEventListener('message', event => { if (event.data.type === 'atlas-ready') resolve(true) });
@@ -397,6 +479,7 @@ try {
   }
   assert.ok(freeAspect, 'Free-aspect preview should fill the simulated device viewport')
 
+  }
 } finally {
   if (browser && targetId) await browser.send('Target.closeTarget', { targetId }).catch(() => {})
   page?.socket.close()

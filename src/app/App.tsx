@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { AtlasExperience } from '../features/atlas-composition/AtlasExperience'
+import ProductionMap from '../features/orchestra-map/production/ProductionMap'
 import { isActivityReview, isLiquidOrbPreview, isStylePreview } from './entry-mode'
 
 const StylePreview = import.meta.env.DEV
@@ -32,5 +32,5 @@ export function App() {
   if (isStylePreview() && StylePreview) {
     return <Suspense fallback={<p role="status">Loading style preview</p>}><StylePreview /></Suspense>
   }
-  return <AtlasExperience />
+  return <ProductionMap />
 }

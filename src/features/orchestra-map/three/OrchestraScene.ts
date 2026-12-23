@@ -1,9 +1,11 @@
+import { navigationPath } from '../utils/navigation-path'
+import { frameMap, type MapFrame } from '../production/framing'
 import { fittedTitleScale, landscapeControlSizes } from '../art-direction/landscape-sizing'
 import { actionDefaults } from '../art-direction/model'
 import { compositionCamera, compositionSpace, designUnit } from '../art-direction/space'
 import { anchorPoint, rectUnion, textElements, type CompositionElement, type TextMeasurement } from '../art-direction/typography'
 import { localArtwork, suppressionEllipses } from '../art-direction/render'
-import { actionButtonDiameter, minimumActionTarget, compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type Rect } from '../utils/composition'
+import { compositionDefaults, actionButtonDiameter, minimumActionTarget, compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type Rect } from '../utils/composition'
 import * as THREE from 'three'
 import { gsap } from 'gsap'
 import { labelCornerFor, layoutEntities, pickEntityNearMarks, union, type EntityLayout } from '../utils/entity-layout'
@@ -106,6 +108,10 @@ export class OrchestraScene {
   readonly #camera = new THREE.PerspectiveCamera()
   readonly #renderCamera = new THREE.PerspectiveCamera()
   readonly #renderProjectionScale = new THREE.Matrix4()
+  readonly #mapOnly: boolean
+  #mapFrame?: MapFrame
+  #mapDebug?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
+  readonly #mapGroupBounds = new Map<string, NonNullable<ReturnType<typeof groupBounds>>>()
   #renderWidth = 0
   #renderHeight = 0
   readonly #renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true })
@@ -296,7 +302,9 @@ export class OrchestraScene {
     onQualityStep?: (step: 0 | 1 | 2) => void,
     onOverlayPlacement?: (id: OverlayId, placement: OverlayPlacement | null) => void,
     composition?: CompositionFrame,
+    mapOnly = false,
   ) {
+    this.#mapOnly = mapOnly
     this.#composition = composition
     this.#container = container
     this.#config = config
@@ -585,6 +593,8 @@ export class OrchestraScene {
           radius: node.radius,
         }))),
     )
+    this.#mapGroupBounds.clear()
+
     this.#positions = positions
     this.#lightShapes.clear()
     this.#navigationFocus = new Map(positions.map(node => [node.id, this.#navigationFocus.get(node.id) ?? { value: 1 }]))
@@ -829,8 +839,9 @@ export class OrchestraScene {
     this.#labelLayoutDirty = true
     this.#captionMeasurements = new WeakMap()
     this.#loadingPhasesDirty = true
+    const mapTraveling = preserveTravel && this.#mapOnly && this.#motion.traveling
     const traveling = preserveTravel && Boolean(this.#annotationUI?.identity.dataset.traveling)
-    if (!traveling) this.#motion.finish()
+    if (!traveling && !mapTraveling) this.#motion.finish()
     this.#experienceCameraTimeline?.kill()
     this.#floor?.setVisible(!this.#experienceOverview)
     this.#resizeRenderTarget(true)
@@ -838,6 +849,10 @@ export class OrchestraScene {
     this.#camera.fov = this.#config.camera.fov
     this.#camera.clearViewOffset()
     this.#camera.updateProjectionMatrix()
+    if (mapTraveling) {
+      this.setNavigation(this.#navigation)
+      return
+    }
     if (traveling) {
       this.#refitAfterTravel = true
       this.#scheduleFrame()
@@ -1115,7 +1130,7 @@ export class OrchestraScene {
     // Apply the selected highlight before hover is cleared so the family does
     // not fall back to neutral for the first beats of travel.
     for (const value of values) {
-      if (value.focused && !composition) Object.assign(value.target, value.values)
+      if (value.focused && !composition && !this.#mapOnly) Object.assign(value.target, value.values)
     }
     this.#navigation = state
     this.#labelLayoutDirty = true
@@ -1149,8 +1164,8 @@ export class OrchestraScene {
       camera: this.#camera.position, center: this.#cameraCenter,
       destination: this.#cameraDestination.clone(), destinationCenter: this.#centerDestination.clone(),
       values, reduced,
-      planar: Boolean(composition),
-      cameraDuration: composition?.settings.cameraDuration,
+      planar: this.#mapOnly || Boolean(composition),
+      cameraDuration: this.#mapOnly ? compositionDefaults.cameraDuration : composition?.settings.cameraDuration,
       departingLabel,
       onTravelProgress: progress => { this.#suppressionProgress = progress },
       handoff: () => {
@@ -1361,8 +1376,29 @@ export class OrchestraScene {
     return Math.min(1, composition.settings.selectionScale * (Number(composition.art?.sections.focus.zoom) || 1))
   }
 
+  setMapDebug(draw?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void) {
+    this.#mapDebug = draw
+    if (draw && this.#mapFrame) draw(this.#mapFrame, this.#camera.position)
+  }
+
   #navigationCameraFocus() {
     const width = this.#resizedWidth, height = this.#resizedHeight
+    if (this.#mapOnly && width > 0 && height > 0) {
+      const key = navigationPath(this.#navigation)
+      let bounds = this.#mapGroupBounds.get(key)
+      if (!bounds) {
+        bounds = groupBounds(nodesForTarget(this.#positions, this.#navigation)) ?? undefined
+        if (bounds) this.#mapGroupBounds.set(key, bounds)
+      }
+      if (bounds) {
+        const frame = frameMap(width, height, this.#config.camera.fov, this.#config.camera.desktopOccupancy,
+          this.#positions, bounds, this.#navigation)
+        this.#mapFrame = frame
+        this.#camera.fov = frame.renderFov
+        this.#camera.updateProjectionMatrix()
+        return { position: new THREE.Vector3(...frame.position), center: new THREE.Vector3(...frame.center) }
+      }
+    }
     const base = () => cameraFocus(this.#positions, this.#navigation, this.#camera.aspect, this.#camera.fov,
       width, height, this.#config.camera.desktopOccupancy)
     const composition = this.#composition
@@ -2254,7 +2290,9 @@ export class OrchestraScene {
       }
     } else this.#bloomPass.dirty = true
     this.#composer.render(0)
-    this.#layoutAnnotations()
+    if (this.#mapOnly) {
+      if (this.#mapFrame) this.#mapDebug?.(this.#mapFrame, this.#camera.position)
+    } else this.#layoutAnnotations()
   }
 
   #layoutAnnotations() {

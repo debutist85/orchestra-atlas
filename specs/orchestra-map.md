@@ -200,6 +200,12 @@ DEV geometry tools: press `D` or open `?debug=true`.
 
 ---
 
+## Production Phase 1
+
+The default application renders the full-viewport map and its orchestra, family, and instrument camera levels. The map uses the shared seating data, radius-aware world bounds, and a centered virtual frame. The camera reserves the experimental transport and ensemble areas before fitting selected nodes. The virtual or reserved bounds never clip WebGL. Navigation uses the existing node targets and history paths.
+
+In development, press **D** to display the actual viewport, virtual frame, safe bounds, projected selection, and camera target. **Escape** goes to the parent group. The optional Composition Editor and its preview retain the experimental artwork and interface for later phases. The exported definitions are preserved. Phase 1 fits the nodes plus reserved areas, so it can land at a different zoom than a preview with captions.
+
 ## Cinematic canvas
 
 Landscape rendering fills the viewport. The centered virtual frame prefers 2.39:1 and grows vertically whenever the preferred ratio would require more than 6% letterboxing per side. It remains the camera and interface reference. Illustrations and inactive nodes can extend past the virtual frame and crop at the viewport edge.
