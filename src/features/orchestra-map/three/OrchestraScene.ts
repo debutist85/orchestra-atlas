@@ -48,6 +48,7 @@ import type { MiniatureFrame } from '../utils/constellation-miniature'
 import { constellationScope } from '../utils/constellation-scope'
 import { findFreeSpot, type SpotAnchor, type SpotRect } from '../utils/free-spot'
 import { convexHull, SHAPE_MIN_LIGHTS, withinShape, type ShapePoint } from '../utils/light-shape'
+import { createGroupHitRegions, eligibleGroupHitRegions, resolveGroupHit } from '../utils/group-hit-regions'
 
 // Floating overlays the scene finds room for in the stage (free-spot.ts):
 // the onboarding illustration and the preparing indicator. Placed in this
@@ -103,6 +104,9 @@ const ADAPTIVE_SLOW_FACTOR = 1.4 // sustained avg frame time vs target before st
 const ADAPTIVE_MAX_STEP = 2
 const ADAPTIVE_BLOOM_RESOLUTION_SCALE = 0.5 // steps 1-2: bloom's internal working resolution
 
+type MapHitDebugDraw = (frame: MapFrame, regions: ReturnType<typeof eligibleGroupHitRegions>,
+  projection: ReturnType<typeof compositionCamera>) => void
+
 export class OrchestraScene {
   readonly #container: HTMLElement
   readonly #scene = new THREE.Scene()
@@ -110,6 +114,9 @@ export class OrchestraScene {
   readonly #renderCamera = new THREE.PerspectiveCamera()
   readonly #renderProjectionScale = new THREE.Matrix4()
   readonly #mapOnly: boolean
+  #mapHitRegions: ReturnType<typeof createGroupHitRegions> = new Map()
+  #mapHitDebug?: MapHitDebugDraw
+  #mapPointerId: number | undefined
   #mapFrame?: MapFrame
   #measureMapCaption?: (frame: MapFrame) => MapFrame['captionSize']
   #mapCalibration?: (frame: MapFrame, position: THREE.Vector3) => boolean
@@ -363,6 +370,11 @@ export class OrchestraScene {
     container.addEventListener('pointermove', this.#handlePointerMove)
     container.addEventListener('pointerleave', this.#handlePointerLeave)
     document.addEventListener('pointerdown', this.#handlePointerDown, true)
+    if (mapOnly) {
+      document.addEventListener('pointermove', this.#trackMapDrag, true)
+      document.addEventListener('pointerup', this.#endMapPointer, true)
+      document.addEventListener('pointercancel', this.#endMapPointer, true)
+    }
     this.#motionPreference.addEventListener('change', this.#handleMotionPreference)
     document.addEventListener('visibilitychange', this.#handleVisibility)
 
@@ -506,6 +518,11 @@ export class OrchestraScene {
     this.#container.removeEventListener('pointermove', this.#handlePointerMove)
     this.#container.removeEventListener('pointerleave', this.#handlePointerLeave)
     document.removeEventListener('pointerdown', this.#handlePointerDown, true)
+    if (this.#mapOnly) {
+      document.removeEventListener('pointermove', this.#trackMapDrag, true)
+      document.removeEventListener('pointerup', this.#endMapPointer, true)
+      document.removeEventListener('pointercancel', this.#endMapPointer, true)
+    }
     this.#motionPreference.removeEventListener('change', this.#handleMotionPreference)
     document.removeEventListener('visibilitychange', this.#handleVisibility)
     if (this.#animationFrame !== null) cancelAnimationFrame(this.#animationFrame)
@@ -576,6 +593,7 @@ export class OrchestraScene {
     this.#bloomPass.radius = liquidOrbConfig.constellation.enabled ? liquidOrbConfig.filled.bloomRadius : config.visuals.glow.radius
     this.#bloomPass.threshold = liquidOrbConfig.constellation.enabled ? liquidOrbConfig.filled.bloomThreshold : config.visuals.glow.threshold
     const positions = createOrchestraPositions(config)
+    if (this.#mapOnly) this.#mapHitRegions = createGroupHitRegions(config, positions)
     this.#pointerPlane.constant = -config.conductorOrigin[2]
     if (config.sectionHoverRegions.enabled) {
       this.#sectionHoverNodes = positions
@@ -1424,6 +1442,34 @@ export class OrchestraScene {
     if (draw && this.#mapFrame) draw(this.#mapFrame, this.#camera.position)
   }
 
+  setMapHitDebug(draw?: MapHitDebugDraw) {
+    if (!import.meta.env.DEV) return
+    this.#mapHitDebug = draw
+    if (draw && this.#mapFrame) this.#drawMapHitDebug(this.#mapFrame)
+  }
+
+  #mapHitProjection(frame: MapFrame) {
+    return compositionCamera(frame.viewport, this.#camera.fov, this.#camera.position, -this.#pointerPlane.constant)
+  }
+
+  #drawMapHitDebug(frame: MapFrame) {
+    this.#mapHitDebug?.(frame, eligibleGroupHitRegions(this.#mapHitRegions, this.#navigation), this.#mapHitProjection(frame))
+  }
+
+  mapNavigationAt(clientX: number, clientY: number) {
+    const frame = this.#mapFrame
+    if (!this.#active || this.#debug || this.#navigationBlocked || !frame) return
+    const bounds = this.#renderer.domElement.getBoundingClientRect()
+    if (!bounds.width || !bounds.height || clientX < bounds.left || clientX > bounds.right
+      || clientY < bounds.top || clientY > bounds.bottom) return
+    const { scale, translation } = this.#mapHitProjection(frame)
+    if (!Number.isFinite(scale) || scale <= 0) return
+    const x = (clientX - bounds.left) * frame.viewport.width / bounds.width
+    const y = (clientY - bounds.top) * frame.viewport.height / bounds.height
+    const point = { x: (x - translation.x) / scale, y: (translation.y - y) / scale }
+    return resolveGroupHit(eligibleGroupHitRegions(this.#mapHitRegions, this.#navigation), this.#navigation, point)
+  }
+
   #navigationCameraFocus() {
     const width = this.#resizedWidth, height = this.#resizedHeight
     if (this.#mapOnly && width > 0 && height > 0) {
@@ -1647,9 +1693,28 @@ export class OrchestraScene {
 
   #handlePointerDown = (event: PointerEvent) => {
     if (!this.#active) return
+    if (this.#mapOnly) {
+      if (!event.isPrimary || this.#mapPointerId !== undefined) {
+        this.#pointerDragged = true
+        return
+      }
+      this.#mapPointerId = event.pointerId
+    }
     this.#pointerOrigin.set(event.clientX, event.clientY)
     this.#pointerDragged = false
-    this.#pointerStartedOnCanvas = event.target instanceof HTMLCanvasElement
+    this.#pointerStartedOnCanvas = this.#mapOnly ? event.target === this.#renderer.domElement : event.target instanceof HTMLCanvasElement
+  }
+
+  #trackMapDrag = (event: PointerEvent) => {
+    if (this.#mapPointerId === event.pointerId
+      && Math.hypot(event.clientX - this.#pointerOrigin.x, event.clientY - this.#pointerOrigin.y) > 8) this.#pointerDragged = true
+  }
+
+  #endMapPointer = (event: PointerEvent) => {
+    if (this.#mapPointerId !== event.pointerId) return
+    this.#trackMapDrag(event)
+    this.#mapPointerId = undefined
+    if (event.type === 'pointercancel') this.#pointerDragged = true
   }
 
   #handleClick = (event: MouseEvent) => {
@@ -1657,10 +1722,16 @@ export class OrchestraScene {
     if (!acceptCanvasNavigation({
       debug: this.#debug,
       defaultPrevented: event.defaultPrevented,
-      targetIsCanvas: event.target instanceof HTMLCanvasElement,
+      targetIsCanvas: this.#mapOnly ? event.target === this.#renderer.domElement : event.target instanceof HTMLCanvasElement,
       traveling: Boolean(this.#annotationUI?.labels.inert),
       pointerStartedOnCanvas: this.#pointerStartedOnCanvas,
     })) return
+    if (this.#mapOnly) {
+      this.#pointerStartedOnCanvas = false
+      const hit = this.mapNavigationAt(event.clientX, event.clientY)
+      if (hit?.destination) this.#onNavigate?.(hit.destination)
+      return
+    }
     const inside = this.#preparePointerRay(event.clientX, event.clientY)
     const target = inside ? this.#mapClickTarget(event.clientX, event.clientY) : undefined
     // At instrument depth the selected instrument's own lights are its way
@@ -1742,7 +1813,7 @@ export class OrchestraScene {
   }
 
   #handlePointerMove = (event: PointerEvent) => {
-    if (Math.hypot(event.clientX - this.#pointerOrigin.x, event.clientY - this.#pointerOrigin.y) > 8) this.#pointerDragged = true
+    if (!this.#mapOnly && Math.hypot(event.clientX - this.#pointerOrigin.x, event.clientY - this.#pointerOrigin.y) > 8) this.#pointerDragged = true
     if (!this.#active || event.pointerType !== 'mouse') return
     this.#pointerClient.set(event.clientX, event.clientY)
     this.#pointerDirty = true
@@ -2356,6 +2427,7 @@ export class OrchestraScene {
       if (this.#mapFrame) {
         this.#mapArtwork?.(this.#mapFrame, this.#camera.position, this.#travelProgress)
         this.#mapDebug?.(this.#mapFrame, this.#camera.position)
+        if (import.meta.env.DEV) this.#drawMapHitDebug(this.#mapFrame)
       }
     } else this.#layoutAnnotations()
   }

@@ -12,6 +12,7 @@ let child, directory, browser, page, targetId
 const phaseOne = process.argv.includes('--phase-one')
 const artworkMotion = process.argv.includes('--artwork-motion')
 const captionEntry = process.argv.includes('--caption-entry')
+const hitRegions = process.argv.includes('--hit-regions')
 const percussionTitles = process.argv.includes('--percussion-titles')
 const orchestraCamera = process.argv.includes('--orchestra-camera')
 const portraitFraming = process.argv.includes('--portrait-framing')
@@ -53,7 +54,8 @@ try {
   }
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
-  const created = await browser.send('Target.createTarget', { url: phaseOne || artworkMotion || captionEntry || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview' })
+  const productionMap = phaseOne || artworkMotion || captionEntry || hitRegions || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
+  const created = await browser.send('Target.createTarget', { url: productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview' })
   targetId = created.result.targetId
   let info
   for (let attempt = 0; attempt < 30 && !info; attempt++) {
@@ -339,6 +341,146 @@ try {
       }
     }
     console.log('Passed the two-line percussion captions in landscape and portrait.')
+  } else if (hitRegions) {
+    const overlay = "document.querySelector('.map-hit-debug')"
+    const pointer = (type, point, extra = {}) => page.send('Input.dispatchMouseEvent', { type, ...point, ...extra })
+    const click = async point => {
+      await pointer('mousePressed', point, { button: 'left', clickCount: 1 })
+      await pointer('mouseReleased', point, { button: 'left', clickCount: 1 })
+    }
+    const press = key => evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}' }))`)
+    const action = text => until(`${overlay}.querySelector('.map-hit-debug__action').textContent === '${text}'`,
+      `Expected hit feedback "${text}"`)
+    const titlePoint = id => until(`(() => {
+      const label = ${overlay}.querySelector('[data-region="${id}"] text');
+      return label && { x: Number(label.getAttribute('x')), y: Number(label.getAttribute('y')) };
+    })()`, `Region ${id} unavailable`)
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 640, deviceScaleFactor: 1, mobile: false })
+    await until(`Boolean(${overlay}) && innerWidth === 1000`, 'Hit overlay unavailable')
+    assert.ok(await evaluate(`${overlay}.hidden`))
+    await press('h')
+    await until(`${overlay}.querySelectorAll('[data-region]').length === 5`, 'Orchestra should expose five families')
+    const mismatch = await evaluate(`(async () => {
+      const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
+      const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
+      const { createGroupHitRegions, resolveGroupHit } = await import('/src/features/orchestra-map/utils/group-hit-regions.ts');
+      const navigation = { level: 'orchestra' };
+      const regions = createGroupHitRegions(orchestraSceneConfig, createOrchestraPositions(orchestraSceneConfig)).get('orchestra');
+      const paths = [...${overlay}.querySelectorAll('[data-region]')].map(el => [el.dataset.region, el.querySelector('path')]);
+      for (let x = -7.093; x < 7; x += .193) {
+        for (let y = .037; y < 7; y += .179) {
+          const point = new DOMPoint(x, y);
+          const matches = paths.filter(([, path]) => path.isPointInFill(point));
+          const expected = resolveGroupHit(regions, navigation, point).winner?.id;
+          if (matches.length <= 1 && matches[0]?.[0] === expected) continue;
+          // SVG arc flattening can move a boundary by a small fraction of a screen pixel.
+          const nearby = new Set([expected, ...[[-.001, 0], [.001, 0], [0, -.001], [0, .001]].map(([dx, dy]) =>
+            resolveGroupHit(regions, navigation, { x: x + dx, y: y + dy }).winner?.id)]);
+          if (nearby.size === 1 || matches.some(([id]) => !nearby.has(id)) || (!matches.length && !nearby.has(undefined))) {
+            return { x, y, expected, actual: matches.map(([id]) => id) };
+          }
+        }
+      }
+      return null;
+    })()`)
+    assert.equal(mismatch, null, `The SVG must show the actual resolved geometry: ${JSON.stringify(mismatch)}`)
+    await press('d')
+    await press('u')
+    await press('h')
+    assert.ok(await evaluate(`${overlay}.hidden &&
+      !document.querySelector('.production-orchestra-map__guides').hasAttribute('data-hidden') &&
+      !document.querySelector('.map-debug-ui').hasAttribute('data-hidden')`))
+    await press('h')
+    await press('d')
+    await press('u')
+    await goTo('/strings')
+    await titlePoint('violin')
+    const violin = await evaluate(`(async () => {
+      const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
+      const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
+      const nodes = createOrchestraPositions(orchestraSceneConfig).filter(node => node.visible !== false && node.instrument === 'violin');
+      const pairs = nodes.flatMap((a, i) => nodes.slice(i + 1).map(b => ({ a, b,
+        distance: Math.hypot(a.position[0] - b.position[0], a.position[1] - b.position[1]) })));
+      const { a, b } = pairs.sort((a, b) => a.distance - b.distance)[0];
+      const point = new DOMPoint((a.position[0] + b.position[0]) / 2, (a.position[1] + b.position[1]) / 2);
+      const { x, y } = point.matrixTransform(${overlay}.querySelector('[data-region="violin"] path').getScreenCTM());
+      return { x, y };
+    })()`)
+    await pointer('mouseMoved', violin)
+    await action('Navigate to Violin')
+    assert.equal(await evaluate(`${overlay}.querySelectorAll('[data-winner]').length`), 1)
+    assert.equal(await evaluate(`${overlay}.querySelector('[data-winner]').dataset.region`), 'violin')
+    await pointer('mousePressed', violin, { button: 'left', clickCount: 1 })
+    await pointer('mouseMoved', { x: violin.x + 30, y: violin.y }, { buttons: 1 })
+    await pointer('mouseMoved', violin, { buttons: 1 })
+    await pointer('mouseReleased', violin, { button: 'left', clickCount: 1 })
+    assert.equal(await evaluate('location.pathname'), '/strings', 'A drag must not navigate even when it returns to its origin')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await until("!matchMedia('(prefers-reduced-motion: reduce)').matches", 'Motion preference did not update')
+    const changeTimeline = operation => evaluate(`(async () => {
+      const url = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/gsap.js'))?.name;
+      const { gsap } = await import(url);
+      ${operation}
+    })()`)
+    await changeTimeline('gsap.globalTimeline.pause()')
+    const violinPath = `${overlay}.querySelector('[data-region="violin"] path').getAttribute('transform')`
+    let midTravel
+    try {
+      await click(violin)
+      await until(`location.pathname === '/strings/violin' && ${overlay}.querySelector('[data-region="violin"][data-protected]')`,
+        'Violin gap click did not enter the protected instrument view')
+      const start = await evaluate(violinPath)
+      await changeTimeline('gsap.globalTimeline.time(gsap.globalTimeline.time() + .43)')
+      midTravel = await until(`${violinPath} !== ${JSON.stringify(start)} && ${violinPath}`,
+        'Hit region did not move with the camera during travel')
+    } finally {
+      await changeTimeline('gsap.globalTimeline.resume()')
+    }
+    await until(`document.querySelector('.production-map-content').style.opacity === '1' &&
+      ${violinPath} !== ${JSON.stringify(midTravel)}`,
+      'Hit region did not reach its settled position')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await until("matchMedia('(prefers-reduced-motion: reduce)').matches", 'Reduced motion preference did not update')
+    const protectedPoint = await titlePoint('violin')
+    await pointer('mouseMoved', protectedPoint)
+    await action('No action')
+    await click(protectedPoint)
+    assert.equal(await evaluate('location.pathname'), '/strings/violin')
+
+    await press('c')
+    await until("!document.querySelector('.map-camera-calibration').hidden", 'Calibration unavailable')
+    const path = violinPath
+    const beforeZoom = await evaluate(path)
+    await pointer('mouseWheel', protectedPoint, { deltaX: 0, deltaY: 100 })
+    await until(`${path} !== ${JSON.stringify(beforeZoom)}`, 'Hit boundaries did not follow calibration zoom')
+    const beforePan = await evaluate(path)
+    const panStart = { x: 8, y: 450 }
+    await pointer('mousePressed', panStart, { button: 'left', clickCount: 1 })
+    await pointer('mouseMoved', { x: 28, y: 450 }, { buttons: 1 })
+    await pointer('mouseMoved', { x: 60, y: 460 }, { buttons: 1 })
+    await pointer('mouseReleased', { x: 60, y: 460 }, { button: 'left', clickCount: 1 })
+    await until(`${path} !== ${JSON.stringify(beforePan)}`, 'Hit boundaries did not follow calibration pan')
+    assert.equal(await evaluate('location.pathname'), '/strings/violin')
+    await press('c')
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+    await until(`${overlay}.querySelector('svg').getAttribute('viewBox') === '0 0 390 844'`, 'Hit overlay did not resize')
+    const empty = { x: 8, y: 450 }
+    await pointer('mouseMoved', empty)
+    await action('Back to Strings')
+    await click(empty)
+    await until("location.pathname === '/strings'", 'An empty canvas click did not go back to Strings')
+    await pointer('mouseMoved', empty)
+    await action('Back to Orchestra')
+    const touch = (type, touchPoints) => page.send('Input.dispatchTouchEvent', { type, touchPoints })
+    await touch('touchStart', [{ ...empty, id: 1 }])
+    await touch('touchStart', [{ ...empty, id: 1 }, { x: 70, y: 450, id: 2 }])
+    await touch('touchMove', [{ ...empty, id: 1 }, { x: 100, y: 450, id: 2 }])
+    await touch('touchEnd', [])
+    assert.equal(await evaluate('location.pathname'), '/strings', 'A two-finger gesture must not navigate')
+    await touch('touchStart', [{ ...empty, id: 1 }])
+    await touch('touchEnd', [])
+    await until("location.pathname === '/'", 'An empty canvas tap did not go back to Orchestra')
+    console.log('Passed group navigation and H overlay feedback, display, gestures, calibration, and responsive alignment.')
   } else if (captionEntry) {
     await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
     for (const [width, height] of [[1000, 640], [390, 844]]) {

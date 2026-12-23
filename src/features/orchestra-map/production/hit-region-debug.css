@@ -1,0 +1,39 @@
+.map-hit-debug {
+  position: absolute;
+  z-index: 4;
+  inset: 0;
+  pointer-events: none;
+  user-select: none;
+}
+.map-hit-debug[hidden],
+.production-orchestra-map__canvas[inert] .map-hit-debug { display: none; }
+.map-hit-debug svg { display: block; width: 100%; height: 100%; }
+.map-hit-debug path {
+  fill: currentColor;
+  fill-opacity: .09;
+  stroke: currentColor;
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 4;
+}
+.map-hit-debug [data-winner] path {
+  fill-opacity: .32;
+  stroke-width: 3px;
+}
+.map-hit-debug text {
+  fill: currentColor;
+  stroke: #111;
+  stroke-width: 3px;
+  paint-order: stroke;
+  text-anchor: middle;
+  dominant-baseline: central;
+  font: 600 12px system-ui, sans-serif;
+}
+.map-hit-debug__action {
+  position: absolute;
+  inset-inline-end: 1rem;
+  inset-block-end: 3.75rem;
+  padding: .3rem .5rem;
+  color: #fff;
+  background: rgb(0 0 0 / 80%);
+  font: .75rem/1.35 ui-monospace, monospace;
+}

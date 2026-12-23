@@ -7,7 +7,9 @@
   isolation: isolate;
   width: max-content;
 }
+.production-map-content,
 .production-map-caption-departing { pointer-events: none; }
+.production-map-content:not([data-editing-content]) button { pointer-events: auto; }
 .map-composition-content {
   display: flex;
   flex-direction: column;

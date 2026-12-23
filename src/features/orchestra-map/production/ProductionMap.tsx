@@ -34,7 +34,8 @@ export default function ProductionMap() {
     let cancelled = false
     let cleanup: (() => void) | undefined
     void import('../three/OrchestraScene').then(async ({ OrchestraScene }) => {
-      const tools = import.meta.env.DEV && calibration.current ? await import('./camera-calibration') : undefined
+      const [tools, hitDebugTools] = import.meta.env.DEV && calibration.current
+        ? await Promise.all([import('./camera-calibration'), import('./hit-region-debug')]) : []
       if (cancelled) return
       const session = tools && calibration.current ? tools.createCalibrationSession(message => {
         calibration.current?.querySelector('[data-camera-persistence]')?.replaceChildren(message)
@@ -115,6 +116,7 @@ export default function ProductionMap() {
       window.addEventListener('popstate', onPopState)
       let onKey: ((event: KeyboardEvent) => void) | undefined
       let showCalibrationGuides: ((active: boolean) => void) | undefined
+      const hitDebug = import.meta.env.DEV ? hitDebugTools?.bindHitRegionDebug(host.current!, scene, config) : undefined
       if (import.meta.env.DEV && guides.current && placeholders.current) {
         const overlay = guides.current
         const ui = placeholders.current
@@ -136,6 +138,10 @@ export default function ProductionMap() {
           if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
           if (event.key === 'Escape' && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') navigateTo(back(useNavigationStore.getState().navigation))
           const key = event.key.toLowerCase()
+          if (key === 'h' && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') {
+            if (!(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) hitDebug?.toggle()
+            return
+          }
           if (key !== 'd' && key !== 'u') return
           if (key === 'd') guidesOn = !guidesOn
           else ui.toggleAttribute('data-hidden')
@@ -147,6 +153,7 @@ export default function ProductionMap() {
         controls = tools.bindCameraCalibration(scene, host.current!, calibration.current, session, content.current!, block.invalidate, showCalibrationGuides)
       }
       cleanup = () => {
+        hitDebug?.dispose()
         controls?.dispose()
         session?.dispose()
         unsubscribe()

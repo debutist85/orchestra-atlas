@@ -22,6 +22,7 @@
   pointer-events: auto;
 }
 .production-map-content[data-editing-content] {
+  pointer-events: auto;
   outline: 1px dashed rgb(255 235 167 / 80%);
   outline-offset: 3px;
   cursor: move;
