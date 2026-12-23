@@ -210,9 +210,11 @@ In development, press **D** to display the actual viewport, virtual frame, safe 
 
 The production map reads family and instrument camera and artwork variants from `src/features/orchestra-map/production/compositions.json`. Camera offsets place the selected formation within the safe area after the adaptive fit. A decorative illustration is projected from the same world bounds and camera as the lights, and crops only at the viewport edge. Missing variant overrides use the shared settings and the existing illustration for that orientation.
 
+Each family and instrument has one group-relative content block containing parent navigation, the title and applicable actions. Its typography and touch controls size from the virtual frame. The block follows the live camera while leaving the existing node bounds and fitting calculations intact.
+
 ### Development camera calibration
 
-Press **C** to toggle calibration, drag to pan, and scroll to zoom around the safe area's center. **R** restores the authored camera for the current variant, **Shift+R** clears all local adjustments after confirmation, and **E** copies a camera-only JSON fragment. **Shift+E** downloads the complete merged configuration. Adjustments save locally and are used during normal development navigation after calibration is closed. Merge the fragment into the matching group and orientation in the production configuration. The preview can move outside the normal safe bounds, but poses that normal fitting cannot reproduce need to return inside those limits before export.
+Press **C** to toggle calibration, drag to pan, and scroll to zoom around the safe area's center. Drag the dashed content block to move it independently of the camera. **R** restores the authored camera for the current variant, **Shift+R** clears all local adjustments after confirmation, and **E** copies a camera-only JSON fragment. **Shift+E** downloads the complete merged configuration. Adjustments save locally and are used during normal development navigation after calibration is closed. Merge the fragment into the matching group and orientation in the production configuration. The preview can move outside the normal safe bounds, but poses that normal fitting cannot reproduce need to return inside those limits before export.
 
 ## Cinematic canvas
 

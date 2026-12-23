@@ -1,3 +1,5 @@
+import { mapComposition } from './compositions'
+import { contentProjection } from './CompositionContent'
 import './camera-calibration.css'
 import type { Vector3 } from 'three'
 import type { OrchestraScene } from '../three/OrchestraScene'
@@ -45,12 +47,14 @@ export function calibrationExport(frame: MapFrame, adjustment: Adjustment) {
     : { instruments: { [navigation.instrumentId]: variant } }
 }
 
-export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, panel: HTMLElement, session: ReturnType<typeof createCalibrationSession>) {
+export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, panel: HTMLElement, session: ReturnType<typeof createCalibrationSession>, block: HTMLElement, invalidateBlock: () => void) {
   const readout = panel.querySelector<HTMLElement>('[data-camera-readout]')!
   const status = panel.querySelector<HTMLElement>('[data-camera-status]')!
   const output = panel.querySelector<HTMLTextAreaElement>('textarea')!
   const persistence = panel.querySelector<HTMLElement>('[data-camera-persistence]')!
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+  let blockDrag: { id: number; x: number; y: number } | undefined
+  let unitPixels = 1
   let enabled = false
   let usingAuthoredPose = true
   let frame: MapFrame | undefined
@@ -93,6 +97,7 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
     if (!current) return false
     if (usingAuthoredPose) {
       camera.fromArray(next.position)
+      unitPixels = contentProjection(next, camera).unitPixels
       return false
     }
     const now = performance.now()
@@ -104,6 +109,7 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
     if (!pending) shownZoom = current.zoom
     const pose = calibrationPose(next, { ...current, zoom: shownZoom })
     camera.set(pose.x, pose.y, pose.z)
+    unitPixels = contentProjection(next, camera).unitPixels
     return pending
   }
 
@@ -116,7 +122,10 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
     frame = undefined
     current = undefined
     panel.hidden = !resume
+    host.parentElement?.removeAttribute('data-calibration-preview')
     host.toggleAttribute('data-calibrating', resume)
+    block.toggleAttribute('data-editing-content', resume)
+    blockDrag = undefined
     scene.setMapCalibration(resume ? draw : undefined)
   }
 
@@ -139,7 +148,14 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
     drag.y = event.clientY
     scene.requestMapCalibrationFrame()
   }
-  const onLostCapture = () => { drag = undefined }
+  const onDragEnd = (event: PointerEvent) => {
+    if (drag?.id === event.pointerId) drag = undefined
+  }
+  const onLostCapture = (event: PointerEvent) => {
+    // When capture transfers from the canvas to its host, the canvas's
+    // lostpointercapture bubbles through the host before the drag continues.
+    if (event.target === host) onDragEnd(event)
+  }
   const onWheel = (event: WheelEvent) => {
     if (!enabled || !frame || !current) return
     event.preventDefault()
@@ -155,14 +171,37 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
     scene.requestMapCalibrationFrame()
   }
 
+  const onBlockDown = (event: PointerEvent) => {
+    if (!enabled || !frame || event.button !== 0 || !event.isPrimary) return
+    event.preventDefault()
+    block.setPointerCapture(event.pointerId)
+    blockDrag = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  }
+  const onBlockMove = (event: PointerEvent) => {
+    if (!frame || !blockDrag || blockDrag.id !== event.pointerId || unitPixels <= 0) return
+    const base = mapComposition(frame.navigation, orientation).content
+    const dx = event.clientX - blockDrag.x, dy = event.clientY - blockDrag.y
+    if (!dx && !dy) return
+    session.setContent(frame.navigation, orientation, { x: base.x + dx / unitPixels, y: base.y + dy / unitPixels })
+    blockDrag.x = event.clientX
+    blockDrag.y = event.clientY
+    if (current) update(current, false)
+    invalidateBlock()
+    scene.requestMapCalibrationFrame()
+  }
+  const onBlockLost = () => { blockDrag = undefined }
+  const onBlockClick = (event: MouseEvent) => {
+    if (enabled) { event.preventDefault(); event.stopPropagation() }
+  }
+
   async function exportSettings() {
     if (!frame || !current) return
-    const settings = calibrationExport(frame, current)
-    if (!settings) {
+    const cameraDraft = session.get(frame.navigation, orientation)
+    if (cameraDraft && !calibrationExport(frame, current)) {
       status.textContent = 'This preview exceeds the normal framing limits. Zoom out or pan inside the safe area to export.'
       return
     }
-    output.value = JSON.stringify(settings, null, 2)
+    output.value = JSON.stringify(session.fragment(frame.navigation, orientation, cameraDraft), null, 2)
     output.hidden = false
     try {
       await navigator.clipboard.writeText(output.value)
@@ -180,6 +219,7 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
     const keyPressed = event.key.toLowerCase()
     if (keyPressed === 'c') toggle()
     if (!enabled) return
+    if (keyPressed === 'p') host.parentElement?.toggleAttribute('data-calibration-preview')
     if (keyPressed === 'r' && frame) {
       if (event.shiftKey) {
         if (!window.confirm('Reset all local camera adjustments?')) return
@@ -187,6 +227,7 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
       } else session.reset(frame.navigation, orientation)
       current = undefined
       frame = undefined
+      invalidateBlock()
       scene.setMapCalibration(draw)
     }
     if (keyPressed === 'e') {
@@ -200,9 +241,14 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
   host.addEventListener('pointerdown', onPointerDown)
   host.addEventListener('pointermove', onPointerMove)
   host.addEventListener('lostpointercapture', onLostCapture)
-  window.addEventListener('pointerup', onLostCapture)
-  window.addEventListener('pointercancel', onLostCapture)
+  window.addEventListener('pointerup', onDragEnd)
+  window.addEventListener('pointercancel', onDragEnd)
   host.addEventListener('wheel', onWheel, { passive: false })
+  block.addEventListener('wheel', onWheel, { passive: false })
+  block.addEventListener('pointerdown', onBlockDown)
+  block.addEventListener('pointermove', onBlockMove)
+  block.addEventListener('lostpointercapture', onBlockLost)
+  block.addEventListener('click', onBlockClick, true)
 
   return {
     beforeNavigation() {
@@ -211,6 +257,7 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
       current = undefined
       if (drag && host.hasPointerCapture(drag.id)) host.releasePointerCapture(drag.id)
       drag = undefined
+      blockDrag = undefined
     },
     dispose() {
       if (enabled) toggle()
@@ -219,8 +266,13 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
       host.removeEventListener('pointermove', onPointerMove)
       host.removeEventListener('lostpointercapture', onLostCapture)
       host.removeEventListener('wheel', onWheel)
-      window.removeEventListener('pointerup', onLostCapture)
-      window.removeEventListener('pointercancel', onLostCapture)
+      block.removeEventListener('wheel', onWheel)
+      block.removeEventListener('pointerdown', onBlockDown)
+      block.removeEventListener('pointermove', onBlockMove)
+      block.removeEventListener('lostpointercapture', onBlockLost)
+      block.removeEventListener('click', onBlockClick, true)
+      window.removeEventListener('pointerup', onDragEnd)
+      window.removeEventListener('pointercancel', onDragEnd)
     },
   }
 }

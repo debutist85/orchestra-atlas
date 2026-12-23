@@ -30,6 +30,12 @@
       "start": 0.25,
       "end": 0.9,
       "softness": 0.5
+    },
+    "content": {
+      "targetPoint": "top-left",
+      "elementPoint": "bottom-left",
+      "x": 0,
+      "y": -0.04
     }
   },
   "orchestra": {},
@@ -45,6 +51,11 @@
           "groupX": -0.03,
           "groupY": 0.05,
           "scale": 0.39
+        },
+        "content": {
+          "targetPoint": "bottom",
+          "elementPoint": "bottom",
+          "y": 0.15
         }
       }
     },
@@ -58,6 +69,10 @@
           "groupX": -0.04,
           "groupY": 0.04,
           "scale": 0.93
+        },
+        "content": {
+          "x": -0.04,
+          "y": -0.21
         }
       }
     },
@@ -71,6 +86,12 @@
           "groupX": -0.05,
           "groupY": 0.01,
           "scale": 0.45
+        },
+        "content": {
+          "targetPoint": "bottom",
+          "elementPoint": "bottom",
+          "x": -0.08,
+          "y": 0.07
         }
       }
     },
@@ -79,6 +100,10 @@
         "illustration": {
           "groupY": -0.01,
           "scale": 0.93
+        },
+        "content": {
+          "elementPoint": "top-left",
+          "y": -0.34
         }
       }
     },
@@ -87,6 +112,12 @@
         "camera": {
           "x": 0.06,
           "zoom": 0.8
+        },
+        "content": {
+          "targetPoint": "left",
+          "elementPoint": "left",
+          "x": -0.32,
+          "y": -0.09
         }
       }
     }
@@ -119,6 +150,11 @@
           "end": 0.7,
           "softness": 0.58,
           "invert": false
+        },
+        "content": {
+          "elementPoint": "top-left",
+          "x": 0,
+          "y": 0.7
         }
       },
       "portrait": {
@@ -136,6 +172,12 @@
           "angle": -90,
           "end": 0.84,
           "invert": true
+        },
+        "content": {
+          "targetPoint": "center",
+          "elementPoint": "center",
+          "x": -0.3,
+          "y": -1
         }
       }
     },
@@ -154,9 +196,9 @@
         },
         "illustration": {
           "anchor": "left",
-          "groupX": 0.16,
-          "groupY": 0.47,
-          "scale": 1.2,
+          "groupX": 0.18,
+          "groupY": 0.53,
+          "scale": 1.4,
           "rotation": -13
         },
         "gradient": {
@@ -166,6 +208,12 @@
           "end": 0.54,
           "softness": 0,
           "invert": true
+        },
+        "content": {
+          "targetPoint": "top-right",
+          "elementPoint": "top-right",
+          "x": -0.12,
+          "y": -0.7
         }
       },
       "portrait": {
@@ -182,6 +230,12 @@
           "mode": "custom",
           "angle": -46,
           "start": 0.4
+        },
+        "content": {
+          "targetPoint": "top-right",
+          "elementPoint": "top-right",
+          "x": 0.39,
+          "y": -1.77
         }
       }
     },
@@ -211,6 +265,12 @@
           "start": 0.44,
           "end": 0.78,
           "softness": 0.11
+        },
+        "content": {
+          "targetPoint": "top-right",
+          "elementPoint": "top-right",
+          "x": 0.64,
+          "y": -0.84
         }
       },
       "portrait": {
@@ -228,6 +288,10 @@
           "groupY": -0.47,
           "scale": 1.31,
           "rotation": -27
+        },
+        "content": {
+          "targetPoint": "bottom-left",
+          "y": 0.5
         }
       }
     },
@@ -255,6 +319,12 @@
           "start": 0.44,
           "end": 0.73,
           "softness": 0.28
+        },
+        "content": {
+          "targetPoint": "center",
+          "elementPoint": "center",
+          "x": -0.16,
+          "y": -1.05
         }
       },
       "portrait": {
@@ -267,6 +337,11 @@
           "groupY": 0.79,
           "scale": 2.56,
           "rotation": -24
+        },
+        "content": {
+          "elementPoint": "top-left",
+          "x": -0.4,
+          "y": -1
         }
       }
     },
@@ -294,6 +369,12 @@
           "start": 0.51,
           "end": 0.86,
           "softness": 0.39
+        },
+        "content": {
+          "targetPoint": "top-right",
+          "elementPoint": "top-right",
+          "x": 0.51,
+          "y": -1.15
         }
       },
       "portrait": {
@@ -311,6 +392,12 @@
         "gradient": {
           "mode": "custom",
           "angle": -170
+        },
+        "content": {
+          "targetPoint": "bottom-right",
+          "elementPoint": "bottom-right",
+          "x": -0.4,
+          "y": 0.85
         }
       }
     },
@@ -335,6 +422,10 @@
           "angle": -107,
           "start": 0.37,
           "end": 0.9
+        },
+        "content": {
+          "x": 1.51,
+          "y": -0.94
         }
       },
       "portrait": {
@@ -348,6 +439,12 @@
           "groupY": -1.01,
           "scale": 6.1,
           "rotation": 12
+        },
+        "content": {
+          "targetPoint": "bottom",
+          "elementPoint": "bottom",
+          "x": 0.75,
+          "y": 2
         }
       }
     },
@@ -379,6 +476,12 @@
           "start": 0.28,
           "end": 0.74,
           "softness": 0.72
+        },
+        "content": {
+          "targetPoint": "top",
+          "elementPoint": "top",
+          "x": -0.07,
+          "y": -0.5
         }
       },
       "portrait": {
@@ -398,6 +501,11 @@
           "angle": 127,
           "start": 0.37,
           "end": 0.72
+        },
+        "content": {
+          "elementPoint": "top-left",
+          "x": -0.07,
+          "y": -0.94
         }
       }
     },
@@ -419,6 +527,10 @@
           "groupY": -0.53,
           "scale": 0.89,
           "rotation": -13
+        },
+        "content": {
+          "x": 0.29,
+          "y": -0.53
         }
       },
       "portrait": {
@@ -437,6 +549,12 @@
           "start": 0.36,
           "end": 0.66,
           "softness": 0.69
+        },
+        "content": {
+          "targetPoint": "top-right",
+          "elementPoint": "top-right",
+          "x": 0.26,
+          "y": -0.37
         }
       }
     },
@@ -457,6 +575,12 @@
           "groupY": -0.63,
           "scale": 0.74,
           "rotation": 9
+        },
+        "content": {
+          "targetPoint": "top-right",
+          "elementPoint": "top-right",
+          "x": -0.25,
+          "y": -0.76
         }
       },
       "portrait": {
@@ -471,6 +595,11 @@
           "angle": -45,
           "start": 0,
           "end": 0.77
+        },
+        "content": {
+          "elementPoint": "top-left",
+          "x": -0.11,
+          "y": -0.51
         }
       }
     },
@@ -497,6 +626,11 @@
           "mode": "custom",
           "angle": -180,
           "end": 0.73
+        },
+        "content": {
+          "elementPoint": "top-left",
+          "x": 0.22,
+          "y": -0.77
         }
       },
       "portrait": {
@@ -515,6 +649,11 @@
           "angle": 30,
           "start": 0.66,
           "invert": false
+        },
+        "content": {
+          "elementPoint": "top-left",
+          "x": -0.55,
+          "y": -1.54
         }
       }
     },
@@ -529,15 +668,21 @@
           "zoom": 0.95
         },
         "illustration": {
-          "groupX": -0.52,
-          "groupY": -0.27,
+          "groupX": -0.12,
+          "groupY": -0.07,
           "scale": 1.28,
-          "rotation": -68
+          "rotation": -18
         },
         "gradient": {
           "mode": "custom",
           "angle": -113,
           "start": 0.59
+        },
+        "content": {
+          "targetPoint": "top-right",
+          "elementPoint": "top-right",
+          "x": -0.01,
+          "y": -1.06
         }
       },
       "portrait": {
@@ -554,6 +699,10 @@
           "angle": 14,
           "start": 0.55,
           "end": 1
+        },
+        "content": {
+          "x": 0.42,
+          "y": -1.45
         }
       }
     },
@@ -568,8 +717,8 @@
           "x": 0.5
         },
         "illustration": {
-          "groupX": 0.32,
-          "groupY": 0.84,
+          "groupX": 0.5,
+          "groupY": -0.14,
           "scale": 1.2,
           "rotation": 11
         },
@@ -579,6 +728,11 @@
           "start": 0.17,
           "end": 0.61,
           "invert": true
+        },
+        "content": {
+          "elementPoint": "top-left",
+          "x": 0.15,
+          "y": -1.05
         }
       },
       "portrait": {
@@ -597,6 +751,11 @@
           "angle": -65,
           "start": 0.66,
           "end": 0.89
+        },
+        "content": {
+          "elementPoint": "top-left",
+          "x": -0.51,
+          "y": -1.92
         }
       }
     },
@@ -625,6 +784,10 @@
           "start": 0.3,
           "end": 0.73,
           "softness": 0.47
+        },
+        "content": {
+          "x": -1.41,
+          "y": -2.51
         }
       },
       "portrait": {
@@ -641,6 +804,12 @@
         "gradient": {
           "mode": "custom",
           "angle": -180
+        },
+        "content": {
+          "targetPoint": "bottom",
+          "elementPoint": "bottom",
+          "x": 1.04,
+          "y": 2.75
         }
       }
     },
@@ -664,6 +833,12 @@
         "gradient": {
           "mode": "custom",
           "angle": 90
+        },
+        "content": {
+          "targetPoint": "top",
+          "elementPoint": "top",
+          "x": 1.13,
+          "y": -1.23
         }
       },
       "portrait": {
@@ -676,6 +851,12 @@
           "groupY": -0.38,
           "scale": 6.22,
           "rotation": 14
+        },
+        "content": {
+          "targetPoint": "bottom",
+          "elementPoint": "bottom",
+          "x": 0.97,
+          "y": 2.58
         }
       }
     },
@@ -695,6 +876,12 @@
           "angle": -94,
           "start": 0.32,
           "end": 0.94
+        },
+        "content": {
+          "targetPoint": "top",
+          "elementPoint": "top",
+          "x": 1.31,
+          "y": -2
         }
       },
       "portrait": {
@@ -714,6 +901,12 @@
           "mode": "custom",
           "angle": 144,
           "end": 0.67
+        },
+        "content": {
+          "targetPoint": "bottom",
+          "elementPoint": "bottom",
+          "x": 1.27,
+          "y": 2.17
         }
       }
     },
@@ -739,6 +932,11 @@
           "angle": 92,
           "start": 0.23,
           "end": 0.78
+        },
+        "content": {
+          "elementPoint": "top-left",
+          "x": -2.78,
+          "y": -2.07
         }
       },
       "portrait": {
@@ -755,6 +953,12 @@
         "gradient": {
           "mode": "custom",
           "angle": 98
+        },
+        "content": {
+          "targetPoint": "bottom",
+          "elementPoint": "bottom",
+          "x": -1.92,
+          "y": 2.26
         }
       }
     },
@@ -771,6 +975,12 @@
         "illustration": {
           "groupX": -0.96,
           "scale": 3.04
+        },
+        "content": {
+          "targetPoint": "bottom-right",
+          "elementPoint": "bottom-right",
+          "x": 1.59,
+          "y": -0.33
         }
       },
       "portrait": {
@@ -789,6 +999,12 @@
           "angle": -4,
           "start": 0.63,
           "end": 0.93
+        },
+        "content": {
+          "targetPoint": "top",
+          "elementPoint": "top",
+          "x": 0.86,
+          "y": 0
         }
       }
     }

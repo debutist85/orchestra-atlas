@@ -185,6 +185,26 @@ try {
   expected.instruments.horn.landscape.camera = { ...expected.instruments.horn.landscape.camera, ...adjustment }
   assert.deepEqual(effective, expected)
   assert.deepEqual(originalMapCompositions(), original)
+  const blockMove = { x: .42, y: -.31 }
+  const contentExport = mergeCameraOverrides({ orchestra: {}, families: {}, instruments: {
+    horn: { portrait: { content: blockMove } },
+  } })
+  const expectedContent = structuredClone(original)
+  expectedContent.instruments.horn.portrait.content = { ...expectedContent.instruments.horn.portrait.content, ...blockMove }
+  assert.deepEqual(contentExport, expectedContent)
+  const { contentProjection } = await server.ssrLoadModule('/src/features/orchestra-map/production/CompositionContent.tsx')
+  let landscapeAnchor
+  for (const [width, height] of mapViewports) {
+    const frame = frameMap(width, height, config.camera.fov, config.camera.desktopOccupancy, nodes, hornBounds, calibrationTarget)
+    const [x, y, z] = frame.position
+    const pose = contentProjection(frame, { x, y, z })
+    assert.ok(pose.unitPixels > 0)
+    if (width > height) {
+      const normalized = [(pose.x - frame.bounds.x) / pose.unitPixels, (pose.y - frame.bounds.y) / pose.unitPixels]
+      landscapeAnchor ??= normalized
+      normalized.forEach((value, i) => assert.ok(Math.abs(value - landscapeAnchor[i]) < 1e-8))
+    }
+  }
   for (const radius of [.001, .5]) {
     const group = groupBounds([{ position: [1, 2, 0], radius }])
     const frame = frameMap(1024, 768, config.camera.fov, config.camera.desktopOccupancy, nodes, group, instruments[0])

@@ -1,9 +1,10 @@
 import type { NavigationState } from '../utils/navigation'
-import { originalMapCompositions, setDevelopmentCameraResolver, type CompositionVariant } from './compositions'
+import { originalMapCompositions, setDevelopmentCameraResolver, type CompositionVariant, type ContentPosition } from './compositions'
 
 export type Adjustment = { x: number; y: number; zoom: number }
-type Variants = Partial<Record<CompositionVariant, { camera: Adjustment }>>
+type Variants = Partial<Record<CompositionVariant, { camera?: Adjustment; content?: ContentPosition }>>
 type Overrides = { orchestra: Variants; families: Record<string, Variants>; instruments: Record<string, Variants> }
+type EntryForExport = Partial<Record<CompositionVariant, { camera?: Record<string, number>; [key: string]: unknown }>> & { treatment?: unknown }
 const storageKey = 'orchestra-atlas.camera-calibration.v1'
 const empty = (): Overrides => ({ orchestra: {}, families: {}, instruments: {} })
 
@@ -23,8 +24,12 @@ function readVariants(value?: Variants): Variants {
   const result: Variants = {}
   for (const variant of ['landscape', 'portrait'] as const) {
     const camera = value?.[variant]?.camera
+    const content = value?.[variant]?.content
     if (camera && [camera.x, camera.y, camera.zoom].every(Number.isFinite) && camera.zoom > 0) {
       result[variant] = { camera: { x: camera.x, y: camera.y, zoom: camera.zoom } }
+    }
+    if (content && [content.x, content.y].every(Number.isFinite)) {
+      (result[variant] ??= {}).content = { x: content.x, y: content.y }
     }
   }
   return result
@@ -36,8 +41,11 @@ export function mergeCameraOverrides(overrides: Overrides) {
     for (const variant of ['landscape', 'portrait'] as const) {
       const override = variants[variant]
       if (!override) continue
-      const previous = (entry[variant] ?? {}) as { camera?: Record<string, number> }
-      entry[variant] = { ...previous, camera: { ...previous.camera, ...effective(override.camera) } }
+      const previous = (entry[variant] ?? {}) as { camera?: Record<string, number>; content?: Record<string, unknown> }
+      entry[variant] = { ...previous,
+        ...(override.camera && { camera: { ...previous.camera, ...effective(override.camera) } }),
+        ...(override.content && { content: { ...previous.content, x: override.content.x, y: override.content.y } }),
+      }
     }
   }
   merge(full.orchestra as Record<string, unknown>, overrides.orchestra)
@@ -66,13 +74,14 @@ export function createCalibrationSession(report: (status: string) => void) {
           if (Object.keys(variants).length) overrides[kind][id] = variants
         }
       }
+      dirty = JSON.stringify(saved) !== JSON.stringify(overrides)
     }
   } catch { status = 'Local storage unavailable or unreadable' }
 
   const get = (navigation: NavigationState, variant: CompositionVariant) => group(overrides, navigation)?.[variant]?.camera
   setDevelopmentCameraResolver((navigation, variant) => {
-    const camera = get(navigation, variant)
-    return camera && effective(camera)
+    const override = group(overrides, navigation)?.[variant]
+    return override && { camera: override.camera && effective(override.camera), content: override.content }
   })
   const publish = (next: string) => { status = next; report(status) }
   const flush = () => {
@@ -84,6 +93,13 @@ export function createCalibrationSession(report: (status: string) => void) {
       publish('Saved locally')
     } catch { publish('Local storage unavailable. Changes are in memory.') }
   }
+  const queueSave = () => {
+    dirty = true
+    if (status !== 'Saving locally…') publish('Saving locally…')
+    clearTimeout(timer)
+    timer = setTimeout(flush, 240)
+  }
+  flush()
   window.addEventListener('pagehide', flush)
   return {
     get,
@@ -91,11 +107,14 @@ export function createCalibrationSession(report: (status: string) => void) {
       .reduce((sum, variants) => sum + Object.keys(variants).length, 0),
     status: () => status,
     set(navigation: NavigationState, variant: CompositionVariant, camera: Adjustment) {
-      group(overrides, navigation, true)![variant] = { camera }
-      dirty = true
-      if (status !== 'Saving locally…') publish('Saving locally…')
-      clearTimeout(timer)
-      timer = setTimeout(flush, 240)
+      const variants = group(overrides, navigation, true)!
+      ;(variants[variant] ??= {}).camera = camera
+      queueSave()
+    },
+    setContent(navigation: NavigationState, variant: CompositionVariant, content: ContentPosition) {
+      const variants = group(overrides, navigation, true)!
+      ;(variants[variant] ??= {}).content = content
+      queueSave()
     },
     reset(navigation: NavigationState, variant: CompositionVariant) {
       const variants = group(overrides, navigation)
@@ -104,6 +123,17 @@ export function createCalibrationSession(report: (status: string) => void) {
       flush()
     },
     resetAll() { overrides = empty(); dirty = true; flush() },
+    fragment(navigation: NavigationState, variant: CompositionVariant, camera?: Adjustment) {
+      const full = mergeCameraOverrides(overrides)
+      const groupKey = navigation.level === 'family' ? 'families' : 'instruments'
+      const id = navigation.level === 'family' ? navigation.familyId : navigation.level === 'instrument' ? navigation.instrumentId : ''
+      const entry = (navigation.level === 'orchestra' ? full.orchestra
+        : (full[groupKey] as Record<string, unknown>)[id]) as EntryForExport | undefined
+      const { camera: existing, ...properties } = entry?.[variant] ?? {}
+      const values = { [variant]: { ...properties, ...((existing || camera) && { camera: { ...existing, ...camera } }) },
+        ...(entry?.treatment === undefined ? {} : { treatment: entry.treatment }) }
+      return navigation.level === 'orchestra' ? { orchestra: values } : { [groupKey]: { [id]: values } }
+    },
     download() {
       flush()
       const url = URL.createObjectURL(new Blob([JSON.stringify(mergeCameraOverrides(overrides), null, 2) + '\n'],

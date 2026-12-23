@@ -1,4 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useExperienceStore } from '../../../store/experience-store'
+import { instrumentExperience } from '../../instrument-explorer/content/explorable-instruments'
+import { bindCompositionContent } from './CompositionContent'
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { navigateTo, useNavigationStore } from '../../../store/navigation-store'
 import { orchestraSceneConfig } from '../config'
 import { back, sameNavigation } from '../utils/navigation'
@@ -7,10 +10,16 @@ import { bindFramingGuides, bindUIPlaceholders } from './debug-overlay'
 import { bindIllustrations } from './illustrations'
 import './production-map.css'
 
+const ExploreScreen = lazy(() => import('../../atlas-composition/ExploreScreen'))
+
 const config = { ...orchestraSceneConfig, showConductor: false }
 
 export default function ProductionMap() {
   const calibration = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const navigation = useNavigationStore(state => state.navigation)
+  const exploring = useExperienceStore(state => state.experienceMode === 'explore')
+  const experience = exploring ? instrumentExperience(navigation) : undefined
   const artwork = useRef<HTMLDivElement>(null)
   const host = useRef<HTMLDivElement>(null)
   const placeholders = useRef<HTMLDivElement>(null)
@@ -32,8 +41,17 @@ export default function ProductionMap() {
         undefined, undefined, undefined, undefined, undefined, true)
       } catch (error) { session?.dispose(); throw error }
       const illustrations = bindIllustrations(artwork.current!)
-      scene.setMapArtwork(illustrations.draw)
-      const restoreLocation = () => navigateTo(parseNavigationPath(location.pathname).navigation)
+      const block = bindCompositionContent(content.current!)
+      scene.setMapArtwork((frame, position) => {
+        illustrations.draw(frame, position)
+        block.draw(frame, position)
+      })
+      const restoreLocation = () => {
+        const { navigation, rest } = parseNavigationPath(location.pathname)
+        navigateTo(navigation)
+        const state = useExperienceStore.getState()
+        if (rest[0] !== 'explore' || !state.enterExplore()) state.exitExplore()
+      }
       restoreLocation()
       scene.setNavigation(useNavigationStore.getState().navigation)
       let restoring = false
@@ -46,6 +64,7 @@ export default function ProductionMap() {
       const unsubscribe = useNavigationStore.subscribe(({ navigation }, previous) => {
         if (sameNavigation(navigation, previous.navigation)) return
         controls?.beforeNavigation()
+        useExperienceStore.getState().exitExplore()
         scene.setNavigation(navigation)
         if (restoring) return
         const next = navigationPath(navigation) + location.search + location.hash
@@ -53,6 +72,17 @@ export default function ProductionMap() {
         if (mode === 'push') history.pushState(null, '', next)
         if (mode === 'replace') history.replaceState(null, '', next)
       })
+      const unsubscribeExplore = useExperienceStore.subscribe((state, previous) => {
+        if (state.experienceMode === previous.experienceMode) return
+        const open = state.experienceMode === 'explore'
+        scene.setActive(!open)
+        if (restoring) return
+        const path = navigationPath(useNavigationStore.getState().navigation) + (open ? '/explore' : '') + location.search + location.hash
+        if (open) history.pushState(null, '', path)
+        else history.replaceState(null, '', path)
+        if (!open) content.current?.querySelector<HTMLElement>('[aria-label^="Explore "]')?.focus()
+      })
+      if (useExperienceStore.getState().experienceMode === 'explore') scene.setActive(false)
       window.addEventListener('popstate', onPopState)
       let onKey: ((event: KeyboardEvent) => void) | undefined
       if (import.meta.env.DEV && guides.current && placeholders.current) {
@@ -62,7 +92,7 @@ export default function ProductionMap() {
         const drawUI = bindUIPlaceholders(ui)
         onKey = event => {
           if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
-          if (event.key === 'Escape') navigateTo(back(useNavigationStore.getState().navigation))
+          if (event.key === 'Escape' && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') navigateTo(back(useNavigationStore.getState().navigation))
           const key = event.key.toLowerCase()
           if (key !== 'd' && key !== 'u') return
           const layer = key === 'd' ? overlay : ui
@@ -77,12 +107,14 @@ export default function ProductionMap() {
         window.addEventListener('keydown', onKey)
       }
       if (tools && session && calibration.current) {
-        controls = tools.bindCameraCalibration(scene, host.current!, calibration.current, session)
+        controls = tools.bindCameraCalibration(scene, host.current!, calibration.current, session, content.current!, block.invalidate)
       }
       cleanup = () => {
         controls?.dispose()
         session?.dispose()
         unsubscribe()
+        unsubscribeExplore()
+        block.dispose()
         window.removeEventListener('popstate', onPopState)
         if (onKey) window.removeEventListener('keydown', onKey)
         scene.dispose()
@@ -94,10 +126,12 @@ export default function ProductionMap() {
 
   return <main className="production-orchestra-map" aria-label="Orchestra map">
     <div ref={artwork} className="production-orchestra-artwork" aria-hidden="true" />
-    <div ref={host} className="production-orchestra-map__canvas" />
+    <div ref={host} className="production-orchestra-map__canvas" inert={Boolean(experience)} />
+    <div ref={content} className="production-map-content" inert={Boolean(experience)} hidden />
+    {experience && <Suspense fallback={null}><ExploreScreen key={experience.instrumentId} experience={experience} /></Suspense>}
     {import.meta.env.DEV && <div ref={calibration} className="map-camera-calibration" hidden>
       <output data-camera-readout />
-      <span>C toggle · R reset · E copy · Shift+E download · Shift+R reset all</span>
+      <span>C toggle · P preview · R reset · E copy · Shift+E download · Shift+R reset all</span>
       <span data-camera-persistence />
       <span role="status" data-camera-status />
       <textarea hidden readOnly aria-label="Exported camera JSON" rows={10} />

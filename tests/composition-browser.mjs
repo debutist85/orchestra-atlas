@@ -175,7 +175,12 @@ try {
     const point = { x: 512, y: 380 }
     await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...point, button: 'left', clickCount: 1 })
     await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 520, y: 384, button: 'left', buttons: 1 })
-    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 520, y: 384, button: 'left', clickCount: 1 })
+    await until(`window.phaseOneFrame().selection[0] > ${beforeCalibration.selection[0] + 7}`, 'The drag did not start')
+    await evaluate(`document.querySelector('.production-orchestra-map__canvas canvas')
+      .dispatchEvent(new PointerEvent('lostpointercapture', { bubbles: true, pointerId: 1 }))`)
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 532, y: 386, button: 'left', buttons: 1 })
+    await until(`window.phaseOneFrame().selection[0] > ${beforeCalibration.selection[0] + 19}`, 'The same drag did not continue')
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 532, y: 386, button: 'left', clickCount: 1 })
     await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...point, deltaX: 0, deltaY: 100 })
     await wait(400)
     assert.equal(await evaluate('location.pathname'), '/brass/horn')
@@ -185,7 +190,25 @@ try {
     assert.deepEqual(calibrated.virtual, beforeCalibration.virtual)
     await press('e')
     const json = await until("document.querySelector('.map-camera-calibration textarea').value", 'No camera export was generated')
-    assert.deepEqual(Object.keys(JSON.parse(json).instruments.horn.landscape.camera).sort(), ['x', 'y', 'zoom'])
+    assert.ok(['x', 'y', 'zoom'].every(key => key in JSON.parse(json).instruments.horn.landscape.camera))
+    assert.ok(JSON.parse(json).instruments.horn.landscape.illustration)
+    const contentPoint = await until(`(() => {
+      const block = document.querySelector('.map-composition-content');
+      if (!block) return null;
+      const rect = block.getBoundingClientRect();
+      return { x: Math.max(12, Math.min(innerWidth - 12, rect.x + rect.width / 2)), y: Math.max(12, Math.min(innerHeight - 12, rect.y + rect.height / 2)) };
+    })()`, 'Content block did not mount')
+    const cameraBeforeBlockDrag = await evaluate('window.phaseOneFrame().selection')
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...contentPoint, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: contentPoint.x + 14, y: contentPoint.y + 6, button: 'left', buttons: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: contentPoint.x + 14, y: contentPoint.y + 6, button: 'left', clickCount: 1 })
+    const contentOverride = await until(`JSON.parse(localStorage.getItem('orchestra-atlas.camera-calibration.v1') ?? '{}').instruments?.horn?.landscape?.content`, 'Content position did not autosave')
+    assert.ok(Number.isFinite(contentOverride.x) && Number.isFinite(contentOverride.y))
+    assert.deepEqual(await evaluate('window.phaseOneFrame().selection'), cameraBeforeBlockDrag)
+    await press('e')
+    await until(`JSON.parse(document.querySelector('.map-camera-calibration textarea').value)
+      .instruments.horn.landscape.content.x === ${contentOverride.x}`, 'Content override was not exported')
+    await evaluate('document.activeElement?.blur()')
     await evaluate('document.activeElement?.blur()')
     await press('Escape')
     await until("location.pathname === '/brass' && window.phaseOneFrame().focus === 'brass'", 'Calibration did not navigate to the parent')
@@ -198,7 +221,9 @@ try {
       Math.abs(value - ${JSON.stringify(calibrated.selection)}[i]) < .02)`, 'Revisiting did not restore the adjustment')
     await press('c')
     const persisted = await evaluate("JSON.parse(localStorage.getItem('orchestra-atlas.camera-calibration.v1')).instruments.horn.landscape.camera")
-    assert.deepEqual(persisted, JSON.parse(json).instruments.horn.landscape.camera)
+    const { x, y, zoom, maxZoom } = JSON.parse(json).instruments.horn.landscape.camera
+    assert.deepEqual(persisted, { x, y, zoom })
+    assert.equal(maxZoom, 4.5)
     await page.send('Page.reload')
     await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Reload did not restore the map')
     await press('d')
@@ -210,12 +235,47 @@ try {
     })()`, 'Reloaded map did not use the saved configuration')
     await press('c')
     await until("!document.querySelector('.map-camera-calibration').hidden && document.querySelector('[data-camera-readout]').textContent.includes('modified')", 'Calibration did not reopen')
+    assert.deepEqual(await evaluate("JSON.parse(localStorage.getItem('orchestra-atlas.camera-calibration.v1')).instruments.horn.landscape.content"), contentOverride)
     await press('r')
     await until(`['x', 'y', 'width', 'height'].every((name, i) =>
       Math.abs(Number(${selection}.getAttribute(name)) - ${JSON.stringify(beforeCalibration.selection)}[i]) < .02)`,
     'Reset did not restore the authored pose')
     await press('c')
     assert.ok(await evaluate("document.querySelector('.map-camera-calibration').hidden"))
+    const pin = "document.querySelector('.map-content-actions button[aria-pressed]')"
+    await until(`Boolean(${pin})`, 'Instrument pin action unavailable')
+    await evaluate(`${pin}.click()`)
+    await until(`${pin}.getAttribute('aria-pressed') === 'true'`, 'Instrument pin action did not update membership')
+    await evaluate(`document.querySelector('.map-content-actions button[aria-label^="Explore"]').click()`)
+    await until("location.pathname === '/brass/horn/explore' && Boolean(document.querySelector('.atlas-explore-back'))", 'Explore action did not open the inspector')
+    await evaluate("document.querySelector('.atlas-explore-back').click()")
+    await until("location.pathname === '/brass/horn'", 'Explore did not restore the map selection')
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+    const goTo = path => evaluate(`history.pushState(null, '', '${path}'); window.dispatchEvent(new PopStateEvent('popstate'))`)
+    const contentSizing = title => until(`(() => {
+      const section = document.querySelector('.map-composition-content');
+      const heading = section?.querySelector('h1');
+      if (heading?.textContent !== ${JSON.stringify(title)}) return null;
+      return [parseFloat(getComputedStyle(heading).fontSize),
+        section.querySelector('.circular-action').getBoundingClientRect().width];
+    })()`, `Content sizing unavailable for ${title}`)
+    let shared
+    for (const [path, name] of [['/brass/horn', 'Horn'], ['/strings/cello', 'Cello'],
+      ['/strings/viola', 'Viola'], ['/woodwinds/clarinet', 'Clarinet'], ['/strings', 'Strings']]) {
+      await goTo(path)
+      await wait(250)
+      const sizes = await contentSizing(name)
+      shared ??= sizes
+      sizes.forEach((value, i) => assert.ok(Math.abs(value - shared[i]) < .02))
+    }
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 360, height: 320, deviceScaleFactor: 1, mobile: false })
+    await until("Number(document.querySelector('.production-orchestra-map__guides rect').getAttribute('width')) === 359", 'Narrow title viewport unavailable')
+    await goTo('/brass/horn')
+    const short = await contentSizing('Horn')
+    await goTo('/percussion/unpitched-percussion')
+    const long = await contentSizing('Unpitched percussions')
+    assert.ok(long[0] < short[0] && long[0] >= 20, `Expected title reduction: short ${short}, long ${long}`)
+    assert.equal(long[1], short[1])
     console.log('Passed production framing, authored illustrations, picking, and camera calibration.')
 
   } else {

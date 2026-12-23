@@ -110,6 +110,7 @@ export class OrchestraScene {
   readonly #renderProjectionScale = new THREE.Matrix4()
   readonly #mapOnly: boolean
   #mapFrame?: MapFrame
+  #calibrationOpacity?: ReadonlyMap<string, number>
   #mapCalibration?: (frame: MapFrame, position: THREE.Vector3) => boolean
   #mapArtwork?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
   #mapDebug?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
@@ -483,7 +484,7 @@ export class OrchestraScene {
       const sectionId = hit.object.userData.sectionId as OrchestraSectionId
       if (hit.instanceId === undefined || this.#state[sectionId].opacity < 0.01) continue
       const nodeId = hit.object.userData.nodeIds[hit.instanceId] as string
-      if ((this.#suppression.get(nodeId) ?? 1) <= .01) continue
+      if (((import.meta.env.DEV ? this.#calibrationOpacity?.get(nodeId) : undefined) ?? this.#suppression.get(nodeId) ?? 1) <= .01) continue
       return { nodeId, sectionId }
     }
     return null
@@ -1135,6 +1136,7 @@ export class OrchestraScene {
       if (value.focused && !composition && !this.#mapOnly) Object.assign(value.target, value.values)
     }
     this.#navigation = state
+    if (import.meta.env.DEV && this.#mapCalibration) this.#updateCalibrationOpacity()
     this.#labelLayoutDirty = true
     this.#updateNodeSemanticStates()
     this.#mapHoveredInstrument = undefined
@@ -1378,10 +1380,18 @@ export class OrchestraScene {
     return Math.min(1, composition.settings.selectionScale * (Number(composition.art?.sections.focus.zoom) || 1))
   }
 
+  #updateCalibrationOpacity() {
+    this.#calibrationOpacity = undefined
+    if (!import.meta.env.DEV || !this.#mapCalibration || this.#navigation.level === 'orchestra') return
+    const active = new Set(nodesForTarget(this.#positions, this.#navigation))
+    this.#calibrationOpacity = new Map(this.#positions.filter(node => !active.has(node)).map(node => [node.id, 0]))
+  }
+
   setMapCalibration(draw?: (frame: MapFrame, position: THREE.Vector3) => boolean) {
     if (!import.meta.env.DEV) return
     this.#motion.finish()
     this.#mapCalibration = draw
+    this.#updateCalibrationOpacity()
     this.#applyResizedFocus(this.#resizedWidth, this.#resizedHeight)
     if (draw && this.#mapFrame) draw(this.#mapFrame, this.#camera.position)
     this.#scheduleFrame()
@@ -1771,7 +1781,7 @@ export class OrchestraScene {
     let best: typeof candidates[number] | undefined
     let bestDistance = Infinity
     for (const node of candidates) {
-      if ((this.#suppression.get(node.id) ?? 1) <= .01) continue
+      if (((import.meta.env.DEV ? this.#calibrationOpacity?.get(node.id) : undefined) ?? this.#suppression.get(node.id) ?? 1) <= .01) continue
       const distance = node.point.distanceTo(this.#pointerPoint) - node.radius
       if (distance <= padding && distance < bestDistance) {
         bestDistance = distance
@@ -1789,7 +1799,7 @@ export class OrchestraScene {
     let bestSection: OrchestraSectionId | null = null
     let bestDistance = Infinity
     for (const node of this.#sectionHoverNodes) {
-      if ((this.#suppression.get(node.id) ?? 1) <= .01) continue
+      if (((import.meta.env.DEV ? this.#calibrationOpacity?.get(node.id) : undefined) ?? this.#suppression.get(node.id) ?? 1) <= .01) continue
       const distance = node.point.distanceTo(point) - node.radius
       if (distance <= padding && distance < bestDistance) {
         bestDistance = distance
@@ -1989,6 +1999,7 @@ export class OrchestraScene {
     if (this.#lastFrameTime !== null) this.#trackAdaptiveQuality(time - this.#lastFrameTime, interval)
     this.#lastFrameTime = time
     this.#updateSuppression()
+    const opacity = (import.meta.env.DEV ? this.#calibrationOpacity : undefined) ?? this.#suppression
     if (this.#activitySource) {
       const sample = this.#activitySource()
       if (sample.epoch !== this.#activityEpoch) {
@@ -2179,7 +2190,7 @@ export class OrchestraScene {
       const family = sectionFamily(id)
       const rootHighlighted = this.#navigation.level === 'orchestra' && !!family
         && (idleHighlightFamily === family || [...this.#hoveredSections].some(section => sectionFamily(section) === family))
-      stateChanging = (this.#liquidNodes.get(id)?.update(delta, state, reducedMotion, this.#audibleActivity, this.#navigation, rootHighlighted, wavingInstrument ?? undefined, this.#composition?.settings.inactiveOpacity, this.#suppression) ?? false) || stateChanging
+      stateChanging = (this.#liquidNodes.get(id)?.update(delta, state, reducedMotion, this.#audibleActivity, this.#navigation, rootHighlighted, wavingInstrument ?? undefined, this.#composition?.settings.inactiveOpacity, opacity) ?? false) || stateChanging
       if (legacyIdleEnabled) this.#sectionMaterials.get(id)?.setTime(this.#materialTime, amount)
       const ghosts = this.#ghosts.get(id)
       if (ghosts) {
@@ -2189,7 +2200,7 @@ export class OrchestraScene {
           const node = group.nodes[index]
           ghosts.lives[index] = ghostLiveWeight(
             node, this.#navigationFocus.get(node.id)?.value ?? 1, state.emphasis, interaction,
-          ) * (node.instrument === wavingInstrument ? 1 - waveWeight : 1) * (this.#suppression.get(node.id) ?? 1)
+          ) * (node.instrument === wavingInstrument ? 1 - waveWeight : 1) * (opacity.get(node.id) ?? 1)
           ghosts.focuses[index] = this.#ghostFocusForNode(node)
         }
         // setActivity must run every frame regardless of stateChanging so far —

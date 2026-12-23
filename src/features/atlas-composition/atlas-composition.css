@@ -176,33 +176,7 @@ html:has(.atlas-viewport), body:has(.atlas-viewport) {
 .atlas-tuner label { display: block; margin-top: 0.3rem; }
 .atlas-tuner input[type='range'] { display: block; width: 100%; }
 
-.atlas-map-layer, .atlas-explore-screen { position: absolute; inset: 0; }
-.atlas-explore-screen {
-  --stage-background: var(--color-canvas);
-  --map-chrome-height: 44px;
-  --map-footer-height: var(--atlas-playback-height, 0px);
-  z-index: 5;
-  background: var(--stage-background);
-}
-.atlas-explore-screen > .instrument-explore { visibility: visible; pointer-events: auto; opacity: 1; }
-.atlas-explore-screen :is(.instrument-explore__model, .instrument-explore__chrome, [data-explore-entry]) { opacity: 1; transform: none; }
-.atlas-explore-back {
-  position: absolute;
-  z-index: 5;
-  top: 0;
-  left: 0.5rem;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.4em;
-  min-height: 44px;
-  padding-inline: 0.5rem;
-  color: var(--color-ivory);
-  cursor: pointer;
-}
-.atlas-explore-back:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
-.atlas-explore-status { position: absolute; inset: 50% 0 auto; z-index: 6; text-align: center; pointer-events: none; }
-
-/* Landscape chrome stays in canvas CSS pixels independently of map zoom. */
+.atlas-map-layer, /* Landscape chrome stays in canvas CSS pixels independently of map zoom. */
 [data-orientation='landscape'] .atlas-ensemble h2,
 [data-orientation='landscape'] .atlas-ensemble button { font-size: clamp(0.75rem, 0.85cqw, 0.8rem); }
 [data-orientation='landscape'] .atlas-transport .playback__progress { height: 44px; }

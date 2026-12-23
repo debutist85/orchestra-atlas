@@ -1,3 +1,4 @@
+import './explore-screen.css'
 import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { useAnatomyStore } from '../../store/anatomy-store'
 import { useExperienceStore } from '../../store/experience-store'
