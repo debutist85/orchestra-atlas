@@ -80,7 +80,10 @@ export default function ProductionMap() {
       <rect stroke="#73aaff" strokeDasharray="6 4" />
       <rect stroke="#75df9c" strokeDasharray="6 4" />
       <rect stroke="#f3bd68" strokeDasharray="6 4" />
-      <path stroke="#fff" />
+      <rect stroke="#c197e8" strokeDasharray="4 4" />
+      <rect stroke="#c197e8" strokeDasharray="4 4" />
+      <path data-playback-outline stroke="#e9a1ad" strokeDasharray="4 4" />
+      <path data-camera-target stroke="#fff" />
     </svg>}
     {import.meta.env.DEV && <div ref={placeholders} className="map-debug-ui" data-hidden="" aria-hidden="true">
       <div data-placeholder="ensemble">

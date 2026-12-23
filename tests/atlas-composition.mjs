@@ -143,7 +143,10 @@ try {
       const args = [width, height, config.camera.fov, config.camera.desktopOccupancy, nodes, group, target]
       const frame = frameMap(...args)
       assert.deepEqual(frameMap(...args), frame)
-      assert.deepEqual(frame.virtual, cinematicViewport(width, height))
+      assert.ok(Math.abs(frame.virtual.y + frame.virtual.height - frame.playback.y) < 1e-8)
+      const nominal = cinematicViewport(width, frame.playback.y)
+      assert.equal(frame.virtual.width, nominal.width)
+      assert.equal(frame.virtual.height, nominal.height)
       assert.ok(Math.abs(frame.bounds.width / frame.bounds.height -
         (group.right - group.left) / (group.top - group.bottom)) < 1e-8)
       const { safe, bounds } = frame

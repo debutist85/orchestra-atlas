@@ -98,8 +98,9 @@ try {
     for (const [width, height] of [[2520, 1080], [1920, 1080], [1440, 900], [1024, 768], [390, 844]]) {
       await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       const sample = await until(`window.phaseOneFrame().viewport[2] === ${width - 1} && window.phaseOneFrame()`, 'Resize did not update debug bounds')
-      const expectedWidth = width <= height ? width : Math.min(width, height * 2.39)
-      const expectedHeight = width <= height ? height : Math.min(height, Math.max(width / 2.39, height * .88))
+      const availableHeight = height - 52.8
+      const expectedWidth = width <= height ? width : Math.min(width, availableHeight * 2.39)
+      const expectedHeight = width <= height ? availableHeight : Math.min(availableHeight, Math.max(width / 2.39, availableHeight * .88))
       assert.deepEqual(sample.canvas, [0, 0, width, height])
       assert.ok(Math.abs(sample.virtual[2] - expectedWidth) < .01 && Math.abs(sample.virtual[3] - expectedHeight) < .01)
       const placeholders = await evaluate(`[...document.querySelectorAll('[data-placeholder]')].map(element => {
@@ -108,11 +109,12 @@ try {
       })`)
       const [[ex, ey, ew], [px, py, pw, ph]] = placeholders
       const [vx, vy, vw, vh] = sample.virtual
-      assert.ok(Math.abs(px - vx) < .03 && Math.abs(pw - vw) < .03 && Math.abs(py + ph - vy - vh) < .03)
+      assert.ok(Math.abs(px) < .03 && Math.abs(pw - width) < .03 && Math.abs(py + ph - height) < .03 && Math.abs(py - vy - vh) < .03)
       assert.ok(width <= height ? Math.abs(ey - vy) < .03 : Math.abs(ex + ew - vx - vw) < .03)
       assert.equal(sample.controls, 0)
       const [x, y, w, h] = sample.selection
       const [sx, sy, sw, sh] = sample.safe
+      assert.ok(Math.abs(sx + sw / 2 - width / 2) < .1)
       assert.ok(x >= sx - .1 && y >= sy - .1 && x + w <= sx + sw + .1 && y + h <= sy + sh + .1)
     }
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false })

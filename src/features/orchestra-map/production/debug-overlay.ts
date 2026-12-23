@@ -3,8 +3,9 @@ import type { MapFrame } from './framing'
 import type { Rect } from '../utils/composition'
 
 export function bindFramingGuides(svg: SVGSVGElement) {
-  const [viewport, virtual, safe, selection] = svg.querySelectorAll('rect')
-  const target = svg.querySelector('path')!
+  const [viewport, virtual, safe, selection, ensemble, mirror] = svg.querySelectorAll('rect')
+  const target = svg.querySelector<SVGPathElement>('[data-camera-target]')!
+  const playbackOutline = svg.querySelector<SVGPathElement>('[data-playback-outline]')!
   const setRect = (element: SVGRectElement, rect: Rect) => {
     element.setAttribute('x', String(rect.x))
     element.setAttribute('y', String(rect.y))
@@ -20,6 +21,13 @@ export function bindFramingGuides(svg: SVGSVGElement) {
       setRect(viewport, { x: .5, y: .5, width: frame.viewport.width - 1, height: frame.viewport.height - 1 })
       setRect(virtual, frame.virtual)
       setRect(safe, frame.safe)
+      setRect(ensemble, frame.ensemble)
+      const { x, y, width, height } = frame.playback
+      const { x: left, width: sharedWidth } = frame.virtual
+      playbackOutline.setAttribute('d',
+        `M${left} ${y}H${x}V${y + height}H${x + width}V${y}H${left + sharedWidth}`)
+      mirror.style.display = frame.mirroredEnsemble ? '' : 'none'
+      if (frame.mirroredEnsemble) setRect(mirror, frame.mirroredEnsemble)
       svg.dataset.focus = frame.navigation.level === 'orchestra' ? '/' :
         frame.navigation.level === 'family' ? frame.navigation.familyId : frame.navigation.instrumentId
     }

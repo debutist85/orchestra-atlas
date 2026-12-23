@@ -5,39 +5,61 @@ import { compositionDefaults, compositionRects, fitComposition, groupBounds, typ
 import type { NavigationState } from '../utils/navigation'
 
 // Match the experimental transport's 3.3rem reservation at the default root size.
-export const mapReservations: Insets = { left: 0, right: 0, top: 0, bottom: 52.8 }
+const playbackTouchTarget = 44
+const playbackBottomMargin = 8.8
 
 export function frameMap(
   width: number, height: number, fov: number, occupancy: number, nodes: OrchestraPosition[],
-  selected: NonNullable<ReturnType<typeof groupBounds>>, navigation: NavigationState, insets = mapReservations,
+  selected: NonNullable<ReturnType<typeof groupBounds>>, navigation: NavigationState, deviceInsets: Insets = { left: 0, right: 0, top: 0, bottom: 0 },
+  glowBounds = selected,
 ) {
   const viewport = { x: 0, y: 0, width, height }
-  const virtual = cinematicViewport(width, height)
   const portrait = width <= height
   const root = navigation.level === 'orchestra'
-  const composition = { settings: compositionDefaults, portrait, reserved: !root, insets }
-  const { stage, padded, ensemble, safe } = compositionRects(virtual.width, virtual.height, composition)
+  const playbackHeight = Math.min(height - 1, playbackTouchTarget + playbackBottomMargin + deviceInsets.bottom)
+  const playback = { x: 0, y: height - playbackHeight, width, height: playbackHeight }
+  const fitViewport = portrait ? cinematicViewport(width, height) : cinematicViewport(width, playback.y)
+  const virtual = { ...fitViewport, height: Math.min(fitViewport.height, playback.y),
+    y: playback.y - Math.min(fitViewport.height, playback.y) }
+  const rects = (frameHeight: number) => {
+    const top = playback.y - frameHeight
+    const side = Math.min((virtual.width - 1) / 2,
+      Math.max(0, Math.max(deviceInsets.left, deviceInsets.right) - virtual.x))
+    const insets = {
+      left: side, right: side,
+      top: Math.min(frameHeight - 1, Math.max(0, deviceInsets.top - top)),
+      bottom: 0,
+    }
+    insets.bottom = Math.min(insets.bottom, frameHeight - insets.top - 1)
+    return compositionRects(virtual.width, frameHeight, { settings: compositionDefaults, portrait, reserved: true, insets })
+  }
+  const { stage, padded, ensemble } = rects(virtual.height)
   const preferredHeight = portrait ? virtual.height : Math.min(virtual.height, virtual.width / CINEMATIC_ASPECT_RATIO)
-  const availableHeight = Math.max(1, preferredHeight - insets.bottom)
+  const preferred = rects(preferredHeight)
+  const availableHeight = preferred.safe.height
   const overview = cameraFocus(nodes, { level: 'orchestra' }, virtual.width / availableHeight, fov,
     virtual.width, availableHeight, occupancy)
   const overviewDistance = (overview.position.z - overview.center.z) * preferredHeight / availableHeight
   const maxZoom = root ? 1 : compositionDefaults.maxZoom
   const selectionScale = root ? 1 : compositionDefaults.selectionScale
   const mayExpand = preferredHeight < virtual.height - .02
-  const preferred = mayExpand && compositionRects(virtual.width, preferredHeight, composition)
-  const fixed = preferred && fitComposition(selected, preferred.stage, preferred.padded, fov, overviewDistance, maxZoom, selectionScale)
+  const fixed = mayExpand && fitComposition(glowBounds, preferred.stage, preferred.padded, fov, overviewDistance, maxZoom, selectionScale)
   // Use extra height to zoom while retaining selected nodes inside the safe area.
-  const preferredDistance = fixed && preferred
+  const preferredDistance = fixed
     ? (fixed.position[2] - selected.depth) * virtual.height / preferredHeight * preferred.padded.height / padded.height
     : undefined
-  const fit = fitComposition(selected, stage, padded, fov, overviewDistance * virtual.height / preferredHeight,
+  const fit = fitComposition(glowBounds, stage, padded, fov, overviewDistance * virtual.height / preferredHeight,
     maxZoom, selectionScale, undefined, undefined, undefined, preferredDistance)
   const shift = (rect: Rect) => ({ ...rect, x: rect.x + virtual.x, y: rect.y + virtual.y })
-  // The actual projection uses the same focal pixels as the centered virtual frame.
+  // Translate the planar camera so the virtual center projects at its viewport position.
   const renderFov = 2 * Math.atan(Math.tan(fov * Math.PI / 360) * height / virtual.height) * 180 / Math.PI
+  const pixelsPerWorldUnit = virtual.height / (2 * Math.tan(fov * Math.PI / 360) * (fit.position[2] - glowBounds.depth))
+  const offsetY = (virtual.y + virtual.height / 2 - height / 2) / pixelsPerWorldUnit
+  fit.position[1] += offsetY
+  fit.center[1] += offsetY
   return { viewport, virtual, safe: shift(padded), selected, navigation, renderFov,
-    ensemble: shift(ensemble), playback: shift({ x: 0, y: safe.y + safe.height, width: stage.width, height: stage.height - safe.y - safe.height }),
+    ensemble: shift(ensemble), playback,
+    mirroredEnsemble: portrait ? null : { ...ensemble, x: width - virtual.x - ensemble.x - ensemble.width, y: virtual.y + ensemble.y },
     position: fit.position, center: fit.center, bounds: shift(fit.bounds) }
 }
 

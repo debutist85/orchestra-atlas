@@ -111,7 +111,7 @@ export class OrchestraScene {
   readonly #mapOnly: boolean
   #mapFrame?: MapFrame
   #mapDebug?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
-  readonly #mapGroupBounds = new Map<string, NonNullable<ReturnType<typeof groupBounds>>>()
+  readonly #mapGroupBounds = new Map<string, { nodes: NonNullable<ReturnType<typeof groupBounds>>; glow: NonNullable<ReturnType<typeof groupBounds>> }>()
   #renderWidth = 0
   #renderHeight = 0
   readonly #renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true })
@@ -1387,12 +1387,20 @@ export class OrchestraScene {
       const key = navigationPath(this.#navigation)
       let bounds = this.#mapGroupBounds.get(key)
       if (!bounds) {
-        bounds = groupBounds(nodesForTarget(this.#positions, this.#navigation)) ?? undefined
-        if (bounds) this.#mapGroupBounds.set(key, bounds)
+        const nodes = nodesForTarget(this.#positions, this.#navigation)
+        const geometry = groupBounds(nodes)
+        const glow = groupBounds(nodes, 1.35)
+        if (geometry && glow) {
+          bounds = { nodes: geometry, glow }
+          this.#mapGroupBounds.set(key, bounds)
+        }
       }
       if (bounds) {
+        const style = getComputedStyle(this.#container)
+        const inset = (edge: string) => parseFloat(style.getPropertyValue(`--map-safe-${edge}`)) || 0
+        const safe = { left: inset('left'), right: inset('right'), top: inset('top'), bottom: inset('bottom') }
         const frame = frameMap(width, height, this.#config.camera.fov, this.#config.camera.desktopOccupancy,
-          this.#positions, bounds, this.#navigation)
+          this.#positions, bounds.nodes, this.#navigation, safe, bounds.glow)
         this.#mapFrame = frame
         this.#camera.fov = frame.renderFov
         this.#camera.updateProjectionMatrix()
