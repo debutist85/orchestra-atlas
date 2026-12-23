@@ -202,7 +202,7 @@ DEV geometry tools: press `D` or open `?debug=true`.
 
 ## Production Phase 1
 
-The default application renders the full-viewport map and its orchestra, family, and instrument camera levels. The map uses the shared seating data, radius-aware world bounds, and a centered virtual frame. The camera reserves the experimental transport and ensemble areas before fitting selected nodes. The virtual or reserved bounds never clip WebGL. Navigation uses the existing node targets and history paths.
+The default application renders the full-viewport map and its orchestra, family, and instrument camera levels. The full-orchestra view displays “Orchestra Atlas” as its main heading, using the legacy two-line identity. It sits at the upper left in landscape and centered in the gap between Personal Ensemble and the top of the constellation in portrait. It fades with camera travel between the full orchestra and a group, or switches immediately under reduced motion. The map uses the shared seating data, radius-aware world bounds, and a centered virtual frame. The camera reserves the experimental transport and ensemble areas before fitting selected nodes. The virtual or reserved bounds never clip WebGL. Navigation uses the existing node targets and history paths.
 
 In development, press **D** to display the actual viewport, virtual frame, safe bounds, projected selection, and camera target. **Escape** goes to the parent group. The optional Composition Editor and its preview retain the experimental artwork and interface for later phases. The exported definitions are preserved. Phase 1 fits the nodes plus reserved areas, so it can land at a different zoom than a preview with captions.
 

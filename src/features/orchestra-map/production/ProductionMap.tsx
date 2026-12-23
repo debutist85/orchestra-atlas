@@ -3,11 +3,13 @@ import { instrumentExperience } from '../../instrument-explorer/content/explorab
 import { bindCompositionContent } from './CompositionContent'
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react'
 import { navigateTo, useNavigationStore } from '../../../store/navigation-store'
+import { OrchestraTitle } from '../components/OrchestraTitle'
 import { orchestraSceneConfig } from '../config'
 import { back, sameNavigation } from '../utils/navigation'
 import { historyMode, navigationPath, parseNavigationPath } from '../utils/navigation-path'
 import { bindFramingGuides, bindUIPlaceholders } from './debug-overlay'
 import { bindIllustrations } from './illustrations'
+import type { MapFrame } from './framing'
 import './production-map.css'
 
 const ExploreScreen = lazy(() => import('../../atlas-composition/ExploreScreen'))
@@ -18,6 +20,8 @@ export default function ProductionMap() {
   const calibration = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const navigation = useNavigationStore(state => state.navigation)
+  const title = useRef<HTMLHeadingElement>(null)
+  const initiallyHideTitle = useRef(navigation.level !== 'orchestra').current
   const exploring = useExperienceStore(state => state.experienceMode === 'explore')
   const experience = exploring ? instrumentExperience(navigation) : undefined
   const artwork = useRef<HTMLDivElement>(null)
@@ -43,7 +47,31 @@ export default function ProductionMap() {
       const illustrations = bindIllustrations(artwork.current!)
       const block = bindCompositionContent(content.current!, () => scene.refreshMapCaptionFrame())
       scene.setMapCaptionMeasurement(block.measure)
+      const heading = title.current!
+      let opacity = heading.hidden ? 0 : 1
+      let fromOpacity = opacity
+      let targetOpacity = opacity
+      let previousProgress = 1
+      let lastTitleFrame: MapFrame | undefined
       scene.setMapArtwork((frame, position, travelProgress) => {
+        if (frame !== lastTitleFrame && frame.navigation.level === 'orchestra' && frame.viewport.width <= frame.viewport.height) {
+          const ensembleBottom = frame.ensemble.y + frame.ensemble.height
+          const gap = Math.max(0, frame.bounds.y - ensembleBottom)
+          heading.style.setProperty('--portrait-title-center', `${ensembleBottom + gap / 2}px`)
+          // The two legacy lines occupy just under 1.6em together.
+          heading.style.setProperty('--portrait-title-size', `${gap / 1.6}px`)
+          lastTitleFrame = frame
+        }
+        const target = frame.navigation.level === 'orchestra' ? 1 : 0
+        if (target !== targetOpacity || travelProgress < previousProgress) fromOpacity = opacity
+        targetOpacity = target
+        previousProgress = travelProgress
+        const nextOpacity = fromOpacity + (target - fromOpacity) * travelProgress
+        if (nextOpacity !== opacity) {
+          opacity = nextOpacity
+          heading.style.opacity = String(opacity)
+          heading.hidden = opacity === 0
+        }
         illustrations.draw(frame, position, travelProgress)
         block.draw(frame, position)
       })
@@ -137,6 +165,8 @@ export default function ProductionMap() {
     <div ref={artwork} className="production-orchestra-artwork" aria-hidden="true" />
     <div ref={host} className="production-orchestra-map__canvas" inert={Boolean(experience)} />
     <div ref={content} className="production-map-content" inert={Boolean(experience)} hidden />
+    <h1 ref={title} className="production-orchestra-map__title" hidden={initiallyHideTitle}
+      aria-hidden={navigation.level !== 'orchestra'}><OrchestraTitle /></h1>
     {experience && <Suspense fallback={null}><ExploreScreen key={experience.instrumentId} experience={experience} /></Suspense>}
     {import.meta.env.DEV && <div ref={calibration} className="map-camera-calibration" hidden>
       <output data-camera-readout />

@@ -191,38 +191,6 @@
 .orchestra-prototype[data-ui-ready="true"] .map-context:not([data-traveling]) .map-identity-ink {
   animation: identity-city-lights 5s 750ms linear infinite;
 }
-@keyframes identity-city-lights {
-  0% {
-    color: hsl(230 40% 80%);
-    text-shadow:
-      -1em -0.125em 0.5em hsl(40 100% 60% / 0%),
-      1em 0.125em 0.5em hsl(200 100% 60% / 0%);
-  }
-  30% {
-    color: hsl(230 80% 90%);
-    text-shadow:
-      -0.5em -0.125em 0.25em hsl(40 100% 60% / 20%),
-      0.5em 0.125em 0.25em hsl(200 100% 60% / 35%);
-  }
-  40% {
-    color: hsl(230 100% 95%);
-    text-shadow:
-      -0.25em -0.125em 0.125em hsl(40 100% 60% / 20%),
-      0.25em 0.125em 0.125em hsl(200 100% 60% / 35%);
-  }
-  70% {
-    color: hsl(230 80% 90%);
-    text-shadow:
-      0.5em -0.125em 0.25em hsl(40 100% 60% / 20%),
-      -0.5em 0.125em 0.25em hsl(200 100% 60% / 35%);
-  }
-  100% {
-    color: hsl(230 40% 80%);
-    text-shadow:
-      1em -0.125em 0.5em hsl(40 100% 60% / 0%),
-      -1em 0.125em 0.5em hsl(200 100% 60% / 0%);
-  }
-}
 /* An instrument's name keeps the heading's own color through the pass;
    only the glow moves. !important because animated values otherwise win
    over normal declarations. */
@@ -361,15 +329,6 @@
   mask-size: 100% 100%;
 }
 
-.map-identity-shade {
-  text-shadow:
-    0 0 0.125em #000,
-    0 0 1em rgb(0 0 0 / 85%);
-}
-
-.map-identity-atlas {
-  letter-spacing: calc(var(--identity-tracking, 0px) + 0.24em);
-}
 .map-identity-targets button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .map-identity-targets { pointer-events: none; }
 .map-identity-targets button {

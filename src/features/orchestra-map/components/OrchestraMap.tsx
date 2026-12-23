@@ -1,3 +1,4 @@
+import { OrchestraTitle } from './OrchestraTitle'
 import { InstrumentActions } from './InstrumentActions'
 import { canExplore } from '../../instrument-explorer/content/explorable-instruments'
 import { designLength } from '../art-direction/space'
@@ -182,20 +183,14 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
     ? familyName(orchestraSceneConfig, state.familyId)
     : familyInstruments(orchestraSceneConfig, state.familyId).find(group => group.instrument === state.instrumentId)?.name
   const identityCaptionFor = (state: typeof canonicalNavigation) => {
-    const glyphs = () => state.level === 'orchestra'
-      ? <><span className="map-identity-orchestra block whitespace-nowrap">Orchestra</span>{' '}<span className="map-identity-atlas relative left-[0.12em] mt-[-0.12em] block text-[0.82em] leading-[0.9] font-normal text-inherit uppercase whitespace-nowrap opacity-82">Atlas</span></>
-      : state.level === 'instrument'
-        ? <span className="whitespace-nowrap [@media(orientation:portrait)]:whitespace-pre-line">{contextNameFor(state)?.replace(/\s+/, '\n')}</span>
-        : contextNameFor(state)
-    // The full-map identity uses a separate shadow layer.
+    if (state.level === 'orchestra') return <OrchestraTitle />
     const family = state.level === 'family' ? ' map-identity-caption--family' : ''
     const instrument = state.level === 'instrument' ? ' map-identity-ink--instrument' : ''
-    return (
-      <>
-        {state.level === 'orchestra' && <span className="map-identity-shade pointer-events-none absolute inset-0 z-0 text-transparent select-none" aria-hidden="true">{glyphs()}</span>}
-        <span className={`map-identity-ink relative z-[1] mix-blend-screen${family}${instrument}`}>{glyphs()}</span>
-      </>
-    )
+    return <span className={`map-identity-ink relative z-[1] mix-blend-screen${family}${instrument}`}>
+      {state.level === 'instrument'
+        ? <span className="whitespace-nowrap [@media(orientation:portrait)]:whitespace-pre-line">{contextNameFor(state)?.replace(/\s+/, '\n')}</span>
+        : contextNameFor(state)}
+    </span>
   }
   const instrumentActions = (state: NavigationState, profile: Orientation | undefined, art: ResolvedComposition | undefined,
     isPinned: boolean, departing = false) => {

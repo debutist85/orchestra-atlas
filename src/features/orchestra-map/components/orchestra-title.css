@@ -1,0 +1,42 @@
+.map-identity-shade {
+  text-shadow:
+    0 0 0.125em #000,
+    0 0 1em rgb(0 0 0 / 85%);
+}
+
+.map-identity-atlas {
+  letter-spacing: calc(var(--identity-tracking, 0px) + 0.24em);
+}
+
+@keyframes identity-city-lights {
+  0% {
+    color: hsl(230 40% 80%);
+    text-shadow:
+      -1em -0.125em 0.5em hsl(40 100% 60% / 0%),
+      1em 0.125em 0.5em hsl(200 100% 60% / 0%);
+  }
+  30% {
+    color: hsl(230 80% 90%);
+    text-shadow:
+      -0.5em -0.125em 0.25em hsl(40 100% 60% / 20%),
+      0.5em 0.125em 0.25em hsl(200 100% 60% / 35%);
+  }
+  40% {
+    color: hsl(230 100% 95%);
+    text-shadow:
+      -0.25em -0.125em 0.125em hsl(40 100% 60% / 20%),
+      0.25em 0.125em 0.125em hsl(200 100% 60% / 35%);
+  }
+  70% {
+    color: hsl(230 80% 90%);
+    text-shadow:
+      0.5em -0.125em 0.25em hsl(40 100% 60% / 20%),
+      -0.5em 0.125em 0.25em hsl(200 100% 60% / 35%);
+  }
+  100% {
+    color: hsl(230 40% 80%);
+    text-shadow:
+      1em -0.125em 0.5em hsl(40 100% 60% / 0%),
+      -1em 0.125em 0.5em hsl(200 100% 60% / 0%);
+  }
+}

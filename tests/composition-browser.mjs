@@ -354,6 +354,52 @@ try {
       window.orbOpacity = () => [...orbLights].flatMap(attribute =>
         Array.from({ length: attribute.count }, (_, i) => attribute.getW(i)));
     })()`)
+    const title = "document.querySelector('.production-orchestra-map__title')"
+    const titleAnimation = `getComputedStyle(${title}.querySelector('.map-identity-ink')).animationName`
+    assert.ok(await evaluate(`${title}.getBoundingClientRect().left < innerWidth / 5 &&
+      parseFloat(getComputedStyle(${title}).fontSize) >= 32`))
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 375, height: 667, deviceScaleFactor: 1, mobile: false })
+    await until(`innerWidth === 375 && Math.abs(${title}.getBoundingClientRect().left +
+      ${title}.getBoundingClientRect().width / 2 - innerWidth / 2) < 1`, 'The portrait title was not centered')
+    await until(`(async () => {
+      const { frameMap } = await import('/src/features/orchestra-map/production/framing.ts');
+      const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
+      const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
+      const { groupBounds, nodesForTarget } = await import('/src/features/orchestra-map/utils/composition.ts');
+      const nodes = createOrchestraPositions({ ...orchestraSceneConfig, showConductor: false });
+      const { camera } = orchestraSceneConfig;
+      const navigation = { level: 'orchestra' };
+      const selected = nodesForTarget(nodes, navigation);
+      const frame = frameMap(innerWidth, innerHeight, camera.fov, camera.desktopOccupancy, nodes, groupBounds(selected),
+        navigation, undefined, groupBounds(selected, 1.35));
+      const rect = ${title}.getBoundingClientRect();
+      const ensembleBottom = frame.ensemble.y + frame.ensemble.height;
+      return rect.top >= ensembleBottom - 1 && rect.bottom <= frame.bounds.y + 1 &&
+        Math.abs(rect.top - ensembleBottom - (frame.bounds.y - rect.bottom)) < 1;
+    })()`, 'The portrait title did not split the gap above the constellation evenly')
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 360, deviceScaleFactor: 1, mobile: false })
+    await until('innerWidth === 390 && innerHeight === 360', 'Landscape viewport unavailable')
+    assert.equal(await evaluate(titleAnimation), 'none')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await until(`${titleAnimation} === 'identity-city-lights'`, 'The legacy title animation did not start')
+    await evaluate(`(async () => {
+      const moduleUrl = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/gsap.js'))?.name;
+      const { gsap } = await import(moduleUrl);
+      const timeline = gsap.globalTimeline;
+      timeline.pause();
+      history.pushState(null, '', '/strings');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      timeline.time(timeline.time() + .43);
+    })()`)
+    await until(`! ${title}.hidden && Number(${title}.style.opacity) > .1 && Number(${title}.style.opacity) < .9`,
+      'The title did not fade during the zoom')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await until(`${title}.hidden && ${titleAnimation} === 'none'`, 'Reduced motion did not settle the title out of view')
+    await evaluate(`(async () => {
+      const moduleUrl = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/gsap.js'))?.name;
+      const { gsap } = await import(moduleUrl);
+      gsap.globalTimeline.resume();
+    })()`)
     const artworkSelector = '.production-orchestra-artwork__figure:not([hidden])'
     await goTo('/strings')
     await until(`Boolean(document.querySelector('${artworkSelector} img[src$="/strings.webp"]'))`, 'Strings illustration unavailable')
@@ -435,6 +481,7 @@ try {
         figures[0].querySelector('img')?.src.endsWith('/strings.webp');
     })()`), 'Reduced motion did not switch illustrations immediately')
     await goTo('/')
+    await until(`!${title}.hidden && Number(${title}.style.opacity) === 1`, 'The full-orchestra title did not return')
     await until('window.orbOpacity().length > 0 && window.orbOpacity().every(value => value > .99)',
       'Returning to the orchestra did not restore all nodes')
     console.log('Passed map DOM layers, caption Back, illustration crossfade, and inactive node visibility.')
@@ -458,7 +505,8 @@ try {
       const [viewport, virtual, safe, selection] = [...svg.querySelectorAll('rect')].map(rect =>
         ['x', 'y', 'width', 'height'].map(attribute => Number(rect.getAttribute(attribute))));
       return { canvas: [canvas.x, canvas.y, canvas.width, canvas.height], viewport, virtual, safe, selection,
-        focus: svg.dataset.focus, controls: document.querySelector('.production-orchestra-map').querySelectorAll('button, h1, img, footer, aside').length };
+        focus: svg.dataset.focus, headings: [...document.querySelectorAll('.production-orchestra-map h1')].map(heading => (heading.querySelector('.map-identity-ink') ?? heading).textContent),
+        controls: document.querySelector('.production-orchestra-map').querySelectorAll('button, img, footer, aside').length };
     }`)
     for (const [width, height] of [[2520, 1080], [1920, 1080], [1440, 900], [1024, 768], [390, 844]]) {
       await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
@@ -479,6 +527,7 @@ try {
         (width <= height ? Math.abs(vy - ey - ensembleHeight - (py - vy - vh)) < .03 : Math.abs(vy - (py - vy - vh)) < .03))
       assert.ok(width <= height ? Math.abs(ey) < .03 : Math.abs(ex + ew - vx - vw) < .03)
       assert.equal(sample.controls, 0)
+      assert.deepEqual(sample.headings, ['Orchestra Atlas'])
       const [x, y, w, h] = sample.selection
       const [sx, sy, sw, sh] = sample.safe
       assert.ok(Math.abs(sx + sw / 2 - width / 2) < .1)
