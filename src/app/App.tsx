@@ -7,6 +7,8 @@ import { isActivityReview, isLiquidOrbPreview, isStylePreview } from './entry-mo
 
 const ProductionExperience = lazy(() => import('./ProductionExperience').then(module => ({ default: module.ProductionExperience })))
 
+const InspectorLab = import.meta.env.DEV ? lazy(() => import('../dev/instrument-inspector/InspectorLab')) : null
+
 const AudioLab = import.meta.env.DEV ? lazy(() => import('../dev/audio-lab/AudioLab')) : null
 
 const StylePreview = import.meta.env.DEV
@@ -41,6 +43,7 @@ const mapExploration: MapExploration = {
 export function App() {
   if (import.meta.env.DEV) {
     const query = new URLSearchParams(location.search)
+    if (query.has('instrument-inspector') && InspectorLab) return <Suspense fallback={null}><InspectorLab /></Suspense>
     if (query.has('audio-engine') && AudioLab) return <Suspense fallback={null}><AudioLab /></Suspense>
     if (query.has('standalone-map')) return <ProductionMap />
     if (query.has('composition-editor') && CompositionEditor) return <Suspense fallback={null}><CompositionEditor /></Suspense>

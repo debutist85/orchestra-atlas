@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 import { instrumentExplorerConfig } from '../config'
 
 export type ToneMappingName = 'neutral' | 'aces'

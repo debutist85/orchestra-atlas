@@ -1,5 +1,5 @@
-import { useAnatomyStore } from '../anatomy/anatomy-store'
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import { useAnatomyStore } from '../inspector-session'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 import { demonstrationsFor, partAction } from '../content/technique'
 import { DemonstrationMedia } from './DemonstrationMedia'
 

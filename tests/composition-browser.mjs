@@ -10,6 +10,7 @@ import sharp from 'sharp'
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 let child, directory, browser, page, targetId
 const stage45DevRoutes = process.argv.includes('--stage-45-dev-routes')
+const stageFiveInspector = process.argv.includes('--stage-five-inspector')
 const stageFourAudio = process.argv.includes('--stage-four-audio')
 const stageThreeAudio = process.argv.includes('--stage-three-audio')
 const stageTwoModule = process.argv.includes('--stage-two-module')
@@ -64,7 +65,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -452,6 +453,77 @@ try {
       assert.equal(await evaluate("Boolean(document.querySelector('.production-orchestra-map'))"), false)
     }
     console.log('Relocated style preview, Liquid Orb study and activity review mounted at their existing URLs.')
+  } else if (stageFiveInspector) {
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['https://*'] })
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 760, deviceScaleFactor: 1, mobile: false })
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/instrument-inspector.html' })
+    const fixture = 'window.inspectorFixture'
+    const status = `${fixture}?.status.at(-1)?.[1]`
+    await until(`${status} === 'error'`, 'Public model error callback missing')
+    assert.deepEqual(await evaluate(`${fixture}.firstFrames`), [])
+    await evaluate(`${fixture}.failViolin = false; ${fixture}.stage.retry()`)
+    await until(`${status} === 'ready'`, 'Retry did not render a first frame')
+    assert.deepEqual(await evaluate(`${fixture}.firstFrames`), ['violin'])
+    assert.equal(await evaluate(`${fixture}.modelRequests.length`), 2)
+    await until(`${fixture}.stage?.getGeometry().settled && ${fixture}.draws > 0`, 'Renderer did not settle')
+    const draws = await evaluate(`${fixture}.draws`)
+    await wait(300)
+    assert.equal(await evaluate(`${fixture}.draws`), draws, 'Idle Inspector kept drawing')
+    const geometry = `${fixture}.stage?.getGeometry()`
+    await until(`${geometry}?.hotspots.some(point => point.id === 'Anchor_Bow' && point.interactionBounds)`, 'Visible marker geometry missing')
+    const bounds = await evaluate(`(() => {
+      const geometry = ${geometry}
+      const bow = geometry.hotspots.find(point => point.id === 'Anchor_Bow')
+      const origin = document.querySelector('.instrument-explore').getBoundingClientRect()
+      const target = document.querySelector('.instrument-anchor[aria-label=Bow]').getBoundingClientRect()
+      return { geometry, expected: { left: target.left - origin.left, top: target.top - origin.top, width: target.width, height: target.height }, bow }
+    })()`)
+    assert.ok(bounds.geometry.modelBounds.width > 0)
+    assert.deepEqual(bounds.bow.interactionBounds, bounds.expected)
+    assert.deepEqual(bounds.bow.markerBounds, bounds.expected)
+    assert.equal(bounds.expected.width, 44)
+    const hidden = bounds.geometry.hotspots.find(point => point.id === 'Anchor_Chinrest')
+    assert.deepEqual(hidden, { id: 'Anchor_Chinrest', visible: false, occluded: true, markerBounds: null, interactionBounds: null })
+    await evaluate(`document.querySelector('.instrument-anchor[aria-label=Bow]').click()`)
+    await until(`${geometry}?.selectedPartId === 'Anchor_Bow'`, 'Hotspot focus was not selected')
+    assert.equal(await evaluate(`${fixture}.stage.back()`), true)
+    assert.deepEqual(await evaluate(`${fixture}.selections`), ['Anchor_Bow', null])
+    assert.equal(await evaluate(`${fixture}.stage.back()`), false)
+    await evaluate(`window.firstInspectorCanvas = document.querySelector('canvas'); window.firstModelBounds = ${geometry}.modelBounds`)
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: false })
+    await evaluate(`${fixture}.render('violin', { width: 320, height: 740,
+      headerHeight: 52, playbackHeight: 36, safeArea: { top: 54, left: 8, right: 8, bottom: 38 },
+      contextualMap: { left: 47, top: 85, width: 80, height: 70 } })`)
+    await until(`document.querySelector('.instrument-explore')?.clientWidth === 320 &&
+      Math.abs(${geometry}?.modelBounds?.left - window.firstModelBounds.left) > 5`, 'Portrait geometry did not update')
+    assert.equal(await evaluate("document.querySelector('canvas') === window.firstInspectorCanvas"), true)
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.spatial-type')).paddingTop"), '54px')
+    assert.deepEqual(await evaluate(`${fixture}.firstFrames`), ['violin'])
+    await evaluate(`document.querySelector('.instrument-performance-trigger').click()`)
+    await until(`${fixture}.media.some(([, phase]) => phase === 'start')`, 'Performance intent missing')
+    await evaluate(`${fixture}.stage.back()`)
+    await until(`${fixture}.media.at(-1)?.[1] === 'end'`, 'Performance close did not release its intent')
+    assert.deepEqual(await evaluate(`${fixture}.media`), [['performance', 'start'], ['performance', 'end']])
+    await evaluate(`${fixture}.render('cello')`)
+    await until(`${fixture}.releaseCello && ${status} === 'loading'`, 'Replacement request did not start')
+    await evaluate(`${fixture}.render('violin')`)
+    await until(`${status} === 'ready' && ${fixture}.firstFrames.length === 2`, 'Cached violin did not render')
+    await evaluate(`${fixture}.releaseCello()`)
+    await wait(300)
+    assert.deepEqual(await evaluate(`${fixture}.firstFrames`), ['violin', 'violin'])
+    assert.equal(await evaluate(`${geometry}.selectedPartId`), null)
+    assert.equal(await evaluate("window.firstInspectorCanvas.isConnected"), false)
+    await evaluate("document.querySelector('.instrument-performance-trigger').click()")
+    await until(`${fixture}.media.at(-1)?.[1] === 'start'`, 'Remounted performance did not acquire an intent')
+    await evaluate(`${fixture}.dispose()`)
+    await until(`${fixture}.media.at(-1)?.[1] === 'end'`, 'Inspector disposal did not release its media intent')
+    await until(`!${fixture}.stage && !document.querySelector('canvas, .instrument-explore')`, 'Inspector did not dispose')
+    await evaluate(`${fixture}.render('violin')`)
+    await until(`${status} === 'ready' && ${fixture}.firstFrames.length === 3`, 'Inspector did not remount')
+    assert.equal(await evaluate(`${fixture}.modelRequests.length`), 3, 'Decoded cache was lost across mounts')
+    assert.equal(await evaluate(`performance.getEntriesByType('resource').some(({ name }) => name.includes('/modules/orchestra-map/') || name.includes('/modules/audio-engine/'))`), false)
+    console.log('Standalone Inspector passed error/retry, first frame, projection, portrait resize, media intents, stale replacement, disposal, remount, and module isolation.')
   } else if (stageFourAudio) {
     await installAudioFixture(true)
     await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false })
@@ -1407,6 +1479,10 @@ try {
       'Returning to the orchestra did not restore all nodes')
     console.log('Passed map DOM layers, caption Back, illustration crossfade, and inactive node visibility.')
   } else if (exploreTransition) {
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['*://*/audio/*', '*://*/assets/audio/*', '*://*/videos/*', '*://www.youtube-nocookie.com/*'] })
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' })
+    await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
     await page.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 520, deviceScaleFactor: 0.75, mobile: false })
     await goTo('/strings/violin')
     const explore = `document.querySelector('button[aria-label="Explore Violin"]')`

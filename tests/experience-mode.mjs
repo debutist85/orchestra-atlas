@@ -4,7 +4,7 @@ export async function verifyExperienceMode(server) {
   const { useExperienceStore } = await server.ssrLoadModule('/src/app/routing/experience-store.ts')
   const { useNavigationStore } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/navigation-store.ts')
   const { canExplore, instrumentExperience } = await server.ssrLoadModule('/src/modules/instrument-inspector/content/explorable-instruments.ts')
-  const { exploreLayout } = await server.ssrLoadModule('/src/modules/instrument-inspector/experience-motion.ts')
+  const { exploreLayout } = await server.ssrLoadModule('/src/app/transitions/experience-motion.ts')
   const { usePlaybackStore } = await server.ssrLoadModule('/src/components/playback-controls/playback-store.ts')
   const { instrumentCatalog } = await server.ssrLoadModule('/src/modules/orchestra-map/catalog.ts')
 

@@ -1,6 +1,4 @@
-// What the rest of the app uses from the explorer. Stores import the
-// content modules they need directly (content/), since those are data, not UI.
-export { InstrumentExplore } from './InstrumentExplore'
-export { ExperienceMotion } from './experience-motion'
-export { canExplore, instrumentExperience, violinExperience } from './content/explorable-instruments'
-export { resumeMainPlaybackAfterDemo } from './media/demo-playback-coordination'
+export { InstrumentInspector } from './InstrumentInspector'
+export type { InspectorGeometry, InspectorHandle, InspectorLayout, InspectorMediaIntent, InspectorStatus, InstrumentInspectorProps } from './inspector-contract'
+export { canExplore, instrumentExperience, instrumentExperienceFor, violinExperience } from './content/explorable-instruments'
+export type { InstrumentExperience } from './content/explorable-instruments'

@@ -1,15 +1,8 @@
 import { gsap } from 'gsap'
 import type { NavigationState } from '../navigation/navigation'
 
-export const navigationTiming = {
-  duration: 0.85, travelStart: 0.05, travelDuration: 0.76, travelEase: 'power2.inOut',
-  swap: 0.81, incomingResolve: 0.36, incomingDuration: 0.4,
-  controlsResolve: 0.83,
-  parallaxFraction: 0.012,
-} as const
-// How far a departing caption's letter spacing opens (em of its font size)
-// as it fades; an arriving caption contracts from the same amount.
-export const identityTrackingExpansionEm = 0.18
+import { navigationTiming, identityTrackingExpansionEm } from '../../../shared/utilities/navigation-timing'
+export { navigationTiming, identityTrackingExpansionEm } from '../../../shared/utilities/navigation-timing'
 const depth = { orchestra: 0, family: 1, instrument: 2 }
 export function motionDirection(from: NavigationState, to: NavigationState) {
   return depth[to.level] < depth[from.level] ? 'withdraw' : 'approach'

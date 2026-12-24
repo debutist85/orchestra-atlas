@@ -1,4 +1,4 @@
-import { instrumentDescriptions } from "../../orchestra-map/instrument-descriptions";
+import { instrumentDescriptions } from "../../../domain/instrument-descriptions";
 import {
   familyNames,
   instrumentCatalog,
@@ -302,6 +302,8 @@ const experiences = new Map<OrchestraInstrument, InstrumentExperience>(
     ];
   }),
 );
+
+export const instrumentExperienceFor = (id: OrchestraInstrument) => experiences.get(id);
 
 export const violinExperience = experiences.get("violin")!;
 

@@ -1,16 +1,17 @@
-import { pauseMainPlaybackForDemo, resumeMainPlaybackAfterDemo } from '../media/demo-playback-coordination'
 
 export type NodeAudioState = { id: string | null; playing: boolean; error: string | null }
 type Media = Pick<HTMLAudioElement, 'src' | 'preload' | 'currentTime' | 'duration' | 'ended' | 'paused' | 'play' | 'pause' | 'load' | 'addEventListener' | 'removeEventListener' | 'removeAttribute'>
 
 /** A single user-activated player; progress writes do not re-render the scene. */
 export function createNodeAudio({
+  activity,
   createMedia = () => new Audio(),
   onState,
   onProgress,
   requestFrame = requestAnimationFrame,
   cancelFrame = cancelAnimationFrame,
 }: {
+  activity?: { start: () => void; end: () => void }
   createMedia?: () => Media
   onState: (state: NodeAudioState) => void
   onProgress: (id: string, progress: number) => void
@@ -41,7 +42,7 @@ export function createNodeAudio({
     if (id) onProgress(id, 0)
     media = undefined
     id = null
-    resumeMainPlaybackAfterDemo()
+    activity?.end()
     onState({ id: null, playing: false, error: null })
   }
   const toggle = (nextId: string, src: string) => {
@@ -53,7 +54,7 @@ export function createNodeAudio({
       media.src = src
       const current = media
       const playing = () => {
-        pauseMainPlaybackForDemo()
+        activity?.start()
         onState({ id: nextId, playing: true, error: null })
         haltFrames()
         tick()
@@ -61,14 +62,14 @@ export function createNodeAudio({
       const paused = () => {
         haltFrames()
         progress()
-        resumeMainPlaybackAfterDemo()
+        activity?.end()
         onState({ id: nextId, playing: false, error: null })
       }
       const ended = () => { paused(); onProgress(nextId, 1) }
       const failed = () => {
         haltFrames()
         current.pause()
-        resumeMainPlaybackAfterDemo()
+        activity?.end()
         onState({ id: nextId, playing: false, error: 'Audio could not be played. Try again.' })
       }
       const events = { play: playing, pause: paused, ended, error: failed, timeupdate: progress, loadedmetadata: progress }
@@ -84,7 +85,7 @@ export function createNodeAudio({
     void current.play().catch(() => {
       if (media !== current) return
       haltFrames()
-      resumeMainPlaybackAfterDemo()
+      activity?.end()
       onState({ id: nextId, playing: false, error: 'Audio could not be played. Try again.' })
     })
   }

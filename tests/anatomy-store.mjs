@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 
 export async function verifyAnatomyStore(server) {
-  const { useAnatomyStore } = await server.ssrLoadModule('/src/modules/instrument-inspector/anatomy/anatomy-store.ts')
+  const { createAnatomyStore } = await server.ssrLoadModule('/src/modules/instrument-inspector/anatomy/anatomy-store.ts')
+  const useAnatomyStore = createAnatomyStore()
   const state = () => {
     const { selectedPartId, selectedActionId, demonstrationOpen } = useAnatomyStore.getState()
     return { selectedPartId, selectedActionId, demonstrationOpen }

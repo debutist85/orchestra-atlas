@@ -1,4 +1,4 @@
-import type { OrchestraInstrument } from "./config";
+import type { OrchestraInstrument } from "./orchestra";
 
 // General orientation for the
 // full-instrument view. Pending musical review like the rest of the

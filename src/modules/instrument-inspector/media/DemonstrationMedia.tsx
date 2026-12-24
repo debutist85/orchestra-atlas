@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
 
 import type { Demonstration } from '../content/technique'
-import { pauseMainPlaybackForDemo, resumeMainPlaybackAfterDemo } from './demo-playback-coordination'
+import { useMediaActivity } from '../inspector-session'
 
 type Props = { demonstration: Demonstration }
 
 function DemonstrationVideo({ demonstration }: { demonstration: Demonstration }) {
+  const activity = useMediaActivity('technique-video')
   const videoRef = useRef<HTMLVideoElement>(null)
   const [ready, setReady] = useState(false)
 
@@ -32,8 +33,9 @@ function DemonstrationVideo({ demonstration }: { demonstration: Demonstration })
       video.removeEventListener('error', onReady)
       video.removeAttribute('src')
       video.load()
+      activity.end()
     }
-  }, [demonstration.src])
+  }, [activity, demonstration.src])
 
   return <>
     {!ready && <span className="instrument-demo__loader absolute top-1/2 left-1/2 z-[1] size-5 rounded-full border border-ivory border-r-transparent" role="status" aria-label="Loading demonstration" />}
@@ -44,8 +46,9 @@ function DemonstrationVideo({ demonstration }: { demonstration: Demonstration })
       controls
       playsInline
       poster={demonstration.poster}
-      onPlay={pauseMainPlaybackForDemo}
-      onEnded={resumeMainPlaybackAfterDemo}
+      onPlay={activity.start}
+      onEnded={activity.end}
+      onError={activity.end}
     >
       {demonstration.title}
     </video>
@@ -53,19 +56,20 @@ function DemonstrationVideo({ demonstration }: { demonstration: Demonstration })
 }
 
 function DemonstrationAudio({ demonstration }: Props) {
+  const activity = useMediaActivity('technique-audio')
   const audioRef = useRef<HTMLAudioElement>(null)
   useEffect(() => {
     const audio = audioRef.current
     return () => {
       audio?.pause()
-      resumeMainPlaybackAfterDemo()
+      activity.end()
     }
-  }, [])
+  }, [activity])
   return <audio ref={audioRef} autoPlay controls preload="none"
     className="instrument-demo__media block w-full max-w-[32rem]" src={demonstration.src}
     aria-label={`${demonstration.title} audio`}
-    onPlay={pauseMainPlaybackForDemo} onEnded={resumeMainPlaybackAfterDemo}
-    onError={resumeMainPlaybackAfterDemo}
+    onPlay={activity.start} onEnded={activity.end}
+    onError={activity.end}
   >{demonstration.title}</audio>
 }
 

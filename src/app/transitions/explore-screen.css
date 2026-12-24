@@ -6,8 +6,6 @@
   z-index: 5;
   background: var(--stage-background);
 }
-.atlas-explore-screen > .instrument-explore { visibility: visible; pointer-events: auto; opacity: 1; }
-.atlas-explore-screen :is(.instrument-explore__model, .instrument-explore__chrome, [data-explore-entry]) { opacity: 1; transform: none; }
 .atlas-explore-back {
   position: absolute;
   z-index: 5;

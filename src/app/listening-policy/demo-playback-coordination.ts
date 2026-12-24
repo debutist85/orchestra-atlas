@@ -1,4 +1,5 @@
-import { listeningEngine } from '../../audio-engine'
+import type { InspectorMediaIntent } from '../../modules/instrument-inspector'
+import { listeningEngine } from '../../modules/audio-engine'
 
 // A technique demonstration and the main orchestral playback must not
 // compete. `epoch` (the store's own "a real reposition happened" counter)
@@ -31,4 +32,16 @@ export function resumeMainPlaybackAfterDemo() {
   stopWatchingForOverride()
   if (resumeOnClose) listeningEngine.play()
   resumeOnClose = false
+}
+
+export function createInspectorMediaPolicy() {
+  const active = new Set<symbol>()
+  return ({ phase, source }: InspectorMediaIntent) => {
+    if (phase === 'start') {
+      if (active.size === 0) pauseMainPlaybackForDemo()
+      active.add(source)
+    } else if (active.delete(source) && active.size === 0) {
+      resumeMainPlaybackAfterDemo()
+    }
+  }
 }

@@ -1,5 +1,5 @@
 import { mediaUrl } from '../../../shared/utilities/media-url'
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 
 // Per-part technique actions and their media. Anatomy text is always visible.
 //

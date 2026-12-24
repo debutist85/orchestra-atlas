@@ -2,7 +2,7 @@ import { DebugButton } from './DebugButton'
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 import type { CameraReadout, DebugBridge } from './debug-bridge'
 import { roundVec3 } from '../content/hotspots'
 import { HotspotEditor } from './HotspotEditor'

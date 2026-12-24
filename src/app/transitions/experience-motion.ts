@@ -1,11 +1,11 @@
 import { gsap } from 'gsap'
 
-import type { ExperienceMode } from '../../app/routing/experience-store'
-import { useExploreLayoutStore } from '../../app/layout/explore-layout-store'
-import type { ProjectedNodeBounds } from '../orchestra-map/rendering/camera-focus'
+import type { ExperienceMode } from '../routing/experience-store'
+import { useExploreLayoutStore } from '../layout/explore-layout-store'
+import type { ProjectedNodeBounds } from '../../modules/orchestra-map/rendering/camera-focus'
 
-import { experienceTiming, exploreLayout } from '../orchestra-map/miniature-layout'
-export { experienceTiming, exploreLayout, minimapSize, type ExploreLayout, type ExploreSafeInset } from '../orchestra-map/miniature-layout'
+import { experienceTiming, exploreLayout } from '../../modules/orchestra-map/miniature-layout'
+export { experienceTiming, exploreLayout, minimapSize, type ExploreLayout, type ExploreSafeInset } from '../../modules/orchestra-map/miniature-layout'
 
 export type ExperienceMotionElements = {
   root: HTMLElement

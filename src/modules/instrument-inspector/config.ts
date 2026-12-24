@@ -1,4 +1,4 @@
-import type { OrchestraInstrument } from '../orchestra-map/config'
+import type { OrchestraInstrument } from '../../domain/orchestra'
 
 // How an instrument sits in the general (full-instrument) view. The
 // composition rule is the same for every instrument — on a landscape stage

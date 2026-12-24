@@ -1,4 +1,4 @@
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 import type { CameraPreset, Vec3 } from './anatomy-camera'
 
 // Hotspots are authored in the browser (dev-only Hotspot Editor, ?debug=true)

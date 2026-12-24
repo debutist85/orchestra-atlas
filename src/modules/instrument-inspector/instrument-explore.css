@@ -164,3 +164,11 @@
 @media (prefers-reduced-motion: reduce) {
   [data-explore-entry] { transform: none; }
 }
+
+.instrument-explore :is(.instrument-explore__model, .instrument-explore__chrome, [data-explore-entry]) { opacity: 1; transform: none; }
+.instrument-explore :is(.spatial-type, .instrument-actions) {
+  padding: var(--inspector-safe-top, env(safe-area-inset-top))
+    var(--inspector-safe-right, env(safe-area-inset-right))
+    var(--inspector-safe-bottom, env(safe-area-inset-bottom))
+    var(--inspector-safe-left, env(safe-area-inset-left));
+}

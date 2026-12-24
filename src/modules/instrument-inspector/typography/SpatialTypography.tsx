@@ -1,10 +1,9 @@
+import { useAnatomyStore, useInspectorSession } from '../inspector-session'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from 'react'
 import { gsap } from 'gsap'
 
-import { useAnatomyStore } from '../anatomy/anatomy-store'
-import { useExploreLayoutStore } from '../../../app/layout/explore-layout-store'
-import type { OrchestraInstrument } from '../../orchestra-map/config'
-import { navigationTiming, identityTrackingExpansionEm } from '../../orchestra-map/rendering/navigation-motion'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
+import { navigationTiming, identityTrackingExpansionEm } from '../../../shared/utilities/navigation-timing'
 import { placeDescription, reserveDescriptionArea, type DescriptionPlacement } from './instrument-description'
 import { instrumentExplorerConfig, explorerLayout, stageLabelGaps } from '../config'
 import type { InstrumentViewSignal, ModelScreenBounds } from '../instrument-view'
@@ -45,7 +44,7 @@ type Props = {
   // title in landscape and leading the description in portrait, and the 3D
   // model's credits, in place of the description's eyebrow; each only when
   // the instrument has one.
-  hasPerformance?: boolean
+  performanceId?: string
   modelAttribution?: ModelAttribution
   view: InstrumentViewSignal
 }
@@ -68,6 +67,7 @@ const settledEvent = 'spatial-type:settled'
 //   Parallax and stage layout are suspended meanwhile, since the titles'
 //   transform and size are owned by the travel.
 function useSpatialMotion(view: InstrumentViewSignal, stageRef: RefObject<HTMLElement | null>, refs: TextRefs, descriptionLayoutRef: RefObject<DescriptionPlacement | null>) {
+  const { anatomyStore } = useInspectorSession()
   useEffect(() => {
     const stage = stageRef.current
     if (!stage) return
@@ -247,7 +247,7 @@ function useSpatialMotion(view: InstrumentViewSignal, stageRef: RefObject<HTMLEl
       timeline.to({}, { duration: instrumentExplorerConfig.focus.duration }, 0)
     }
 
-    const unsubscribeAnatomy = useAnatomyStore.subscribe((state, previous) => {
+    const unsubscribeAnatomy = anatomyStore.subscribe((state, previous) => {
       const focused = state.selectedPartId !== null
       if (focused === (previous.selectedPartId !== null)) return
       travel(focused ? 'out' : 'in')
@@ -266,7 +266,7 @@ function useSpatialMotion(view: InstrumentViewSignal, stageRef: RefObject<HTMLEl
       timeline?.kill()
       delete stage.dataset[travelingAttribute]
     }
-  }, [view, stageRef, refs, descriptionLayoutRef])
+  }, [anatomyStore, view, stageRef, refs, descriptionLayoutRef])
 }
 
 const planeIds = Object.keys(config.planes) as SpatialPlaneId[]
@@ -293,6 +293,7 @@ function useInstrumentStageLayout(
   descriptionLayoutRef: RefObject<DescriptionPlacement | null>,
   description?: string,
 ) {
+  const { layoutStore } = useInspectorSession()
   useLayoutEffect(() => {
     const root = rootRef.current
     if (!root) return
@@ -362,7 +363,7 @@ function useInstrumentStageLayout(
       // but never transformed: this layer's own rect moves with the reveal
       // animation's translate, which would offset the minimap and compose
       // the stage a few px off until the next layout.
-      const map = useExploreLayoutStore.getState().contextualMap
+      const map = layoutStore.getState().contextualMap
       const rootBounds = (root.closest('.instrument-explore') ?? root).getBoundingClientRect()
       const minimap = map ? { ...map, left: map.left - rootBounds.left, top: map.top - rootBounds.top } : undefined
       const copy = root.querySelector<HTMLElement>('.instrument-explore__description')
@@ -437,11 +438,13 @@ function useInstrumentStageLayout(
     const unsubscribe = view.subscribe(() => {
       if (view.getModelBounds() !== lastBounds || view.getModelAspect() !== lastAspect) scheduleLayout()
     })
-    const unsubscribeMap = useExploreLayoutStore.subscribe((state, previous) => {
-      if (state.contextualMap !== previous.contextualMap) scheduleLayout()
+    const unsubscribeMap = layoutStore.subscribe((state, previous) => {
+      if (state.contextualMap !== previous.contextualMap
+        || state.headerHeight !== previous.headerHeight || state.playbackHeight !== previous.playbackHeight
+        || state.safeArea !== previous.safeArea) invalidateMeasurements()
     })
     root.addEventListener(settledEvent, invalidateMeasurements)
-    document.fonts.addEventListener('loadingdone', invalidateMeasurements)
+    root.ownerDocument.fonts.addEventListener('loadingdone', invalidateMeasurements)
     const observer = new ResizeObserver(invalidateMeasurements)
     observer.observe(root)
     for (const { element } of planes) observer.observe(element)
@@ -451,11 +454,11 @@ function useInstrumentStageLayout(
       unsubscribe()
       unsubscribeMap()
       root.removeEventListener(settledEvent, invalidateMeasurements)
-      document.fonts.removeEventListener('loadingdone', invalidateMeasurements)
+      root.ownerDocument.fonts.removeEventListener('loadingdone', invalidateMeasurements)
       cancelAnimationFrame(layoutFrame)
       observer.disconnect()
     }
-  }, [view, rootRef, instrumentId, side, description, descriptionLayoutRef])
+  }, [view, rootRef, instrumentId, side, description, descriptionLayoutRef, layoutStore])
 }
 
 const horizontal = { start: 'left', center: 'center', end: 'right' } as const
@@ -498,7 +501,7 @@ function fitTitle(title: HTMLElement | null, width: number) {
   if (longest > width) title.style.fontSize = `${Math.max(TITLE_MIN_PX, Math.floor(size * width / longest))}px`
 }
 
-export function SpatialTypography({ instrumentId, familyName, instrumentName, description, hasPerformance, modelAttribution, view }: Props) {
+export function SpatialTypography({ instrumentId, familyName, instrumentName, description, performanceId, modelAttribution, view }: Props) {
   const rootRef = useRef<HTMLElement>(null)
   const descriptionLayoutRef = useRef<DescriptionPlacement | null>(null)
   const familyRef = useRef<HTMLElement>(null)
@@ -519,11 +522,11 @@ export function SpatialTypography({ instrumentId, familyName, instrumentName, de
   // Watch performance is an action node like the anatomy actions (icon in a
   // glowing circle) with its label beside it; the credits are a small text
   // link.
-  const watchNode = hasPerformance && (
+  const watchNode = performanceId && (
     <button type="button"
       className="instrument-performance-trigger pointer-events-auto inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-[0.75rem] border-0 bg-transparent p-0 text-[clamp(0.62rem,0.52rem+0.2vw,0.75rem)] leading-none tracking-[0.2em] text-dust uppercase whitespace-nowrap hover:text-ivory focus-visible:text-ivory focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]"
       aria-label="Watch performance"
-      aria-controls="instrument-performance"
+      aria-controls={performanceId}
       aria-expanded={performanceOpen}
       onClick={openPerformance}>
       <ActionSurface className="instrument-performance-trigger__surface grid size-[44px] shrink-0 place-items-center rounded-full text-ivory"><ActionIcon media="video" /></ActionSurface>
@@ -547,7 +550,7 @@ export function SpatialTypography({ instrumentId, familyName, instrumentName, de
   }, [])
 
   return (
-    <header ref={rootRef} className="spatial-type pointer-events-none absolute inset-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]" aria-hidden={focused || undefined}>
+    <header ref={rootRef} className="spatial-type pointer-events-none absolute inset-0" aria-hidden={focused || undefined}>
       <div className="spatial-type__plane absolute top-0 left-0 w-max" data-plane="family" style={planeStyle('family', side, instrumentId)}>
         <p ref={familyRef as RefObject<HTMLParagraphElement>} className="spatial-type__text pointer-events-auto m-0 [overflow-wrap:break-word] will-change-transform spatial-type__family font-identity text-[clamp(1.15rem,2.1vw,2rem)] font-normal tracking-[0.01em] text-mist" data-text="familyTitle"><span className="block" data-explore-entry="left">{familyName}</span></p>
       </div>

@@ -2,7 +2,7 @@ import { DebugButton } from './DebugButton'
 import { useState } from 'react'
 import * as THREE from 'three'
 
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 
 type Rotation = readonly [number, number, number]
 type Props = {

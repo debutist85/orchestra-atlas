@@ -1,7 +1,7 @@
 import { DebugButton } from './DebugButton'
 import { useState } from 'react'
 
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 import { instrumentLighting, type LightingSettings, type ToneMappingName } from '../scene/instrument-lighting'
 
 type Props = {

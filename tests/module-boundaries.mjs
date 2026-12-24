@@ -29,6 +29,9 @@ function checkDependency(source, specifier) {
   if (isAudio) {
     assert.match(resolved, /^src\/(modules\/audio-engine|domain|shared)\//, source)
   }
+  if (source.startsWith('src/modules/instrument-inspector/')) {
+    assert.doesNotMatch(resolved, /^src\/(app|modules\/(orchestra-map|audio-engine))\//, source)
+  }
   if (source.startsWith('src/lib/model-inspector/')) {
     assert.match(resolved, /^src\/(lib|shared)\//, source)
   }

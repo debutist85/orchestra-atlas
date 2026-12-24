@@ -1,6 +1,6 @@
-import { create } from 'zustand'
+import { createStore } from 'zustand/vanilla'
 
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 import { demonstrationsFor, partAction, type ActionMedia } from '../content/technique'
 
 // Kept separate from navigation-store/experience-store and from the
@@ -26,7 +26,7 @@ type AnatomyStore = {
   returnToInstrument: () => void
 }
 
-export const useAnatomyStore = create<AnatomyStore>((set, get) => ({
+export const createAnatomyStore = () => createStore<AnatomyStore>((set, get) => ({
   selectedPartId: null,
   selectedActionId: null,
   demonstrationOpen: false,

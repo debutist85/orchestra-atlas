@@ -1,5 +1,5 @@
 import { layoutLabels, edgeLabelBox, captionAlignment, availableLabelWidth, type EdgePosition, type LabelContainment } from '../../../lib/spatial-layout'
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 import type { InstrumentViewOrientation } from '../instrument-view'
 
 // Typography as objects at different depths around the instrument, not as

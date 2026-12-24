@@ -1,7 +1,8 @@
-import { Component, type ReactNode, forwardRef, lazy, Suspense, useEffect, useState } from 'react'
+import { useAnatomyStore } from './inspector-session'
+import { Component, type CSSProperties, type ReactNode, lazy, Suspense, useId, useState } from 'react'
 
+import type { InspectorLayout } from './inspector-contract'
 import type { InstrumentExperience } from './content/explorable-instruments'
-import { useAnatomyStore } from './anatomy/anatomy-store'
 import { DemonstrationStage } from './media/DemonstrationStage'
 import { PerformanceStage } from './media/PerformanceStage'
 import { createInstrumentViewSignal } from './instrument-view'
@@ -9,38 +10,43 @@ import { SpatialTypography } from './typography/SpatialTypography'
 import './instrument-explore.css'
 import './media/demonstration.css'
 
-class ModelBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
+class ModelBoundary extends Component<{ children: ReactNode; onError: (error: unknown) => void }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
-  componentDidCatch() { this.props.onError() }
+  componentDidCatch(error: unknown) { this.props.onError(error) }
   render() { return this.state.failed ? null : this.props.children }
 }
 
 type Props = {
   experience: InstrumentExperience
-  loadModel: boolean
-  onModelError: () => void
+  layout: InspectorLayout
+  allowZoom?: boolean
+  onModelError: (error: unknown) => void
   onModelReady: () => void
 }
 
-export const InstrumentExplore = forwardRef<HTMLElement, Props>(function InstrumentExplore(
-  { experience, loadModel, onModelError, onModelReady }, ref,
-) {
+export function InstrumentExplore({ experience, layout, allowZoom, onModelError, onModelReady }: Props) {
   const [InstrumentModel] = useState(() => lazy(() => import('./rendering/InstrumentModel').then(module => ({ default: module.InstrumentModel }))))
-  const returnToInstrument = useAnatomyStore(state => state.returnToInstrument)
   const panelOpen = useAnatomyStore(state => state.demonstrationOpen || state.performanceOpen)
   const performanceOpen = useAnatomyStore(state => state.performanceOpen)
   // Camera angle shared by the model (writer) and the typography (reader).
+  const performanceId = useId()
   const [view] = useState(createInstrumentViewSignal)
-  // Leaving Explore (this component unmounting) always resets anatomy state,
-  // so re-entering — this or a different instrument — starts at the general
-  // view rather than mid-technique.
-  useEffect(() => returnToInstrument, [returnToInstrument])
+  const style = {
+    width: layout.width,
+    height: layout.height,
+    '--map-chrome-height': layout.headerHeight === undefined ? undefined : `${layout.headerHeight}px`,
+    '--map-footer-height': layout.playbackHeight === undefined ? undefined : `${layout.playbackHeight}px`,
+    '--inspector-safe-top': layout.safeArea && `${layout.safeArea.top}px`,
+    '--inspector-safe-right': layout.safeArea && `${layout.safeArea.right}px`,
+    '--inspector-safe-bottom': layout.safeArea && `${layout.safeArea.bottom}px`,
+    '--inspector-safe-left': layout.safeArea && `${layout.safeArea.left}px`,
+  } as CSSProperties
 
-  return <section ref={ref} className="instrument-explore pointer-events-none invisible absolute inset-0 col-start-1 row-[1/4] z-[1] overflow-hidden bg-(--stage-background) opacity-0" aria-label={`${experience.name} exploration`} data-demo-open={panelOpen} data-performance-open={performanceOpen}>
+  return <section style={style} className="instrument-explore absolute inset-0 col-start-1 row-[1/4] z-[1] overflow-hidden bg-(--stage-background)" aria-label={`${experience.name} exploration`} data-demo-open={panelOpen} data-performance-open={performanceOpen}>
     <div className="instrument-explore__main absolute inset-0">
       <div className="instrument-explore__model absolute inset-0 origin-center opacity-0 will-change-[transform,opacity]">
-        {experience.modelUrl && loadModel
+        {experience.modelUrl
           ? <ModelBoundary onError={onModelError}><Suspense fallback={null}>
               <InstrumentModel
                 instrumentId={experience.instrumentId}
@@ -49,6 +55,7 @@ export const InstrumentExplore = forwardRef<HTMLElement, Props>(function Instrum
                 rotation={experience.modelRotation}
                 initialCamera={experience.initialCamera}
                 view={view}
+                allowZoom={allowZoom}
                 onReady={onModelReady}
                 onError={onModelError}
               />
@@ -61,13 +68,13 @@ export const InstrumentExplore = forwardRef<HTMLElement, Props>(function Instrum
           familyName={experience.familyName}
           instrumentName={experience.name}
           description={experience.description}
-          hasPerformance={!!experience.performance}
+          performanceId={experience.performance ? performanceId : undefined}
           modelAttribution={experience.modelAttribution}
           view={view}
         />
       </div>
     </div>
     <DemonstrationStage instrumentId={experience.instrumentId} />
-    {experience.performance && <PerformanceStage performance={experience.performance} instrumentName={experience.name} />}
+    {experience.performance && <PerformanceStage id={performanceId} performance={experience.performance} instrumentName={experience.name} />}
   </section>
-})
+}

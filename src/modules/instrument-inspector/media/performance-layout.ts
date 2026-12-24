@@ -1,4 +1,4 @@
-import type { ViewportRect } from '../../../app/layout/explore-layout-store'
+import type { CssPixelRect as ViewportRect } from '../../../domain/orchestra'
 
 // Room the performance video leaves for the contextual minimap, in px from
 // the open panel's left edge. Only a full-width landscape panel (a phone on

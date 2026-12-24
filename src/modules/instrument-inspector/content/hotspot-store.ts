@@ -1,6 +1,6 @@
-import { create } from 'zustand'
+import { createStore } from 'zustand/vanilla'
 
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 import type { Vec3 } from './anatomy-camera'
 import { configuredHotspots, nextHotspotId, parseHotspotConfig, serializeHotspots, type Hotspot } from './hotspots'
 import { modelAssetPath } from './explorable-instruments'
@@ -54,7 +54,7 @@ function writeDraft(instrumentId: OrchestraInstrument, hotspots: Hotspot[], save
   }
 }
 
-export const useHotspotStore = create<HotspotStore>((set, get) => {
+export const createHotspotStore = () => createStore<HotspotStore>((set, get) => {
   const commit = (hotspots: Hotspot[], extra: Partial<HotspotStore> = {}) => {
     const { instrumentId, savedHotspots, persistDraft } = get()
     if (instrumentId && persistDraft) writeDraft(instrumentId, hotspots, savedHotspots)

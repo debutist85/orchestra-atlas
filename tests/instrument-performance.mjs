@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 
 export async function verifyInstrumentPerformance(server) {
   const { instrumentExperience, performanceEmbedUrl } = await server.ssrLoadModule('/src/modules/instrument-inspector/content/explorable-instruments.ts')
-  const { useAnatomyStore } = await server.ssrLoadModule('/src/modules/instrument-inspector/anatomy/anatomy-store.ts')
+  const { createAnatomyStore } = await server.ssrLoadModule('/src/modules/instrument-inspector/anatomy/anatomy-store.ts')
+  const useAnatomyStore = createAnatomyStore()
   const at = (familyId, instrumentId) => instrumentExperience({ level: 'instrument', familyId, instrumentId })
 
   const violin = at('strings', 'violin').performance

@@ -1,10 +1,10 @@
+import { useHotspotStore, useInspectorSession } from '../inspector-session'
 import { DebugButton } from './DebugButton'
 import { useState } from 'react'
 
-import type { OrchestraInstrument } from '../../orchestra-map/config'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 import type { CameraPreset } from '../content/anatomy-camera'
 import { hotspotConfigPath, hotspotIdError, serializeHotspots } from '../content/hotspots'
-import { useHotspotStore } from '../content/hotspot-store'
 
 type Props = {
   instrumentId: OrchestraInstrument
@@ -20,11 +20,12 @@ const formatVec3 = (values: readonly number[]) => values.map(n => n.toFixed(4)).
 // hotspot store (and a localStorage draft); the JSON config file itself is
 // only changed by exporting and pasting.
 export function HotspotEditor({ instrumentId, captureView, preview }: Props) {
+  const { hotspotStore } = useInspectorSession()
   const hotspots = useHotspotStore(state => state.hotspots)
   const savedHotspots = useHotspotStore(state => state.savedHotspots)
   const editingId = useHotspotStore(state => state.editingId)
   const placement = useHotspotStore(state => state.placement)
-  const { update, remove, setEditing, setPlacement, discardDraft } = useHotspotStore.getState()
+  const { update, remove, setEditing, setPlacement, discardDraft } = hotspotStore.getState()
   const [idDraft, setIdDraft] = useState<{ for: string; value: string } | null>(null)
   const [exportStatus, setExportStatus] = useState('')
 

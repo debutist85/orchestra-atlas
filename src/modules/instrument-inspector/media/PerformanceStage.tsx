@@ -1,10 +1,10 @@
+import { useAnatomyStore } from '../inspector-session'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { OrchestraFanLoader } from '../../../components/OrchestraFanLoader'
-import { useAnatomyStore } from '../anatomy/anatomy-store'
-import { useExploreLayoutStore } from '../../../app/layout/explore-layout-store'
+import { useStore } from 'zustand'
 import { performanceEmbedOrigin, performanceEmbedUrl, type InstrumentPerformance } from '../content/explorable-instruments'
-import { pauseMainPlaybackForDemo, resumeMainPlaybackAfterDemo } from './demo-playback-coordination'
+import { useInspectorSession, useMediaActivity } from '../inspector-session'
 import { minimapClearance } from './performance-layout'
 
 // Space kept between the minimap and the video, and the panel's own margin.
@@ -39,24 +39,25 @@ const PLAYER_ENDED = 0
 const PLAYER_PLAYING = 1
 const PLAYER_BUFFERING = 3
 
-function playerState(data: unknown) {
+function playerMessage(data: unknown) {
   if (typeof data !== 'string') return undefined
   try {
-    const message = JSON.parse(data) as { event?: string; info?: unknown }
-    if (message.event === 'onStateChange' && typeof message.info === 'number') return message.info
-    if (message.event === 'infoDelivery' && typeof message.info === 'object' && message.info) {
+    const message = JSON.parse(data) as { event?: unknown; info?: unknown } | null
+    if (message?.event === 'onError') return { failed: true }
+    if (message?.event === 'onStateChange' && typeof message.info === 'number') return { state: message.info }
+    if (message?.event === 'infoDelivery' && typeof message.info === 'object' && message.info) {
       const state = (message.info as { playerState?: unknown }).playerState
-      return typeof state === 'number' ? state : undefined
+      if (typeof state === 'number') return { state }
     }
   } catch {
     // Other frames' messages need not be JSON.
   }
-  return undefined
 }
 
 type VideoProps = { performance: InstrumentPerformance; instrumentName: string; clearance: number }
 
 function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps) {
+  const activity = useMediaActivity('performance')
   const frameRef = useRef<HTMLIFrameElement>(null)
   const [fullscreen] = useState(canFullscreen)
   const [loaded, setLoaded] = useState(false)
@@ -64,9 +65,14 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
   // The player's state is only used for the reveal and captions below; the orchestra
   // simply yields for as long as the video is on screen.
   useEffect(() => {
-    pauseMainPlaybackForDemo()
-    return resumeMainPlaybackAfterDemo
-  }, [])
+    // Defer this lease until the panel survives development effect replay.
+    let closed = false
+    queueMicrotask(() => { if (!closed) activity.start() })
+    return () => {
+      closed = true
+      activity.end()
+    }
+  }, [activity])
 
   useEffect(() => {
     if (!loaded) return
@@ -78,7 +84,9 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== performanceEmbedOrigin || event.source !== frame) return
       answered = true
-      const state = playerState(event.data)
+      const message = playerMessage(event.data)
+      if (message?.failed) activity.end()
+      const state = message?.state
       if (state === PLAYER_ENDED) ended = true
       // `start` only applies to the first load; YouTube's replay restarts at
       // 0:00, so return to the instrument's passage as soon as it does.
@@ -87,6 +95,7 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
         send({ event: 'command', func: 'seekTo', args: [performance.startSeconds, true] })
       }
       if (state !== PLAYER_PLAYING) return
+      activity.start()
       setReady(true)
       // Captions (the visitor's YouTube preference or the video's own
       // default) load with playback, and there is no URL parameter that
@@ -97,7 +106,11 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
     window.addEventListener('message', onMessage)
     // The player may not be listening yet when the frame loads; repeat the
     // handshake until it answers, as the official API does.
-    const listen = () => { if (!answered) send({ event: 'listening' }) }
+    const listen = () => {
+      if (answered) return
+      send({ event: 'listening' })
+      send({ event: 'command', func: 'addEventListener', args: ['onError'] })
+    }
     listen()
     const handshake = window.setInterval(listen, 250)
     const fallback = window.setTimeout(() => setReady(true), REVEAL_FALLBACK_MS)
@@ -106,7 +119,7 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
       window.clearInterval(handshake)
       window.clearTimeout(fallback)
     }
-  }, [loaded, performance.startSeconds])
+  }, [activity, loaded, performance.startSeconds])
 
   return <>
     {/* Centered on the panel itself, not on the (offset) video frame. It
@@ -120,7 +133,7 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
         a matching bottom margin plus the credit line stay clear. */}
     <figure className="absolute inset-0 m-0 flex items-center justify-center px-4"
       style={{ paddingLeft: Math.max(PANEL_MARGIN, clearance) }}>
-      <div className="flex w-[min(100%,calc((100dvh-2*var(--map-chrome-height)-3rem)*16/9))] flex-col gap-[0.75rem]">
+      <div className="flex w-[min(100%,calc((100cqh-2*var(--map-chrome-height,0px)-3rem)*16/9))] flex-col gap-[0.75rem]">
         <div className="relative aspect-video w-full">
           <iframe
             ref={frameRef}
@@ -131,6 +144,7 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
             onLoad={() => setLoaded(true)}
+            onError={activity.end}
           />
         </div>
         <figcaption className={`instrument-performance__caption flex items-center justify-between gap-4 opacity-0${ready ? ' is-ready' : ''} text-[clamp(0.62rem,0.52rem+0.2vw,0.75rem)] leading-[1.5] tracking-[0.2em] text-dust uppercase`}>
@@ -161,9 +175,9 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
 // It stays mounted so it can slide both ways; the embed mounts only while
 // open, so nothing loads or plays off-screen. Closing it is the header Back
 // button (OrchestraMap.tsx).
-export function PerformanceStage({ performance, instrumentName }: { performance: InstrumentPerformance; instrumentName: string }) {
+export function PerformanceStage({ id, performance, instrumentName }: { id: string; performance: InstrumentPerformance; instrumentName: string }) {
   const open = useAnatomyStore(state => state.performanceOpen)
-  const minimap = useExploreLayoutStore(state => state.contextualMap)
+  const minimap = useStore(useInspectorSession().layoutStore, state => state.contextualMap ?? null)
   const panelRef = useRef<HTMLDivElement>(null)
   const [clearance, setClearance] = useState(0)
 
@@ -188,7 +202,7 @@ export function PerformanceStage({ performance, instrumentName }: { performance:
   return (
     <div
       ref={panelRef}
-      id="instrument-performance"
+      id={id}
       className="instrument-demo instrument-performance absolute top-0 right-0 z-[4] h-full w-full overflow-hidden bg-(--stage-background)"
       role="region"
       aria-label={`${instrumentName} performance`}
