@@ -9,7 +9,7 @@
   <script type="module">
     import { createElement, StrictMode } from 'react'
     import { createRoot } from 'react-dom/client'
-    import ProductionMap from '/src/features/orchestra-map/production/index.ts'
+    import ProductionMap from '/src/modules/orchestra-map/index.ts'
 
     const root = createRoot(document.querySelector('#map'))
     const activity = new Map([['violin', { active: true, intensity: 0.6, attack: 0.3 }]])

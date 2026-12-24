@@ -68,7 +68,7 @@ The current staged files are in `public/3d/instrument-pack-staging/` (ignored by
 Git). Open `/3d/instrument-pack-staging/` on the Vite dev server to review them.
 Ten pack instruments are used in the explorer. Like every other model, each is
 configured in the single `models` table in
-`src/features/instrument-explorer/content/explorable-instruments.ts`. An entry
+`src/modules/instrument-inspector/content/explorable-instruments.ts`. An entry
 names its license record in `public/licenses/instrument-pack/`. That record's
 `assetPath` (`3d/<name>/<name>.glb`) resolves through `mediaUrl`, so the files
 come from `<VITE_MEDIA_URL>/3d`, or local `/3d` without a CDN. All ten hosted

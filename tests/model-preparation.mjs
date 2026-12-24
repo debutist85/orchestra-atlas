@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 
 export async function verifyModelPreparation(server) {
   const THREE = await server.ssrLoadModule('three')
-  const { prepareModel } = await server.ssrLoadModule('/src/features/instrument-explorer/scene/prepare-model.ts')
-  const { createMarkers } = await server.ssrLoadModule('/src/features/instrument-explorer/scene/markers.ts')
+  const { prepareModel } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/prepare-model.ts')
+  const { createMarkers } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/markers.ts')
   const texture = new THREE.Texture()
   const model = new THREE.Group()
   model.add(new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial({ map: texture, normalMap: texture })))

@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 
 import { App } from './app/App'
-import { trackInputModality } from './lib/input-modality'
+import { trackInputModality } from './shared/utilities/input-modality'
 
 const stopTrackingInputModality = trackInputModality()
 if (import.meta.hot) import.meta.hot.dispose(stopTrackingInputModality)

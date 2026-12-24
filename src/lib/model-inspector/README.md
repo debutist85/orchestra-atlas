@@ -91,7 +91,7 @@ stall; splitting uploads does not make individual uploads interruptible.
 
 ## Atlas adapter and standalone example
 
-`features/instrument-explorer/scene/instrument-stage.ts` supplies Atlas lighting,
+`src/modules/instrument-inspector/scene/instrument-stage.ts` supplies Atlas lighting,
 camera constraints, and environment cleanup. `InstrumentModel.tsx` remains the
 React adapter for content, annotations, typography, debug tools, and focus
 animations. Feature-local utility re-exports preserve existing import paths.

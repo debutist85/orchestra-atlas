@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 // frame allows, and never past it at any rotation.
 export async function verifyModelFraming(server) {
   const THREE = await server.ssrLoadModule('three')
-  const { createModelFraming } = await server.ssrLoadModule('/src/features/instrument-explorer/scene/model-framing.ts')
-  const { createInstrumentViewSignal } = await server.ssrLoadModule('/src/features/instrument-explorer/instrument-view.ts')
+  const { createModelFraming } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/model-framing.ts')
+  const { createInstrumentViewSignal } = await server.ssrLoadModule('/src/modules/instrument-inspector/instrument-view.ts')
   const { projectOrbitEnvelope } = await server.ssrLoadModule('/src/lib/spatial-layout/orbit-envelope.ts')
 
   const size = { width: 1200, height: 800 }

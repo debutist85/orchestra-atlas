@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { liquidOrbConfig } from '../src/features/liquid-orb/config.ts'
-import { advanceBrightnessEnvelope, brightnessSignal, sampleBrightnessActivity } from '../src/features/liquid-orb/brightness-response.ts'
+import { liquidOrbConfig } from '../src/modules/orchestra-map/activity-visualization/config.ts'
+import { advanceBrightnessEnvelope, brightnessSignal, sampleBrightnessActivity } from '../src/modules/orchestra-map/activity-visualization/brightness-response.ts'
 // Exercise a fixed timing/compression fixture independently of the art-directed defaults.
 const settings = { ...liquidOrbConfig.brightnessResponse, leadMs: 60, contrast: .7, pulseStrength: .35, pulseFallMs: 140 }
 const series = Array.from({ length: 20 }, (_, i) => i >= 4 && i < 16 ? (i % 4 === 0 ? .9 : .5) : 0)

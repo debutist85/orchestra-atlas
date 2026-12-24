@@ -33,9 +33,9 @@ Object.assign(globalThis, globals)
 
 try {
   const { createIllustrationCache, illustrationAssets, selectIllustration } =
-    await server.ssrLoadModule('/src/features/orchestra-map/production/illustration-assets.ts')
-  const { identityFigures } = await server.ssrLoadModule('/src/features/orchestra-map/identity-layout.ts')
-  const { mediaUrl } = await server.ssrLoadModule('/src/lib/media-url.ts')
+    await server.ssrLoadModule('/src/modules/orchestra-map/illustrations/illustration-assets.ts')
+  const { identityFigures } = await server.ssrLoadModule('/src/modules/orchestra-map/identity-layout.ts')
+  const { mediaUrl } = await server.ssrLoadModule('/src/shared/utilities/media-url.ts')
   const figure = identityFigures({ level: 'family', familyId: 'strings' }).landscape
   assert.equal(figure.src, illustrationBase + '/strings.webp')
   assert.equal(illustrationAssets(figure.src).small.url, illustrationBase + '/strings-sm.webp')

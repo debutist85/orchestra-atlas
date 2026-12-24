@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 
 // Mirrors the NDC->pixel conversion already used by
-// src/features/orchestra-map/three/camera-focus.ts's projectedNodeBounds and
+// src/modules/orchestra-map/rendering/camera-focus.ts's projectedNodeBounds and
 // inline in OrchestraScene.ts's label layout — duplicated here (a few lines)
 // rather than shared, since the two scenes/cameras are otherwise unrelated.
 // Scratch for projectToScreen: it runs per hotspot per rendered frame.

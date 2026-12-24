@@ -9,11 +9,11 @@ const server = await createServer({
   server: { middlewareMode: true, hmr: false }, appType: 'custom',
 })
 try {
-  const { createLiquidNodes } = await server.ssrLoadModule('/src/features/orchestra-map/three/liquid-node-material.ts')
-  const { createOrchestraPositions } = await server.ssrLoadModule('/src/features/orchestra-map/three/seating.ts')
-  const { nodeBaseColor } = await server.ssrLoadModule('/src/features/orchestra-map/three/section-palette.ts')
-  const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
-  const { liquidOrbConfig } = await server.ssrLoadModule('/src/features/liquid-orb/index.ts')
+  const { createLiquidNodes } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/liquid-node-material.ts')
+  const { createOrchestraPositions } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/seating.ts')
+  const { nodeBaseColor } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/section-palette.ts')
+  const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
+  const { liquidOrbConfig } = await server.ssrLoadModule('/src/modules/orchestra-map/activity-visualization/index.ts')
   const positions = createOrchestraPositions(config)
   const nodes = positions.filter(node => node.visible !== false && node.instrument === 'violin').slice(0, 2)
   assert.equal(nodes.length, 2)

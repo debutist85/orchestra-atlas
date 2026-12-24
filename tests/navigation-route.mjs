@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 export async function verifyNavigationRoute(server) {
-  const { exploreRoutePath } = await server.ssrLoadModule('/src/store/navigation-route.ts')
+  const { exploreRoutePath } = await server.ssrLoadModule('/src/app/routing/navigation-route.ts')
   const orchestra = { level: 'orchestra' }
   const strings = { level: 'family', familyId: 'strings' }
   const violin = { level: 'instrument', familyId: 'strings', instrumentId: 'violin' }

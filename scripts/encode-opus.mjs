@@ -95,7 +95,7 @@ const server = await createServer({
 })
 
 try {
-  const { excerptById, currentExcerptId, excerptCatalog } = await server.ssrLoadModule('/src/features/listening/excerpt.ts')
+  const { excerptById, currentExcerptId, excerptCatalog } = await server.ssrLoadModule('/src/modules/audio-engine/resources/excerpt.ts')
   const excerptId = args.excerptId ?? currentExcerptId
   const excerpt = excerptById(excerptId)
   if (!excerpt) {

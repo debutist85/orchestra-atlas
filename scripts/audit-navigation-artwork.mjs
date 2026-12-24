@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import inventory from '../src/features/orchestra-map/production/illustration-variants.json' with { type: 'json' }
+import inventory from '../src/modules/orchestra-map/illustrations/illustration-variants.json' with { type: 'json' }
 
 const origin = process.argv[2] ?? 'https://pub-b1bf77b1de4041058ea711624e25791a.r2.dev/assets/images/instruments'
 const folder = await mkdtemp(join(tmpdir(), 'atlas-artwork-audit-'))

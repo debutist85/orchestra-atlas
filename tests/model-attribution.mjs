@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { readdir, readFile } from 'node:fs/promises'
 
 export async function verifyModelAttribution(server) {
-  const { instrumentExperience } = await server.ssrLoadModule('/src/features/instrument-explorer/content/explorable-instruments.ts')
-  const { instrumentCatalog } = await server.ssrLoadModule('/src/store/catalog.ts')
+  const { instrumentExperience } = await server.ssrLoadModule('/src/modules/instrument-inspector/content/explorable-instruments.ts')
+  const { instrumentCatalog } = await server.ssrLoadModule('/src/modules/orchestra-map/catalog.ts')
   const experienceOf = instrument => instrumentExperience({ level: 'instrument', familyId: instrument.familyId, instrumentId: instrument.instrument })
 
   const required = ['title', 'creator', 'creatorUrl', 'sourceUrl', 'license', 'licenseUrl', 'modifications']

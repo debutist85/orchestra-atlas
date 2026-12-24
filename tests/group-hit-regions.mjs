@@ -3,12 +3,12 @@ import { createServer } from 'vite'
 
 const server = await createServer({ configFile: false, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
 try {
-  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
-  const { createOrchestraPositions } = await server.ssrLoadModule('/src/features/orchestra-map/three/seating.ts')
+  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
+  const { createOrchestraPositions } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/seating.ts')
   const { createGroupHitRegions, eligibleGroupHitRegions, resolveGroupHit } =
-    await server.ssrLoadModule('/src/features/orchestra-map/utils/group-hit-regions.ts')
-  const { buildHitCells, cellContains } = await server.ssrLoadModule('/src/features/orchestra-map/utils/hit-region-cells.ts')
-  const { hitRegionOutline } = await server.ssrLoadModule('/src/features/orchestra-map/production/hit-region-outline.ts')
+    await server.ssrLoadModule('/src/modules/orchestra-map/navigation/group-hit-regions.ts')
+  const { buildHitCells, cellContains } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/hit-region-cells.ts')
+  const { hitRegionOutline } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/hit-region-outline.ts')
   const positions = createOrchestraPositions(orchestraSceneConfig)
   const regions = createGroupHitRegions(orchestraSceneConfig, positions)
   const orchestra = { level: 'orchestra' }

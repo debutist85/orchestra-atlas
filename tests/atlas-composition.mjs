@@ -10,11 +10,11 @@ const server = await createServer({
 })
 try {
   const { actionButtonDiameter, compositionCaptionLayout, compositionDefaults, compositionRects, fitComposition, groupBounds, nodesForTarget } =
-    await server.ssrLoadModule('/src/features/orchestra-map/utils/composition.ts')
-  const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
-  const { createOrchestraPositions } = await server.ssrLoadModule('/src/features/orchestra-map/three/seating.ts')
-  const { familyIds, familyInstruments } = await server.ssrLoadModule('/src/features/orchestra-map/utils/navigation.ts')
-  const { updateEnsemble, ensembleStemIds, miniatureFor } = await server.ssrLoadModule('/src/features/atlas-composition/ensemble.ts')
+    await server.ssrLoadModule('/src/modules/orchestra-map/composition/composition.ts')
+  const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
+  const { createOrchestraPositions } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/seating.ts')
+  const { familyIds, familyInstruments } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/navigation.ts')
+  const { updateEnsemble, ensembleStemIds, miniatureFor } = await server.ssrLoadModule('/src/dev/composition-editor/ensemble.ts')
   const nodes = createOrchestraPositions(config)
   const families = familyIds.map(familyId => ({ level: 'family', familyId }))
   const instruments = families.flatMap(({ familyId }) => familyInstruments(config, familyId)
@@ -87,7 +87,7 @@ try {
     assert.match(light.color, /^#[a-f\d]{6}$/i)
   }
   const { cinematicViewport, CINEMATIC_ASPECT_RATIO, landscapeFramingDefaults } =
-    await server.ssrLoadModule('/src/features/atlas-composition/cinematic-viewport.ts')
+    await server.ssrLoadModule('/src/modules/orchestra-map/composition/cinematic-viewport.ts')
   for (const [width, height] of [[1024, 768], [1440, 900], [1920, 1080], [2520, 1080], [2560, 720], [568, 320]]) {
     const canvas = cinematicViewport(width, height)
     const fixed = cinematicViewport(width, height, false, { ...landscapeFramingDefaults, adaptive: false })
@@ -125,7 +125,7 @@ try {
   assert.ok(enlargedFit.combined.y >= available.y - 1e-8)
   assert.ok(enlargedFit.combined.y + enlargedFit.combined.height <= available.y + available.height + 1e-8)
   const { landscapeSizingDefaults, landscapeControlSizes, fittedTitleScale } =
-    await server.ssrLoadModule('/src/features/orchestra-map/art-direction/landscape-sizing.ts')
+    await server.ssrLoadModule('/src/modules/orchestra-map/art-direction/landscape-sizing.ts')
   const preferredHeight = 1024 / CINEMATIC_ASPECT_RATIO
   const wideSizes = landscapeControlSizes(landscapeSizingDefaults, 1920, 800, 800)
   const fixedSizes = landscapeControlSizes(landscapeSizingDefaults, 1024, preferredHeight, preferredHeight)
@@ -135,7 +135,7 @@ try {
   assert.equal(fittedTitleScale(100, 200), 1)
   assert.equal(fittedTitleScale(400, 200), .5)
 
-  const { frameMap } = await server.ssrLoadModule('/src/features/orchestra-map/production/framing.ts')
+  const { frameMap } = await server.ssrLoadModule('/src/modules/orchestra-map/composition/framing.ts')
   const mapViewports = [[2520, 1080], [1920, 1080], [1440, 900], [1024, 768], [390, 844]]
   for (const [width, height] of mapViewports) {
     for (const target of [targets[0], strings, instruments[0]]) {
@@ -158,7 +158,7 @@ try {
     }
   }
   const { calibrationPose, calibrationExport } =
-    await server.ssrLoadModule('/src/features/orchestra-map/production/camera-calibration.ts')
+    await server.ssrLoadModule('/src/modules/orchestra-map/diagnostics/camera-calibration.ts')
   const calibrationTarget = { level: 'instrument', familyId: 'brass', instrumentId: 'horn' }
   const hornNodes = nodesForTarget(nodes, calibrationTarget)
   const hornBounds = groupBounds(hornNodes)
@@ -175,8 +175,8 @@ try {
     applied.position.forEach((value, i) => assert.ok(Math.abs(value - [preview.x, preview.y, preview.z][i]) < 1e-8))
     assert.equal(calibrationExport(frame, { ...adjustment, x: -1 }), undefined)
   }
-  const { mergeCameraOverrides } = await server.ssrLoadModule('/src/features/orchestra-map/production/calibration-session.ts')
-  const { originalMapCompositions } = await server.ssrLoadModule('/src/features/orchestra-map/production/compositions.ts')
+  const { mergeCameraOverrides } = await server.ssrLoadModule('/src/modules/orchestra-map/diagnostics/calibration-session.ts')
+  const { originalMapCompositions } = await server.ssrLoadModule('/src/modules/orchestra-map/composition/compositions.ts')
   const original = structuredClone(originalMapCompositions())
   const effective = mergeCameraOverrides({ orchestra: {}, families: {}, instruments: {
     horn: { landscape: { camera: adjustment } },
@@ -192,7 +192,7 @@ try {
   const expectedContent = structuredClone(original)
   expectedContent.instruments.horn.portrait.content = { ...expectedContent.instruments.horn.portrait.content, ...blockMove }
   assert.deepEqual(contentExport, expectedContent)
-  const { contentProjection } = await server.ssrLoadModule('/src/features/orchestra-map/production/CompositionContent.tsx')
+  const { contentProjection } = await server.ssrLoadModule('/src/modules/orchestra-map/CompositionContent.tsx')
   let landscapeAnchor
   for (const [width, height] of mapViewports) {
     const frame = frameMap(width, height, config.camera.fov, config.camera.desktopOccupancy, nodes, hornBounds, calibrationTarget)
@@ -211,7 +211,7 @@ try {
     assert.ok(frame.position.every(Number.isFinite) && frame.bounds.width > 0 && frame.bounds.height > 0)
   }
 
-  const { actionDefaults, readDefinitions, resolveComposition } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/model.ts')
+  const { actionDefaults, readDefinitions, resolveComposition } = await server.ssrLoadModule('/src/modules/orchestra-map/art-direction/model.ts')
   const actionsDraft = readDefinitions({ 'instrument:horn': {
     landscape: { actions: { arrangement: 'vertical', diameter: .2, x: .15, iconScale: 20 } },
     portrait: { actions: { visible: false } },
@@ -256,7 +256,7 @@ try {
     }
   }
 
-  const { artworkStyle, tintMatrix, migrateMask, suppressionEllipses } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/render.ts')
+  const { artworkStyle, tintMatrix, migrateMask, suppressionEllipses } = await server.ssrLoadModule('/src/modules/orchestra-map/art-direction/render.ts')
   const authored = readDefinitions({
     default: { treatment: { brightness: 1.2, contrast: 1.3 }, landscape: { illustration: { scale: 1.25 } } },
     'instrument:violin': {
@@ -324,7 +324,7 @@ try {
     portrait: false, reserved: true, art: resolveComposition(authored, 'instrument:violin', 1440, 900) })
   assert.ok(constrained.focus.x + constrained.focus.width <= constrained.ensemble.x)
   assert.ok(tintMatrix('#91aebc', .5).endsWith('0 0 0 1 0'), 'tint preserves source alpha')
-  const { typographyLayout } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/typography.ts')
+  const { typographyLayout } = await server.ssrLoadModule('/src/modules/orchestra-map/art-direction/typography.ts')
   const group = { x: 100, y: 120, width: 180, height: 110 }
   const block = { x: 90, y: 10, width: 100, height: 92 }
   const title = { id: 'title', target: 'group', targetPoint: 'top-left', elementPoint: 'bottom-left', width: 85, height: 24, x: 0, y: -.12 }
@@ -336,7 +336,7 @@ try {
   assert.deepEqual(typographyLayout(group, block, cyclic), typographyLayout(group, block, [...cyclic].reverse()))
   const profile = readDefinitions({ 'family:strings': { portrait: { title: { x: .2 }, description: { visible: true } } } })
   assert.equal(resolveComposition(profile, 'family:strings', 390, 844).sections.title.x, .2)
-  const { compositionSpace, compositionCamera } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/space.ts')
+  const { compositionSpace, compositionCamera } = await server.ssrLoadModule('/src/modules/orchestra-map/art-direction/space.ts')
   for (const target of [...families, ...instruments]) {
     const world = groupBounds(nodesForTarget(nodes, target))
     const space = compositionSpace(world)

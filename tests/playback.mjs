@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 
 export async function verifyPlayback(server) {
-  const { clampPlaybackPosition, formatPlaybackTime, pulseLevels, defaultPlayback } = await server.ssrLoadModule('/src/features/listening/playback.ts')
-  const { usePlaybackStore } = await server.ssrLoadModule('/src/store/playback-store.ts')
-  const { useNavigationStore } = await server.ssrLoadModule('/src/store/navigation-store.ts')
+  const { clampPlaybackPosition, formatPlaybackTime, pulseLevels, defaultPlayback } = await server.ssrLoadModule('/src/modules/audio-engine/playback/playback.ts')
+  const { usePlaybackStore } = await server.ssrLoadModule('/src/components/playback-controls/playback-store.ts')
+  const { useNavigationStore } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/navigation-store.ts')
 
   assert.equal(formatPlaybackTime(0), '0:00')
   assert.equal(formatPlaybackTime(72.9), '1:12')

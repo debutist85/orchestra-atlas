@@ -31,12 +31,12 @@ migration history and known validation gaps.
 
 ## Foundations
 
-`src/styles/global.css` imports Tailwind, tokens, and the retained feature CSS.
+`src/shared/styles/global.css` imports Tailwind, tokens, and the retained feature CSS.
 It owns font registration, document defaults, and the screen-reader-only helper.
 Tailwind preflight supplies control font inheritance; do not restore an unlayered
 `button { font: inherit }` reset, which overrides utility font sizes.
 
-`src/styles/tokens.css` owns the palette, semantic aliases, and demonstrated
+`src/shared/styles/tokens.css` owns the palette, semantic aliases, and demonstrated
 shared control values. Prefer these over repeated literals:
 
 | Role | Tailwind utility |
@@ -59,7 +59,7 @@ one-off art-directed sizes rather than rounding them into a new universal scale.
 Family colors, camera configuration, and scene materials remain feature-owned.
 Semantic aliases do not guarantee contrast on every scene background.
 
-Focus rings show for keyboard use only. The app moves focus by script (onto Back when the explorer opens, onto the title when returning to the map), which browsers may otherwise ring after a click or tap; `src/lib/input-modality.ts` records the latest input on `<html>` and `global.css` drops the outline while it was a pointer. Keyboard input restores rings at once.
+Focus rings show for keyboard use only. The app moves focus by script (onto Back when the explorer opens, onto the title when returning to the map), which browsers may otherwise ring after a click or tap; `src/shared/utilities/input-modality.ts` records the latest input on `<html>` and `global.css` drops the outline while it was a pointer. Keyboard input restores rings at once.
 
 Existing feature CSS is unlayered and can override layered utilities. Do not
 change layers or import order as incidental cleanup. For legacy inclusive media

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 
 export async function verifyInstrumentPerformance(server) {
-  const { instrumentExperience, performanceEmbedUrl } = await server.ssrLoadModule('/src/features/instrument-explorer/content/explorable-instruments.ts')
-  const { useAnatomyStore } = await server.ssrLoadModule('/src/store/anatomy-store.ts')
+  const { instrumentExperience, performanceEmbedUrl } = await server.ssrLoadModule('/src/modules/instrument-inspector/content/explorable-instruments.ts')
+  const { useAnatomyStore } = await server.ssrLoadModule('/src/modules/instrument-inspector/anatomy/anatomy-store.ts')
   const at = (familyId, instrumentId) => instrumentExperience({ level: 'instrument', familyId, instrumentId })
 
   const violin = at('strings', 'violin').performance
@@ -23,7 +23,7 @@ export async function verifyInstrumentPerformance(server) {
   assert.equal(listening.searchParams.get('enablejsapi'), '1', 'player state is reported for the fade')
   assert.equal(listening.searchParams.get('origin'), 'https://atlas.example')
 
-  const { minimapClearance } = await server.ssrLoadModule('/src/features/instrument-explorer/demonstration/performance-layout.ts')
+  const { minimapClearance } = await server.ssrLoadModule('/src/modules/instrument-inspector/media/performance-layout.ts')
   const minimap = { left: 16, top: 56, width: 120, height: 70 }
   assert.equal(minimapClearance({ left: 0, top: 0, width: 844, height: 390 }, minimap, 16), 152, 'landscape phone: video moves right of the minimap')
   assert.equal(minimapClearance({ left: 0, top: 0, width: 390, height: 844 }, minimap, 16), 0, 'portrait: the video stays vertically centered')

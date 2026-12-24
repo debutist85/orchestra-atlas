@@ -3,7 +3,7 @@
 Status: audit history and migration record, 19 October 2026. The inventory below
 describes the starting point; [styling.md](styling.md) describes current ownership.
 
-Foundation follow-up: palette tokens now live in `src/styles/tokens.css`, with
+Foundation follow-up: palette tokens now live in `src/shared/styles/tokens.css`, with
 semantic aliases for page background, text roles, and UI font. The document
 base consumes equivalent aliases. [Styling guide](styling.md) records ownership
 rules. No component migration has started. Browser capture was attempted, but
@@ -85,7 +85,7 @@ behavior were changed. Browser review is still outstanding, and the separate
 full-suite violin caption expectation remains unresolved.
 
 Map follow-up: all remaining map rules moved unchanged and in the same order
-to `features/orchestra-map/orchestra-map.css`, including cross-experience
+to `src/modules/orchestra-map/legacy/orchestra-map.css`, including cross-experience
 integration, responsive/reduced-motion rules, and late caption overrides.
 Global CSS is now 56 lines of imports and foundations. The 940-line map file
 remains deliberately intact to avoid an unverified cascade regrouping; smaller
@@ -236,7 +236,7 @@ Feature behavior remains governed by the specifications in `/specs`.
 
 | Area | Current implementation | Finding |
 |---|---|---|
-| Entry and foundations | `src/main.tsx` imports the sole application stylesheet, `src/styles/global.css` (1,888 lines at audit time) | Foundations, feature rules, shared UI, and debug styling have one global scope. |
+| Entry and foundations | `src/main.tsx` imports the sole application stylesheet, `src/shared/styles/global.css` (1,888 lines at audit time) | Foundations, feature rules, shared UI, and debug styling have one global scope. |
 | Tokens | Tailwind v4 `@theme` defines an identity font and named colors | A useful starting palette exists; semantic roles and other foundations are incomplete. |
 | Typography | System UI body font, locally hosted Atlas Identity font, component-specific sizes and tracking | Separate identity typography from ordinary labels, body copy, and numeric readouts before consolidating sizes. |
 | Map shell and navigation | Utilities in `OrchestraMap.tsx`, plus `.map-chrome`, header, caption, and contextual-navigation selectors | Parent selectors and late overrides make local styling difficult to predict. |
@@ -276,7 +276,7 @@ Feature behavior remains governed by the specifications in `/specs`.
 
 ## Proposed styling contract
 
-1. **Foundations:** shared tokens and base document styles in `src/styles/`.
+1. **Foundations:** shared tokens and base document styles in `src/shared/styles/`.
    Keep existing palette values initially; introduce semantic aliases for
    demonstrated roles such as primary/secondary text, surfaces, and focus.
 2. **Ordinary composition:** Tailwind utilities for layout and token-based styling.

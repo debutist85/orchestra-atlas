@@ -10,7 +10,7 @@
     import { createElement, Profiler, StrictMode } from 'react'
     import { createRoot } from 'react-dom/client'
     import { App } from '/src/app/App.tsx'
-    import { listeningEngine } from '/src/features/listening/index.ts'
+    import { listeningEngine } from '/src/modules/audio-engine/index.ts'
 
     const read = listeningEngine.activity.read
     const applySelection = listeningEngine.applySelection

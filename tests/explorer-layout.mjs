@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 
 export async function verifyExplorerLayout(server) {
-  const { explorerLayout, explorerLayoutDefaults, explorerLayoutOverrides, stageLabelGaps, LABEL_GAP_SCALE } = await server.ssrLoadModule('/src/features/instrument-explorer/config.ts')
+  const { explorerLayout, explorerLayoutDefaults, explorerLayoutOverrides, stageLabelGaps, LABEL_GAP_SCALE } = await server.ssrLoadModule('/src/modules/instrument-inspector/config.ts')
 
-  const { instrumentCatalog } = await server.ssrLoadModule('/src/store/catalog.ts')
+  const { instrumentCatalog } = await server.ssrLoadModule('/src/modules/orchestra-map/catalog.ts')
 
   // Every instrument starts from the same composition unless tuned; the
   // tuned values themselves are art direction, so only their sanity is

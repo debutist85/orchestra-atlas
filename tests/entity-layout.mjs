@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 
 export async function verifyEntityLayout(server) {
-  const { layoutEntities, overlap, pickEntity, pickEntityNearMarks, labelGap, labelCornerFor, resolveLabelCorner } = await server.ssrLoadModule('/src/features/orchestra-map/utils/entity-layout.ts')
+  const { layoutEntities, overlap, pickEntity, pickEntityNearMarks, labelGap, labelCornerFor, resolveLabelCorner } = await server.ssrLoadModule('/src/modules/orchestra-map/utils/entity-layout.ts')
   const {
     compactMapLabelWidth,
     layoutOrchestraFamilyLabels,
     orchestraFamilyLabelPositions,
     orchestraLabelViewportPadding,
     resolveNormalizedMapPosition,
-  } = await server.ssrLoadModule('/src/features/orchestra-map/utils/orchestra-family-label-layout.ts')
+  } = await server.ssrLoadModule('/src/modules/orchestra-map/utils/orchestra-family-label-layout.ts')
   const viewport = { x: 0, y: 0, width: 200, height: 200 }
   const box = { x: 20, y: 20, width: 40, height: 40 }
   const chip = { width: 80, height: 36 }
@@ -37,14 +37,14 @@ export async function verifyEntityLayout(server) {
   assert.equal(labelCornerFor('strings'), 'bottom-left')
   assert.equal(labelCornerFor('woodwinds'), 'top-right')
   assert.equal(labelCornerFor('brass'), 'bottom-right')
-  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
-  const { createOrchestraPositions } = await server.ssrLoadModule('/src/features/orchestra-map/three/seating.ts')
+  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
+  const { createOrchestraPositions } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/seating.ts')
   const {
     cameraFocus, projectedNodeBounds, instrumentPortraitShiftViewportFraction, orchestraPortraitShiftViewportFraction, orchestraLiftViewportFraction, orchestraLandscapeLiftViewportFraction,
     isMobilePortraitViewport, maxFramingViewport, maxOrchestraFramingViewport,
     familyFramingPullbackShare, maxLandscapeFramingAspect, maxMobileLandscapeFramingAspect, maxPortraitFramingAspect,
-  } = await server.ssrLoadModule('/src/features/orchestra-map/three/camera-focus.ts')
-  const { mapLabels, familySections, familyIds } = await server.ssrLoadModule('/src/features/orchestra-map/utils/navigation.ts')
+  } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/camera-focus.ts')
+  const { mapLabels, familySections, familyIds } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/navigation.ts')
   const config = orchestraSceneConfig
   const positions = createOrchestraPositions(config)
   const viewports = [[1440, 900], [1024, 768], [768, 1024], [320, 568], [375, 667], [390, 844], [430, 932], [844, 390]]

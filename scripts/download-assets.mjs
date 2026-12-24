@@ -60,14 +60,14 @@ export async function planAssets(selected, { root = projectRoot, base, fetchImpl
   const server = await createServer({ root, configFile: false, envDir: false, define: { 'import.meta.env.VITE_MEDIA_URL': '""' }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
   try {
     if (selected.includes('images')) {
-      const { identityLayouts } = await server.ssrLoadModule('/src/features/orchestra-map/identity-layout.ts')
+      const { identityLayouts } = await server.ssrLoadModule('/src/modules/orchestra-map/identity-layout.ts')
       for (const layouts of [identityLayouts.orchestra, ...Object.values(identityLayouts.families), ...Object.values(identityLayouts.instruments)]) {
         for (const layout of Object.values(layouts)) if (layout.figure) add('images', layout.figure.src)
       }
     }
     if (selected.includes('3d')) {
-      const { modelAssetPath } = await server.ssrLoadModule('/src/features/instrument-explorer/content/explorable-instruments.ts')
-      const { instrumentCatalog } = await server.ssrLoadModule('/src/store/catalog.ts')
+      const { modelAssetPath } = await server.ssrLoadModule('/src/modules/instrument-inspector/content/explorable-instruments.ts')
+      const { instrumentCatalog } = await server.ssrLoadModule('/src/modules/orchestra-map/catalog.ts')
       for (const row of instrumentCatalog) {
         const model = modelAssetPath(row.instrument)
         if (model) add('3d', model)
@@ -82,7 +82,7 @@ export async function planAssets(selected, { root = projectRoot, base, fetchImpl
       }
     }
     if (selected.includes('audio') || selected.includes('videos')) {
-      const { instrumentPartActions, partActions, demonstrationsFor } = await server.ssrLoadModule('/src/features/instrument-explorer/content/technique.ts')
+      const { instrumentPartActions, partActions, demonstrationsFor } = await server.ssrLoadModule('/src/modules/instrument-inspector/content/technique.ts')
       for (const [instrument, parts] of Object.entries(instrumentPartActions)) {
         for (const part of Object.keys(parts)) for (const action of partActions(instrument, part)) {
           for (const demo of demonstrationsFor(instrument, action)) add(demo.type === 'audio' ? 'audio' : 'videos', demo.src)
@@ -90,14 +90,14 @@ export async function planAssets(selected, { root = projectRoot, base, fetchImpl
       }
     }
     if (selected.includes('videos')) {
-      const { atmosphereClips } = await server.ssrLoadModule('/src/features/orchestra-map/atmosphere.ts')
+      const { atmosphereClips } = await server.ssrLoadModule('/src/modules/orchestra-map/atmosphere.ts')
       for (const clip of atmosphereClips) {
         add('videos', clip.poster)
         for (const sources of Object.values(clip.variants)) for (const source of sources) add('videos', source.src)
       }
     }
     if (selected.includes('audio')) {
-      const { excerptCatalog } = await server.ssrLoadModule('/src/features/listening/excerpt.ts')
+      const { excerptCatalog } = await server.ssrLoadModule('/src/modules/audio-engine/resources/excerpt.ts')
       for (const excerpt of Object.values(excerptCatalog)) {
         for (const name of ['activityUrl', 'localActivityUrl', 'gainActivityUrl', 'visualActivityUrl']) if (excerpt[name]) add('audio', excerpt[name])
         if (!excerpt.chunkDirectory) throw new Error(`No chunk directory for ${excerpt.id}`)

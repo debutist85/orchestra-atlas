@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 export async function verifyCanvasGestures(server) {
-  const { createCanvasGestures } = await server.ssrLoadModule('/src/features/instrument-explorer/scene/canvas-gestures.ts')
+  const { createCanvasGestures } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/canvas-gestures.ts')
 
   const element = new EventTarget()
   const pointer = (type, pointerId, x, y) => Object.assign(new Event(type), { pointerId, clientX: x, clientY: y })

@@ -12,8 +12,8 @@ export async function verifyOfflineActivity(server) {
   const {
     combineWindowRms, intensityEnvelopeFromRms, suppressMicroEvents, roundIntensity, calibrateInstrumentAnalysis,
     soundingGates, defaultGateConfig,
-  } = await server.ssrLoadModule('/src/features/listening/offline-activity.ts')
-  const { defaultInstrumentAnalysisConfig, defaultOfflineActivityAnalysis } = await server.ssrLoadModule('/src/features/listening/instrument-activity.ts')
+  } = await server.ssrLoadModule('/src/modules/audio-engine/activity/offline-activity.ts')
+  const { defaultInstrumentAnalysisConfig, defaultOfflineActivityAnalysis } = await server.ssrLoadModule('/src/modules/audio-engine/activity/instrument-activity.ts')
 
   assert.deepEqual(combineWindowRms([[0.1, 0.2], [0.3, 0.05, 0.4]]), [0.3, 0.2, 0.4])
 

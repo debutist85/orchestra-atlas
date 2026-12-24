@@ -11,7 +11,7 @@ const server = await createServer({
   configFile: false, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom',
 })
 try {
-  const { createEnsembleController, mapSelection } = await server.ssrLoadModule('/src/features/orchestra-map/production/index.ts')
+  const { createEnsembleController, mapSelection } = await server.ssrLoadModule('/src/modules/orchestra-map/index.ts')
   const strings = { level: 'family', familyId: 'strings' }
   const cello = { level: 'instrument', familyId: 'strings', instrumentId: 'cello' }
   const invalid = { ...cello, familyId: 'brass' }

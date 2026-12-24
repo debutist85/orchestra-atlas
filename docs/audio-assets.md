@@ -20,7 +20,7 @@ Master WAV stems and derived AAC files are two products of the same recording. T
 Masters are the source of truth for a repertoire excerpt. They are exported together from the notation/DAW project so every stem shares one musical timeline.
 
 - Location: `public/audio/{excerpt-id}/stems/raw/`
-- Catalog: `stemDirectory` on the excerpt in `src/features/listening/excerpt.ts`
+- Catalog: `stemDirectory` on the excerpt in `src/modules/audio-engine/resources/excerpt.ts`
 - Purpose: activity analysis and encoding. Playback loads the derived AAC files.
 
 Never modify, overwrite, normalize, trim, rename, or delete a master WAV in place.
@@ -42,7 +42,7 @@ Decoding a whole AAC file into an `AudioBuffer` still expands it to PCM in memor
 ## Playback architecture
 
 - `chunks/full_orchestra/000.m4a` — the full-mix bed, in 15-second chunks. It plays whenever the transport runs and stays (ducked) under family/instrument focus.
-- `chunks/{stem-id}/000.m4a` — synchronized 15-second focus stems layered on top of that bed. The engine schedules the bed and the stems through `src/features/listening/chunk-scheduler.ts` on one AudioContext clock.
+- `chunks/{stem-id}/000.m4a` — synchronized 15-second focus stems layered on top of that bed. The engine schedules the bed and the stems through `src/modules/audio-engine/resources/chunk-scheduler.ts` on one AudioContext clock.
 - `activity/{excerpt}.gain.runtime.json` — lossless gain runtime retaining the analysis source's instrument/shared/orchestra envelopes and sample interval, plus gates, onsets and chunk flags. The current source uses 10 ms samples. The scheduler uses only the raw-peak chunk mask to skip digitally silent chunks. The separate visual runtime uses 20 ms samples. `npm run audio:compact` creates both runtime files and compressed sidecars without overwriting the analysis source. Development loads the local gain runtime; production loads its Brotli-encoded R2 object. Detailed analysis and the legacy profile remain offline source/review assets rather than startup requests. See [activity review](activity-review.md#compact-visual-runtime-profile).
 
 The current excerpt provides one pre-mixed WAV per instrument and one per supported family (`strings.wav`, `woodwinds.wav`, and `brass.wav`). Family and instrument selection therefore schedules one focus stem; the player never sums stems at runtime, so every family with instruments needs its own premix. `audio:chunks` and `audio:activity` fail until one exists. `timpani.wav` serves both the current percussion family and instrument selection.
@@ -96,7 +96,7 @@ npm run audio:activity -- beethoven-7th-2nd
 ## Adding another excerpt
 
 1. Put the master WAV stems in `public/audio/{excerpt-id}/stems/raw/`.
-2. Add an excerpt entry in `src/features/listening/excerpt.ts` with `id`, `title`, `stemDirectory`, `opusDirectory`, the instrument → filename map (one WAV per instrument), and `familyStems` (one premix WAV per family that has instruments; export these from the score alongside the instrument stems).
+2. Add an excerpt entry in `src/modules/audio-engine/resources/excerpt.ts` with `id`, `title`, `stemDirectory`, `opusDirectory`, the instrument → filename map (one WAV per instrument), and `familyStems` (one premix WAV per family that has instruments; export these from the score alongside the instrument stems).
 3. Run `npm run audio:encode -- {excerpt-id}`, `npm run audio:chunks -- {excerpt-id}`, and `npm run audio:activity -- {excerpt-id}`.
 4. Whole-file AAC is written to `public/audio/{excerpt-id}/stems/opus/`. Stem chunks go to `public/audio/{excerpt-id}/stems/chunks/`. The activity profile is written to `public/audio/{excerpt-id}/activity/{excerpt-id}.json`.
 

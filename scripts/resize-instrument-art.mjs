@@ -12,10 +12,10 @@ import sharp from 'sharp'
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
 const artDirectory = join(root, 'public/images/instruments')
 const layoutDirectories = [
-  join(root, 'src/features/orchestra-map/identity-layout/instruments'),
-  join(root, 'src/features/orchestra-map/identity-layout/families'),
+  join(root, 'src/modules/orchestra-map/identity-layout/instruments'),
+  join(root, 'src/modules/orchestra-map/identity-layout/families'),
 ]
-const manifestPath = join(root, 'src/features/orchestra-map/identity-layout/artwork-dimensions.json')
+const manifestPath = join(root, 'src/modules/orchestra-map/identity-layout/artwork-dimensions.json')
 const SMALL_SUFFIX = '-sm.webp'
 // A "small" variant only gets picked by the browser if it's still large
 // enough to satisfy `sizes × devicePixelRatio` at the smallest CSS width the
@@ -104,7 +104,7 @@ async function main() {
       ? `Skipped ${fileName} (up to date)`
       : `Resized ${fileName} -> ${smallName} (${smallWidth}px wide, from min display width ${minDisplayWidth ?? 'unknown'}px)`)
   }
-  await mkdir(join(root, 'src/features/orchestra-map/identity-layout'), { recursive: true })
+  await mkdir(join(root, 'src/modules/orchestra-map/identity-layout'), { recursive: true })
   await writeFile(manifestPath, `${JSON.stringify(dimensions, null, 2)}\n`)
   console.log(`Wrote ${Object.keys(dimensions).length} entries to identity-layout/artwork-dimensions.json`)
 }

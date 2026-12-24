@@ -97,7 +97,7 @@ valid envelope while inspecting that close. It represents the full object
 across rotations, without far-plane clipping.
 
 In Orchestra Atlas, `explorerLayoutDefaults.labelBounds` in
-`features/instrument-explorer/config.ts` defaults to `'envelope'`. Set it to
+`src/modules/instrument-inspector/config.ts` defaults to `'envelope'`. Set it to
 `'live'` globally or override an individual instrument:
 
 ```ts

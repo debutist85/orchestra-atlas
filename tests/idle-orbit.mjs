@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 
 // The rotation affordance traces a shallow upper arc, eased in from rest.
 export async function verifyIdleOrbit(server) {
-  const { idleOrbitOffset, idleOrbitPolarOffset, createIdleOrbit, rotationDiscovered, markRotationDiscovered } = await server.ssrLoadModule('/src/features/instrument-explorer/scene/idle-orbit.ts')
-  const { instrumentExplorerConfig } = await server.ssrLoadModule('/src/features/instrument-explorer/config.ts')
+  const { idleOrbitOffset, idleOrbitPolarOffset, createIdleOrbit, rotationDiscovered, markRotationDiscovered } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/idle-orbit.ts')
+  const { instrumentExplorerConfig } = await server.ssrLoadModule('/src/modules/instrument-inspector/config.ts')
   const settings = instrumentExplorerConfig.idleOrbit
   const degrees = radians => radians * 180 / Math.PI
 

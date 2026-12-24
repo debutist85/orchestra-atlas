@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 export async function verifyCaptionPlacement(server) {
-  const { placeCaption, resolveCaptionGap } = await server.ssrLoadModule('/src/features/orchestra-map/utils/caption-placement.ts')
+  const { placeCaption, resolveCaptionGap } = await server.ssrLoadModule('/src/modules/orchestra-map/composition/caption-placement.ts')
   for (const edge of ['top', 'bottom']) {
     assert.equal(resolveCaptionGap(edge, 2, { width: 1280, height: 800 }), 16)
     assert.equal(resolveCaptionGap(edge, 2, { width: 1280, height: 400 }), 8)
@@ -29,7 +29,7 @@ export async function verifyCaptionPlacement(server) {
       assert.deepEqual(placeCaption(bounds, size, 'center', align, gap, side), { x: 440, y: 340 })
     }
   }
-  const { identityCaptionPlacement, instrumentLayout, familyLayout } = await server.ssrLoadModule('/src/features/orchestra-map/identity-layout.ts')
+  const { identityCaptionPlacement, instrumentLayout, familyLayout } = await server.ssrLoadModule('/src/modules/orchestra-map/identity-layout.ts')
   // A family's own authored placement (families/brass.ts), and the shared
   // default it overrides (every family now sets its own portrait gap).
   assert.deepEqual(identityCaptionPlacement({ level: 'family', familyId: 'brass' }, 'portrait'), { edge: 'top', align: 'center', gap: 8, side: 'outside' })

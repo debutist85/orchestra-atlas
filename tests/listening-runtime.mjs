@@ -46,10 +46,10 @@ const mockFetch = async url => {
 }
 
 try {
-  const { createChunkScheduler } = await server.ssrLoadModule('/src/features/listening/chunk-scheduler.ts')
-  const { currentExcerpt } = await server.ssrLoadModule('/src/features/listening/excerpt.ts')
-  const { createListeningEngine } = await server.ssrLoadModule('/src/features/listening/listening-engine.ts')
-  const { intensityAt, sharedIntensityAt } = await server.ssrLoadModule('/src/features/listening/activity-profile.ts')
+  const { createChunkScheduler } = await server.ssrLoadModule('/src/modules/audio-engine/resources/chunk-scheduler.ts')
+  const { currentExcerpt } = await server.ssrLoadModule('/src/modules/audio-engine/resources/excerpt.ts')
+  const { createListeningEngine } = await server.ssrLoadModule('/src/modules/audio-engine/listening-engine.ts')
+  const { intensityAt, sharedIntensityAt } = await server.ssrLoadModule('/src/modules/audio-engine/activity/activity-profile.ts')
   globalThis.fetch = mockFetch
 
   // Granted slots used to escape finally when a newer plan won this race.
@@ -191,8 +191,8 @@ try {
   assert.equal(left.activity.sample('cello', sample), sample)
   assert.equal(sample.active, false)
   assert.equal(sample.onset, null)
-  const { sampleBrightnessActivity } = await server.ssrLoadModule('/src/features/liquid-orb/brightness-response.ts')
-  const { liquidOrbConfig } = await server.ssrLoadModule('/src/features/liquid-orb/config.ts')
+  const { sampleBrightnessActivity } = await server.ssrLoadModule('/src/modules/orchestra-map/activity-visualization/brightness-response.ts')
+  const { liquidOrbConfig } = await server.ssrLoadModule('/src/modules/orchestra-map/activity-visualization/config.ts')
   assert.equal(sampleBrightnessActivity(borrowed.profile, 'cello', borrowed.position, true,
     liquidOrbConfig.brightnessResponse).attack, 0.75, 'map lookahead reaches the onset once')
   leftContext.currentTime += 0.025
@@ -202,9 +202,9 @@ try {
   leftContext.outputLatency = 0.08
   assert.ok(Math.abs(left.position() - left.activity.read().position - 0.08) < .001, 'output latency takes precedence')
 
-  const { connectListeningEngine } = await server.ssrLoadModule('/src/app/listening-policy.ts')
-  const { mapSelection } = await server.ssrLoadModule('/src/features/orchestra-map/production/selection.ts')
-  const { useListeningLockStore } = await server.ssrLoadModule('/src/store/listening-lock-store.ts')
+  const { connectListeningEngine } = await server.ssrLoadModule('/src/app/listening-policy/listening-policy.ts')
+  const { mapSelection } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/selection.ts')
+  const { useListeningLockStore } = await server.ssrLoadModule('/src/app/listening-policy/listening-lock-store.ts')
   const disconnect = connectListeningEngine(left)
   const bed = leftContext.sources.find(source => source.buffer.url.includes('/full_orchestra/'))
   assert.ok(bed)

@@ -1,7 +1,7 @@
 # Listening
 
 **Status:** Approved behavior for the current production player  
-**Feature:** `src/features/listening`  
+**Feature:** `src/modules/audio-engine`
 **Related:** [listening-selection.md](../docs/listening-selection.md), [audio-assets.md](../docs/audio-assets.md)
 
 Listening should feel like one continuous performance. Navigation selects which rendering of that performance is in front: the mastered orchestra at orchestra depth, or one synchronized pre-mixed stem over a quiet bed of the full mix at family and instrument depth.
@@ -12,7 +12,7 @@ Listening should feel like one continuous performance. Navigation selects which 
 
 ### One transport
 
-`src/store/playback-store.ts` owns playing / paused, logical position, duration, seek, and end-of-piece pause.
+`src/components/playback-controls/playback-store.ts` owns playing / paused, logical position, duration, seek, and end-of-piece pause.
 
 While playing, the engine clock is:
 
@@ -162,7 +162,7 @@ Web assets are AAC (`.m4a`), not Opus — Safari/iOS has no Ogg demuxer, so Opus
 
 | Concern | Location |
 |---|---|
-| Engine and graph | `src/features/listening/listening-engine.ts` |
+| Engine and graph | `src/modules/audio-engine/listening-engine.ts` |
 | Selection and gain curves | `audio-selection.ts` |
 | Playback plan | `playback-plan.ts` |
 | Handoff constants | `playback-transition.ts` |
@@ -172,8 +172,8 @@ Web assets are AAC (`.m4a`), not Opus — Safari/iOS has no Ogg demuxer, so Opus
 | Activity lookup | `activity-profile.ts` |
 | Offline activity generation | `offline-activity.ts`, `npm run audio:activity` |
 | Asset generation | `npm run audio:chunks` (playback), `npm run audio:encode` (whole-file AAC, not loaded by the player) |
-| Transport and load UI | `src/store/playback-store.ts`, `listening-load-store.ts` |
-| Full-orchestra override | `src/store/listening-lock-store.ts`, `FullOrchestraLock.tsx` |
+| Transport and load UI | `src/components/playback-controls/playback-store.ts`, `listening-load-store.ts` |
+| Full-orchestra override | `src/app/listening-policy/listening-lock-store.ts`, `FullOrchestraLock.tsx` |
 | Diagnostics | `ListeningDiagnostics.tsx` (`D` or `?debug=true`) |
 | Tests | `tests/listening-state.mjs`, `playback-plan.mjs`, `chunk-playback.mjs`, `activity-profile.mjs`, `offline-activity.mjs` |
 

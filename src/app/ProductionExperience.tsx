@@ -1,12 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react'
-import ProductionMap, { type MapExploration, type ProductionMapHandle } from '../features/orchestra-map/production'
-import { createMapActivitySource } from '../features/orchestra-map/activity-source'
-import { listeningEngine } from '../features/listening'
-import { PlaybackControls } from '../features/listening/PlaybackControls'
-import { FullOrchestraLock } from '../features/listening/FullOrchestraLock'
-import { connectListeningEngine } from './listening-policy'
-import { connectProductionRoute } from './navigation-route'
-import './production-transport.css'
+import ProductionMap, { createMapActivitySource, type MapExploration, type ProductionMapHandle } from '../modules/orchestra-map'
+import { listeningEngine } from '../modules/audio-engine'
+import { PlaybackControls } from '../components/playback-controls/PlaybackControls'
+import { FullOrchestraLock } from '../components/playback-controls/FullOrchestraLock'
+import { connectListeningEngine } from './listening-policy/listening-policy'
+import { connectProductionRoute } from './routing/navigation-route'
+import './layout/production-transport.css'
 
 function ProductionTransport({ footer }: { footer: Ref<HTMLElement> }) {
   const { status } = useSyncExternalStore(listeningEngine.subscribeLoad, listeningEngine.loadSnapshot)

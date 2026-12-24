@@ -149,7 +149,7 @@ through the established offline pipeline). Audio chunks continue to resolve thro
 the existing `VITE_MEDIA_URL` configuration. No recording rights metadata or
 musical content was changed.
 
-State logic is in `src/features/liquid-orb/orb-states.ts`; rendering and interaction
+State logic is in `src/modules/orchestra-map/activity-visualization/orb-states.ts`; rendering and interaction
 are in `OrbPreview.tsx`; the page and shared controls are in `LiquidOrb.tsx`.
 Run `node --experimental-strip-types tests/liquid-orb.mjs` to verify state contrast,
 monotonic intensity response, bounded density, idle/dimmed motion equivalence and frame-rate-independent
@@ -214,13 +214,13 @@ surface remains unavailable in this session.
 ## Constellation integration
 
 The main map now renders liquid orbs for every visible player/grid node, using
-`src/features/orchestra-map/three/liquid-node-material.ts`. The conductor retains
+`src/modules/orchestra-map/rendering/liquid-node-material.ts`. The conductor retains
 its existing playback-marker appearance. The production scene uses one instanced
 billboard batch per existing section, not one material/draw call per instrument.
 Both the isolated study and the map share the procedural fragment shader.
 
 All exposed orb material values and visual response settings live in
-`src/features/liquid-orb/config.ts`:
+`src/modules/orchestra-map/activity-visualization/config.ts`:
 
 - `material`: speed, complexity, distortion, density, strand thickness/brightness,
   folds, ambient, highlights, glow intensity/radius, opacity and preview color.

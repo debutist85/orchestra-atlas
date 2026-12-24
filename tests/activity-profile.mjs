@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 export async function verifyActivityProfile(server) {
   const {
     chunkIsAudible, gateAt, intensityAt, sharedIntensityAt, instrumentActivityAt, silentActivity,
-  } = await server.ssrLoadModule('/src/features/listening/activity-profile.ts')
+  } = await server.ssrLoadModule('/src/modules/audio-engine/activity/activity-profile.ts')
 
   const profile = {
     version: 2,
@@ -75,7 +75,7 @@ export async function verifyActivityProfile(server) {
   assert.equal(chunkIsAudible(mask, 'timpani', 0, 10), true, 'a mismatched chunk duration does not skip audio')
   assert.equal(chunkIsAudible(null, 'timpani', 0, 15), true)
 
-  const { currentExcerpt } = await server.ssrLoadModule('/src/features/listening/excerpt.ts')
+  const { currentExcerpt } = await server.ssrLoadModule('/src/modules/audio-engine/resources/excerpt.ts')
   const generated = JSON.parse(await readFile(new URL(`../public/${currentExcerpt.localActivityUrl ?? currentExcerpt.activityUrl}`, import.meta.url), 'utf8'))
   assert.equal(generated.version, 2)
   assert.equal(generated.excerptId, 'beethoven-7th-2nd')

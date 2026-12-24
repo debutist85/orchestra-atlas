@@ -5,7 +5,7 @@ export async function verifyOrbitEnvelope(server) {
   const { createObjectBounds } = await server.ssrLoadModule('/src/lib/spatial-layout/index.ts')
   const { createOrbitEnvelope } = await server.ssrLoadModule('/src/lib/spatial-layout/orbit-envelope.ts')
   const { sampleModelPoints } = await server.ssrLoadModule('/src/lib/model-inspector/model-extent.ts')
-  const { explorerLayout, explorerLayoutDefaults, explorerLayoutOverrides } = await server.ssrLoadModule('/src/features/instrument-explorer/config.ts')
+  const { explorerLayout, explorerLayoutDefaults, explorerLayoutOverrides } = await server.ssrLoadModule('/src/modules/instrument-inspector/config.ts')
   const root = new THREE.Group()
   const mesh = new THREE.Mesh(new THREE.BoxGeometry(2, 6, 1))
   mesh.position.set(.7, .2, -.3)

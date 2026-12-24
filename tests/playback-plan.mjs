@@ -2,19 +2,19 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 export async function verifyPlaybackPlan(server) {
-  const { currentExcerpt, fullOrchestraStemId, leafStemId } = await server.ssrLoadModule('/src/features/listening/excerpt.ts')
+  const { currentExcerpt, fullOrchestraStemId, leafStemId } = await server.ssrLoadModule('/src/modules/audio-engine/resources/excerpt.ts')
   const {
     audioSelection, backgroundGainFor, ensembleIntensity, focusBoostGain, focusDepth, listeningMix,
     selectedFocusIntensity, linearGainFromDb, soloIntensityGain,
-  } = await server.ssrLoadModule('/src/features/listening/audio-selection.ts')
+  } = await server.ssrLoadModule('/src/modules/audio-engine/mixing/audio-selection.ts')
   const {
     familyStemId, instrumentStemId, missingFamilyStems, playbackPlan, speculativeStemIds,
-  } = await server.ssrLoadModule('/src/features/listening/playback-plan.ts')
+  } = await server.ssrLoadModule('/src/modules/audio-engine/mixing/playback-plan.ts')
   const {
     arrivingStemIds, BACKGROUND_FADE_SECONDS, departingStemIds, HANDOFF_SECONDS,
     keepPriorFocusOnFailure, rampValue, restingRamp, sameStemIds, START_LEAD, transitionKind,
-  } = await server.ssrLoadModule('/src/features/listening/playback-transition.ts')
-  const { parseChunkManifest } = await server.ssrLoadModule('/src/features/listening/chunk-playback/assets.ts')
+  } = await server.ssrLoadModule('/src/modules/audio-engine/mixing/playback-transition.ts')
+  const { parseChunkManifest } = await server.ssrLoadModule('/src/modules/audio-engine/resources/assets.ts')
 
   const disk = JSON.parse(await readFile(new URL('../public/audio/beethoven-7th-2nd/stems/chunks/manifest.json', import.meta.url), 'utf8'))
   const manifest = parseChunkManifest(disk)

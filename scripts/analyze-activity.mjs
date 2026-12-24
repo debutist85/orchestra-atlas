@@ -109,15 +109,15 @@ const server = await createServer({
 })
 
 try {
-  const { excerptById, currentExcerptId, excerptCatalog } = await server.ssrLoadModule('/src/features/listening/excerpt.ts')
-  const { missingFamilyStems } = await server.ssrLoadModule('/src/features/listening/playback-plan.ts')
+  const { excerptById, currentExcerptId, excerptCatalog } = await server.ssrLoadModule('/src/modules/audio-engine/resources/excerpt.ts')
+  const { missingFamilyStems } = await server.ssrLoadModule('/src/modules/audio-engine/mixing/playback-plan.ts')
   const {
     defaultInstrumentAnalysisConfig,
     defaultOfflineActivityAnalysis,
-  } = await server.ssrLoadModule('/src/features/listening/instrument-activity.ts')
+  } = await server.ssrLoadModule('/src/modules/audio-engine/activity/instrument-activity.ts')
   const {
     combineWindowRms, intensityEnvelopeFromRms, calibrateInstrumentAnalysis, soundingGates,
-  } = await server.ssrLoadModule('/src/features/listening/offline-activity.ts')
+  } = await server.ssrLoadModule('/src/modules/audio-engine/activity/offline-activity.ts')
 
   const args = parseArgs(process.argv.slice(2))
   const excerptId = args.excerptId ?? currentExcerptId

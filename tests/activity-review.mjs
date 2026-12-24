@@ -4,9 +4,9 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { analysisDefaults, detectEvents, measureAudio, makeReport } from '../src/features/activity-review/analysis.ts'
-import { buildRevisedProfile, normalizationRange } from '../src/features/activity-review/profile-export.ts'
-import { parseReviewReport } from '../src/features/activity-review/report-validation.ts'
+import { analysisDefaults, detectEvents, measureAudio, makeReport } from '../src/dev/activity-review/analysis.ts'
+import { buildRevisedProfile, normalizationRange } from '../src/dev/activity-review/profile-export.ts'
+import { parseReviewReport } from '../src/dev/activity-review/report-validation.ts'
 const sr = 16000, duration = 4
 const channel = new Float32Array(sr * duration)
 const bursts = [[.5, .8, 220, .1], [1.2, 1.45, 660, .1], [2, 2.25, 330, .02], [3, 3.3, 1100, .2]]

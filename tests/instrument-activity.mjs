@@ -4,7 +4,7 @@ export async function verifyInstrumentActivity(server) {
   const {
     defaultInstrumentAnalysisConfig, rmsToDb, normalizeDbToIntensity,
     nextActiveState, smoothIntensity,
-  } = await server.ssrLoadModule('/src/features/listening/instrument-activity.ts')
+  } = await server.ssrLoadModule('/src/modules/audio-engine/activity/instrument-activity.ts')
 
   const config = defaultInstrumentAnalysisConfig
 

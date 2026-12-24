@@ -2,10 +2,10 @@
 
 ## State ownership
 
-- `src/store/navigation-store.ts` owns spatial navigation. The URL projects that state (`/strings/cello`), and opening a route restores the same navigation and audio selection.
+- `src/modules/orchestra-map/navigation/navigation-store.ts` owns spatial navigation. The URL projects that state (`/strings/cello`), and opening a route restores the same navigation and audio selection.
 - There is no separate listening-selection store. `audioSelection()` derives selection from navigation; `effectiveAudioSelection()` applies the full-orchestra lock when enabled.
 - `playbackPlan()` resolves a family to its premix stem and an instrument to its own stem, if the current chunk manifest has it.
-- Playback transport lives in `src/store/playback-store.ts`; load progress lives in `src/store/listening-load-store.ts`; the Web Audio graph stays inside `listening-engine.ts`.
+- Playback transport lives in `src/components/playback-controls/playback-store.ts`; load progress lives in `src/components/playback-controls/listening-load-store.ts`; the Web Audio graph stays inside `listening-engine.ts`.
 - Musical activity comes from the offline activity profile and remains independent of navigation, source loading, and the audible mix.
 
 ## Interaction

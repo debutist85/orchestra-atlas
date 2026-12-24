@@ -4,9 +4,9 @@ Approved map behavior is in [specs/orchestra-map.md](../specs/orchestra-map.md).
 
 ## Ownership
 
-Canonical navigation remains in `src/store/navigation-store.ts`. Map clicks and Back still call its semantic actions. The audible mix is a projection of that navigation. Playback transport remains in the independent playback store.
+Canonical navigation remains in `src/modules/orchestra-map/navigation/navigation-store.ts`. Map clicks and Back still call its semantic actions. The audible mix is a projection of that navigation. Playback transport remains in the independent playback store.
 
-`src/features/orchestra-map/three/navigation-motion.ts` owns a single GSAP timeline for discrete navigation. It is bound to the scene and stable DOM wrappers from React layout effects, with a GSAP context and explicit scene-disposal cleanup. This uses GSAP's context lifecycle without adding a separate React wrapper dependency.
+`src/modules/orchestra-map/rendering/navigation-motion.ts` owns a single GSAP timeline for discrete navigation. It is bound to the scene and stable DOM wrappers from React layout effects, with a GSAP context and explicit scene-disposal cleanup. This uses GSAP's context lifecycle without adding a separate React wrapper dependency.
 
 GSAP controls:
 

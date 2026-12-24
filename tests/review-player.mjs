@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { ReviewPlayer } from '../src/features/activity-review/review-player.ts'
+import { ReviewPlayer } from '../src/dev/activity-review/review-player.ts'
 const original = { AudioContext: globalThis.AudioContext, setInterval, clearInterval }
 let context, tick
 class Node {

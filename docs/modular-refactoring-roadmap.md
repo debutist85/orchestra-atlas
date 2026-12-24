@@ -1,6 +1,6 @@
 # Stage 0 · Incremental implementation roadmap
 
-**Status** · Proposed for review. [Audit, ownership and contracts](modular-architecture-audit.md) contain the source inventory and baseline. Stop at Stage 0 until the roadmap is reviewed.
+**Status** · Stages 0–4 are complete. [Stage 4.5](modular-architecture-stage-4.5.md) records the source reorganization before Inspector isolation. [Audit, ownership and contracts](modular-architecture-audit.md) contain the original inventory and baseline.
 
 The order puts the headless audio boundary ahead of the live miniature, and Inspector readiness and overlay geometry ahead of the integrated transition. Keep the current standalone path as the working entry point at each checkpoint. The preview and legacy app provide reference behavior. Each stage should be independently reviewable and reversible.
 
@@ -37,6 +37,12 @@ The order puts the headless audio boundary ahead of the live miniature, and Insp
 - **Dependencies and ownership.** Stages 2–3. Audio supplies status/epoch/clock/profile. Map consumes activity inside its existing rendering loop. Shell maps navigation and the lock to audio commands. Transport owns scrub and visual pulse presentation.
 - **Acceptance.** One clock and one connected session drive the transport and full map. Pausing, seeking, focus swaps and profile fallback show the expected light state and release. Source onset sampling uses output compensation once and visual lead once. Footer reserves measurable space and remains accessible with the root, family and instrument layouts.
 - **Regression.** Audio runtime, compact profile and liquid brightness tests. Add a deterministic reader test for startup, pause, seek, profile replacement and output latency. Browser-check keyboard scrubbing, first Play gesture, focus swaps and footer placement. Verify actual output alignment and Bluetooth behavior separately from fake-clock checks.
+
+## 4.5 · Align repository structure with module ownership
+
+- **Scope.** Relocate the map, headless audio engine and Atlas Inspector into explicit modules. Move development tools, playback presentation and state to their owners. Preserve assets and schemas.
+- **Acceptance.** Public entry points, development routes, calibration, authored composition and asset pipeline references resolve after relocation. The integrated Stage 4 experience continues to work.
+- **Regression.** Run the build, static dependency checks, focused module and asset-tool tests, and integrated browser checks. See the [migration report](modular-architecture-stage-4.5.md).
 
 ## 5 · Isolate the Atlas Instrument Inspector adapter
 

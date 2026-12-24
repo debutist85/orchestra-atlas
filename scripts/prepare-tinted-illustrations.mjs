@@ -28,11 +28,11 @@ const server = await createServer({ configFile: false, server: { middlewareMode:
 const jobs = new Map()
 let tintCoefficients
 try {
-  const { mapArtwork, artworkTintKey } = await server.ssrLoadModule('/src/features/orchestra-map/production/illustration-treatment.ts')
-  const { illustrationAssets } = await server.ssrLoadModule('/src/features/orchestra-map/production/illustration-assets.ts')
-  const { familyIds } = await server.ssrLoadModule('/src/features/orchestra-map/utils/navigation.ts')
-  const { instrumentCatalog } = await server.ssrLoadModule('/src/features/orchestra-map/catalog.ts')
-  const tintModule = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/tint.ts')
+  const { mapArtwork, artworkTintKey } = await server.ssrLoadModule('/src/modules/orchestra-map/illustrations/illustration-treatment.ts')
+  const { illustrationAssets } = await server.ssrLoadModule('/src/modules/orchestra-map/illustrations/illustration-assets.ts')
+  const { familyIds } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/navigation.ts')
+  const { instrumentCatalog } = await server.ssrLoadModule('/src/modules/orchestra-map/catalog.ts')
+  const tintModule = await server.ssrLoadModule('/src/modules/orchestra-map/art-direction/tint.ts')
   tintCoefficients = tintModule.tintCoefficients
   const routes = [
     ...familyIds.map(familyId => ({ level: 'family', familyId })),

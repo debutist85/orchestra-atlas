@@ -4,7 +4,7 @@ This checkpoint builds on the approved [Stage 1 implementation](modular-architec
 
 ## Checkpoint A · Map lifecycle and public boundary
 
-The [production map entry point](../src/features/orchestra-map/production/index.ts) exports the React mount, selection interface, layout and activity contracts, and the ensemble controller. [mount-production-map.ts](../src/features/orchestra-map/production/mount-production-map.ts) binds the existing scene, artwork, caption, diagnostic tools and route view to the mount. It releases acquired resources in reverse order, including on partial initialization failure. Cancelled async initialization cannot attach a scene after unmount.
+The [production map entry point](../src/modules/orchestra-map/index.ts) exports the React mount, selection interface, layout and activity contracts, and the ensemble controller. [mount-production-map.ts](../src/modules/orchestra-map/mount-production-map.ts) binds the existing scene, artwork, caption, diagnostic tools and route view to the mount. It releases acquired resources in reverse order, including on partial initialization failure. Cancelled async initialization cannot attach a scene after unmount.
 
 | Contract | Consumer use |
 | --- | --- |
@@ -19,13 +19,13 @@ The independent development entry is `/?standalone-map`. It includes the standar
 
 ## Checkpoint B · Unified ensemble ownership
 
-[The map-owned ensemble controller](../src/features/orchestra-map/ensemble/ensemble.ts) restores the existing `orchestra-atlas.personal-ensemble` records. It applies canonical family and instrument validation, deduplicates entries and persists meaningful changes. The caption and `PersonalEnsemble` consume the same snapshot in production. The preview creates its own session controller and uses it for the same two consumers. External subscribers receive the same snapshot, and subscriptions are scoped to their mounts. Sharing a controller is explicit. No listening policy reads this state in production.
+[The map-owned ensemble controller](../src/modules/orchestra-map/ensemble/ensemble.ts) restores the existing `orchestra-atlas.personal-ensemble` records. It applies canonical family and instrument validation, deduplicates entries and persists meaningful changes. The caption and `PersonalEnsemble` consume the same snapshot in production. The preview creates its own session controller and uses it for the same two consumers. External subscribers receive the same snapshot, and subscriptions are scoped to their mounts. Sharing a controller is explicit. No listening policy reads this state in production.
 
 The focused [contract test](../tests/production-map-ensemble.mjs) verifies invalid groups, restored muted flags, no-op identity, deduplication, atomic notification, persistence and unsubscribe. The settled pre-panel Chrome comparison also ran after this checkpoint.
 
 ## Checkpoint C · Production ensemble presentation
 
-The [existing ensemble component](../src/features/orchestra-map/ensemble/PersonalEnsemble.tsx) overlays the full canvas. It uses the framed right-hand zone in landscape and the top zone in portrait. The keyboard-accessible Remove action updates the caption's pressed state immediately. The panel retains the existing miniature geometry and scrollable list. It hides during the existing Explore handoff and returns with the caption. The debug placeholders remain available.
+The [existing ensemble component](../src/modules/orchestra-map/ensemble/PersonalEnsemble.tsx) overlays the full canvas. It uses the framed right-hand zone in landscape and the top zone in portrait. The keyboard-accessible Remove action updates the caption's pressed state immediately. The panel retains the existing miniature geometry and scrollable list. It hides during the existing Explore handoff and returns with the caption. The debug placeholders remain available.
 
 One border-box observer reports the panel's occupied width in landscape or content height in portrait. Adaptive framing retains the baseline minimum reservation and expands it for a larger measured panel within the existing composition bounds. The portrait panel measures against a viewport-derived cap independent of its reported height. This lets the panel shrink after removals. Constraints arriving during camera travel are applied when that travel settles. Authored camera and artwork variants, protected fitting, hit geometry, playback reservation and camera scheduling remain in their existing systems.
 

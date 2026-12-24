@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 
 export async function verifyPerformance(server) {
-  const { disposeGroup } = await server.ssrLoadModule('/src/features/orchestra-map/three/dispose-group.ts')
-  const { CachedBloomPass, RenderInputCache } = await server.ssrLoadModule('/src/features/orchestra-map/three/cached-bloom.ts')
-  const { LayerRenderPass } = await server.ssrLoadModule('/src/features/orchestra-map/three/layer-render-pass.ts')
-  const { createNodeGhosts } = await server.ssrLoadModule('/src/features/orchestra-map/three/node-ghost.ts')
-  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
+  const { disposeGroup } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/dispose-group.ts')
+  const { CachedBloomPass, RenderInputCache } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/cached-bloom.ts')
+  const { LayerRenderPass } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/layer-render-pass.ts')
+  const { createNodeGhosts } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/node-ghost.ts')
+  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
   const geometry = new THREE.BufferGeometry(), material = new THREE.LineBasicMaterial()
   const group = new THREE.Group()
   group.add(new THREE.Line(geometry, material), new THREE.Line(geometry, material))

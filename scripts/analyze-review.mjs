@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { readWavChannels } from './lib/wav.mjs'
-import { analysisDefaults, makeReport, measureAudio } from '../src/features/activity-review/analysis.ts'
+import { analysisDefaults, makeReport, measureAudio } from '../src/dev/activity-review/analysis.ts'
 
 const options = { input: '', directory: '', output: '', track: '', kind: 'unknown', gateDb: analysisDefaults.gateDb, sensitivity: analysisDefaults.onsetSensitivity }
 const args = process.argv.slice(2)

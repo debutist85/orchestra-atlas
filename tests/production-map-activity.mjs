@@ -5,7 +5,7 @@ const server = await createServer({
   configFile: false, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom',
 })
 try {
-  const { createMapActivitySource } = await server.ssrLoadModule('/src/features/orchestra-map/activity-source.ts')
+  const { createMapActivitySource } = await server.ssrLoadModule('/src/modules/orchestra-map/activity-visualization/activity-source.ts')
   const profile = {
     duration: 2, sampleInterval: 1, instruments: { cello: [0.6, 0.6] },
     gates: { cello: [0.5, 1.5] }, onsets: { cello: [{ time: 0.5, strength: 0.8 }] },

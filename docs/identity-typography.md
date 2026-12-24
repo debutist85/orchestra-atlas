@@ -6,7 +6,7 @@ At the full-orchestra level it reads “Orchestra Atlas”: “Atlas” occupies
 smaller, widely tracked second line in the self-hosted Cormorant Garamond face.
 Both lines share the navigation tracking motion. Family captions are set in capitals.
 
-Stage compositions are registered by `src/features/orchestra-map/identity-layout.ts`.
+Stage compositions are registered by `src/modules/orchestra-map/identity-layout.ts`.
 Authored configurations live under its sibling `identity-layout/` directory:
 each instrument has a module in `identity-layout/instruments/`, and family
 configurations live in `identity-layout/families/`. Each defines independent

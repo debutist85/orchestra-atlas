@@ -1,0 +1,115 @@
+import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react'
+import { createEnsembleController, type EnsembleController } from './ensemble/ensemble'
+import { OrchestraTitle } from './components/OrchestraTitle'
+import type { OrchestraScene } from './rendering/OrchestraScene'
+import type { InstrumentSelection, MapMountOptions } from './contracts'
+import { mountProductionMap } from './mount-production-map'
+import { mapSelection } from './navigation/selection'
+import { PersonalEnsemble } from './ensemble/PersonalEnsemble'
+import './production-map.css'
+
+export type ProductionMapHandle = { refreshActivity: () => void }
+
+export default function ProductionMap({ connectRoute, exploration, activitySource, onLayout, safeInsets, playbackHeight, embedded, ensemble: suppliedEnsemble, ensembleVisible = true, ref }: MapMountOptions & {
+  embedded?: boolean
+  ensemble?: EnsembleController
+  ensembleVisible?: boolean
+  ref?: Ref<ProductionMapHandle>
+}) {
+  const [ensemble] = useState(() => suppliedEnsemble ?? createEnsembleController())
+  const entries = useSyncExternalStore(ensemble.subscribe, ensemble.getSnapshot)
+  const ensembleHost = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLElement>(null)
+  const captions = useRef<HTMLDivElement>(null)
+  const explorer = useRef<HTMLDivElement>(null)
+  const [experience, setExperience] = useState<InstrumentSelection>()
+  const calibration = useRef<HTMLDivElement>(null)
+  const content = useRef<HTMLDivElement>(null)
+  const navigation = useSyncExternalStore(mapSelection.subscribe, mapSelection.getSnapshot)
+  const title = useRef<HTMLHeadingElement>(null)
+  const initiallyHideTitle = useRef(navigation.level !== 'orchestra').current
+  const artwork = useRef<HTMLDivElement>(null)
+  const host = useRef<HTMLDivElement>(null)
+  const placeholders = useRef<HTMLDivElement>(null)
+  const guides = useRef<SVGSVGElement>(null)
+  const [failed, setFailed] = useState(false)
+
+  const scene = useRef<OrchestraScene>(null)
+  const inputs = useRef({ activitySource, onLayout })
+  useLayoutEffect(() => {
+    inputs.current = { activitySource, onLayout }
+  }, [activitySource, onLayout])
+  useLayoutEffect(() => {
+    scene.current?.setActivitySource(activitySource ?? null)
+  }, [activitySource])
+  useImperativeHandle(ref, () => ({ refreshActivity: () => scene.current?.refreshActivity() }), [])
+  useLayoutEffect(() => {
+    scene.current?.refreshMapConstraints()
+  }, [safeInsets?.left, safeInsets?.right, safeInsets?.top, safeInsets?.bottom, playbackHeight])
+
+  useLayoutEffect(() => mountProductionMap({
+    ensembleHost: ensembleHost.current!, root: root.current!, captions: captions.current!, explorer: explorer.current!,
+    calibration: calibration.current, content: content.current!, title: title.current!,
+    artwork: artwork.current!, host: host.current!, placeholders: placeholders.current, guides: guides.current,
+  }, {
+    connectRoute, exploration, ensemble, setExperience,
+    onLayout: layout => inputs.current.onLayout?.(layout),
+    mounted: next => {
+      scene.current = next
+      next?.setActivitySource(inputs.current.activitySource ?? null)
+    },
+    failed: () => setFailed(true),
+  }), [connectRoute, exploration, ensemble])
+
+  const style = {
+    ...safeInsets && Object.fromEntries(Object.entries(safeInsets)
+      .map(([edge, value]) => [`--map-safe-${edge}`, `${value}px`])),
+    '--map-playback-height': playbackHeight === undefined ? undefined : `${playbackHeight}px`,
+  } as CSSProperties
+
+  return <main ref={root} className="production-orchestra-map" data-embedded={embedded || undefined} aria-label="Orchestra map">
+    <div ref={artwork} className="production-orchestra-artwork" aria-hidden="true" />
+    <div ref={host} style={style} className="production-orchestra-map__canvas" />
+    <div ref={captions} className="production-orchestra-map__captions">
+      <div ref={content} className="production-map-content" hidden />
+      <h1 ref={title} className="production-orchestra-map__title" hidden={initiallyHideTitle}
+        aria-hidden={navigation.level !== 'orchestra'}><OrchestraTitle /></h1>
+    </div>
+    <div ref={ensembleHost} className="production-map-ensemble" inert={!ensembleVisible}
+      data-hidden={!ensembleVisible || undefined}>
+      <PersonalEnsemble entries={entries} exiting={[]} onExplore={mapSelection.navigate}
+        onRemove={group => ensemble.setPinned(group, false)} />
+    </div>
+    <div ref={explorer} className="production-orchestra-map__explorer">
+      {experience && exploration?.render?.(experience)}
+    </div>
+    {import.meta.env.DEV && <div ref={calibration} className="map-camera-calibration" hidden>
+      <output data-camera-readout />
+      <span>C toggle · P preview · R reset · E copy · Shift+E download · Shift+R reset all</span>
+      <span data-camera-persistence />
+      <span role="status" data-camera-status />
+      <textarea hidden readOnly aria-label="Exported camera JSON" rows={10} />
+    </div>}
+    {failed && <p role="status">The orchestra map could not be displayed.</p>}
+    {import.meta.env.DEV && <svg ref={guides} className="production-orchestra-map__guides" data-hidden="" aria-hidden="true">
+      <rect stroke="#aaa" />
+      <rect stroke="#73aaff" strokeDasharray="6 4" />
+      {/* Zero-padding frames can share edges with the viewport and reserved areas. */}
+      <rect stroke="#75df9c" strokeWidth="4" strokeDasharray="6 4" />
+      <rect stroke="#f3bd68" strokeDasharray="6 4" />
+      <rect stroke="#c197e8" strokeDasharray="4 4" />
+      <rect stroke="#c197e8" strokeDasharray="4 4" />
+      <path data-playback-outline stroke="#e9a1ad" strokeDasharray="4 4" />
+      <path data-protected-bounds stroke="#fff1bc" strokeDasharray="2 4" />
+      <text data-framing-constraint x="50%" y="100%" dy="-12" textAnchor="middle" fill="#ffb5af" />
+      <path data-camera-target stroke="#fff" />
+    </svg>}
+    {import.meta.env.DEV && <div ref={placeholders} className="map-debug-ui" data-hidden="" aria-hidden="true">
+      <div data-placeholder="ensemble">
+        <span>Personal Ensemble</span>
+        <span className="map-debug-ui__miniature">• • •</span>
+      </div>
+      <div data-placeholder="playback"><span>▶</span><span>0:00</span><i /><span>3:00</span></div>
+    </div>}
+  </main>
+}

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import * as THREE from 'three'
 
 export async function verifyCaptionFraming(server) {
-  const { frameOutsideCaption } = await server.ssrLoadModule('/src/features/orchestra-map/three/caption-framing.ts')
-  const { placeCaption } = await server.ssrLoadModule('/src/features/orchestra-map/utils/caption-placement.ts')
+  const { frameOutsideCaption } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/caption-framing.ts')
+  const { placeCaption } = await server.ssrLoadModule('/src/modules/orchestra-map/composition/caption-placement.ts')
   const state = { level: 'instrument', familyId: 'strings', instrumentId: 'violin' }
   const nodes = [-3, 3].map((x, i) => ({ id: String(i), sectionId: 'strings', instrument: 'violin', position: [x, i - .5, 0], radius: .4 }))
   const base = { center: new THREE.Vector3(), position: new THREE.Vector3(0, 0, 8) }

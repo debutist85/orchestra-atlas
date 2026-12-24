@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
-import { easeAttack, profileAttackAt, risingAttack } from '../src/features/liquid-orb/attack-response.ts'
-import { orchestraIntensityAt, instrumentActivityAt } from '../src/features/listening/activity-profile.ts'
-import { applyOrbState, demoIntensity, orbStates, smoothResponse } from '../src/features/liquid-orb/orb-states.ts'
+import { easeAttack, profileAttackAt, risingAttack } from '../src/modules/orchestra-map/activity-visualization/attack-response.ts'
+import { orchestraIntensityAt, instrumentActivityAt } from '../src/modules/audio-engine/activity/activity-profile.ts'
+import { applyOrbState, demoIntensity, orbStates, smoothResponse } from '../src/modules/orchestra-map/activity-visualization/orb-states.ts'
 
 const base = {
   speed: .65, complexity: 1, distortion: 1, strands: 5, thickness: 1,

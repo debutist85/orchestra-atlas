@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 export async function verifyInstrumentModelResource(server) {
-  const { instantiateInstrumentModel } = await server.ssrLoadModule('/src/features/instrument-explorer/scene/instrument-model-resource.ts')
+  const { instantiateInstrumentModel } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/instrument-model-resource.ts')
   const { modelCacheLimit } = await server.ssrLoadModule('/src/lib/model-inspector/model-resource.ts')
   const previousWindow = globalThis.window
   const previousFetch = globalThis.fetch

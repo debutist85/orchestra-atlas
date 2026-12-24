@@ -2,12 +2,12 @@ import { createServer } from 'vite'
 import { readFile, mkdir, writeFile, rename } from 'node:fs/promises'
 import { execFileSync } from 'node:child_process'
 import { resolve, join, basename } from 'node:path'
-import { buildRevisedProfile } from '../src/features/activity-review/profile-export.ts'
-import { parseReviewReport } from '../src/features/activity-review/report-validation.ts'
+import { buildRevisedProfile } from '../src/dev/activity-review/profile-export.ts'
+import { parseReviewReport } from '../src/dev/activity-review/report-validation.ts'
 
 const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: 'custom' })
 let excerpt
-try { excerpt = (await server.ssrLoadModule('/src/features/listening/excerpt.ts')).currentExcerpt } finally { await server.close() }
+try { excerpt = (await server.ssrLoadModule('/src/modules/audio-engine/resources/excerpt.ts')).currentExcerpt } finally { await server.close() }
 const directory = resolve(excerpt.opusDirectory)
 const output = resolve('public/audio', excerpt.id, 'review', 'offline')
 await mkdir(output, { recursive: true })

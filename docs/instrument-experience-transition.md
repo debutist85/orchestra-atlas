@@ -2,7 +2,7 @@
 
 ## State ownership
 
-`src/store/experience-store.ts` owns `experienceMode: 'map' | 'explore'`. Its semantic `enterExplore()` action reads the canonical navigation store and succeeds when the current instrument exists in the orchestra catalog. Every mapped instrument can enter the shared exploration shell. Violin, horn, trumpet, flute, and trombone currently have 3D models. `exitExplore()` changes only the experience mode.
+`src/app/routing/experience-store.ts` owns `experienceMode: 'map' | 'explore'`. Its semantic `enterExplore()` action reads the canonical navigation store and succeeds when the current instrument exists in the orchestra catalog. Every mapped instrument can enter the shared exploration shell. Violin, horn, trumpet, flute, and trombone currently have 3D models. `exitExplore()` changes only the experience mode.
 
 The navigation hierarchy remains Orchestra → Family → Instrument. Entering Explore leaves `{ level: 'instrument', familyId: 'strings', instrumentId: 'violin' }` intact. Playback, position, zoom-derived listening mix, and loading state live in their existing stores/engine and are never written by the experience transition: the music keeps playing in Explore. The map stops feeding audible activity in Explore and clears it, so the white activity rings release instead of freezing on the miniature; any still fading when the map deactivates are snapped off. The footer playback controls and the header's Full orchestra lock stay available in Explore; the footer fades out only while a demonstration or performance panel is open.
 
@@ -30,7 +30,7 @@ the entry, so interrupted transitions do not leave separate animations running.
 Outer elements retain their layout, parallax, and focus transforms. Reduced
 motion uses a 160ms fade without translation; instant entry skips both.
 
-On desktop, the live map projects the full-orchestra node bounds, crops the contextual stage to that geometry plus a margin for the outer lights, and scales the result so the whole miniature stays inside the viewport between the header and footer. The contextual frame can therefore use the orchestra's natural aspect ratio instead of preserving the full-screen stage ratio. Its labels and buttons are hidden, its complete floor treatment and node ghost waves are disabled, and the miniature does not receive pointer input. The contextual miniature always stays on screen in the top-left corner, on every viewport; on phones (shorter side below 500px) it is drawn larger when held upright and smaller on its side (`minimapSize`). The settled miniature's on-screen rectangle is published to `src/store/explore-layout-store.ts` (viewport px, a layout target rather than an animation value) so the instrument stage can keep clear of it. It is published when entering Explore and cleared only once the return to the map has settled, so the instrument stage is not recomposed — and the model not re-framed — while it fades out. The map canvas stays transparent in its empty pixels. The exploration layer keeps the shared canvas color so the model has a continuous ground; the miniature stage does not paint that fill, so its lights sit directly on the exploration stage. The exploration layer occupies only the space between the persistent bars. Targets and timing are centralized in `experience-motion.ts`. Resize/orientation changes recompute the target without replaying the full travel.
+On desktop, the live map projects the full-orchestra node bounds, crops the contextual stage to that geometry plus a margin for the outer lights, and scales the result so the whole miniature stays inside the viewport between the header and footer. The contextual frame can therefore use the orchestra's natural aspect ratio instead of preserving the full-screen stage ratio. Its labels and buttons are hidden, its complete floor treatment and node ghost waves are disabled, and the miniature does not receive pointer input. The contextual miniature always stays on screen in the top-left corner, on every viewport; on phones (shorter side below 500px) it is drawn larger when held upright and smaller on its side (`minimapSize`). The settled miniature's on-screen rectangle is published to `src/app/layout/explore-layout-store.ts` (viewport px, a layout target rather than an animation value) so the instrument stage can keep clear of it. It is published when entering Explore and cleared only once the return to the map has settled, so the instrument stage is not recomposed — and the model not re-framed — while it fades out. The map canvas stays transparent in its empty pixels. The exploration layer keeps the shared canvas color so the model has a continuous ground; the miniature stage does not paint that fill, so its lights sit directly on the exploration stage. The exploration layer occupies only the space between the persistent bars. Targets and timing are centralized in `experience-motion.ts`. Resize/orientation changes recompute the target without replaying the full travel.
 
 The Violin asset rotates 90 degrees around its lengthwise axis so its front sits square to the camera, with no perspective turn around the other axes.
 
@@ -97,12 +97,12 @@ motion has no sway but still shows the static hint until the first turn.
 ## Anatomy focus
 
 Separate from the map↔explore choreography above: once inside an
-instrument's explorer, selecting a named anchor (`src/features/instrument-explorer/content/instrument-anatomy.ts`)
+instrument's explorer, selecting a named anchor (`src/modules/instrument-inspector/content/instrument-anatomy.ts`)
 moves the camera toward it. This lives entirely in `InstrumentModel.tsx` as a
 sibling mechanism to `ExperienceMotion` — not an extension of it, since that
 class only knows the two top-level stage modes and has no notion of a camera.
 Selection state (`selectedPartId`, `selectedActionId`, `demonstrationOpen`)
-is its own Zustand store, `src/store/anatomy-store.ts`, independent of
+is its own Zustand store, `src/modules/instrument-inspector/anatomy/anatomy-store.ts`, independent of
 `experience-store`/`navigation-store` and of the listening feature's
 instrument selection.
 
@@ -276,7 +276,7 @@ under the glowing rim), brightening on hover, focus or selection.
 Hotspots are anatomy points defined in JSON instead of as `Anchor_` empties
 in the GLB, so they can be added without Blender or a re-export. Each
 instrument with a model has its own file,
-`src/features/instrument-explorer/content/hotspots/<instrumentId>.json`
+`src/modules/instrument-inspector/content/hotspots/<instrumentId>.json`
 (`{ "hotspots": [{ id, title, description, position, view? }] }`). These
 files are picked up automatically. `position` is in the model root's own
 coordinates, before the viewer's runtime rotation and re-centering. `view`
@@ -288,7 +288,7 @@ At runtime each hotspot becomes an empty `Object3D` parented to the model, so
 it uses the anchor pipeline unchanged: the same DOM marker, occlusion,
 selection (`selectedPartId` in the anatomy store), camera focus and
 the focused note (its own title/description instead of
-`instrument-anatomy.ts`). The loaded set lives in `src/store/hotspot-store.ts`.
+`instrument-anatomy.ts`). The loaded set lives in `src/modules/instrument-inspector/content/hotspot-store.ts`.
 
 Editing: `?debug=true` in development adds a Hotspot Editor to the debug
 panel, for any instrument with a model. Use "Add hotspot" and click/tap the
@@ -417,7 +417,7 @@ from their current pose, and reduced motion skips the transitions.
 
 ## Code structure
 
-`src/features/instrument-explorer/` is grouped by sub-area. The rest of the
+`src/modules/instrument-inspector/` is grouped by sub-area. The rest of the
 app imports it through `index.ts`.
 
 - `content/`: instrument data, with no rendering. Explorable instruments

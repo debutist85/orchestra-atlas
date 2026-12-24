@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 export async function verifyNodeIntensity(server) {
-  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
+  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
   const { neutralIntensity, hoveredIntensity, familyIntensity, instrumentHoveredIntensity, selectedInstrumentHoveredIntensity, highlightedIntensity, dimmedIntensity } = orchestraSceneConfig.visuals.interaction
 
   // Each hover step is brighter than the last: the full map at rest < a

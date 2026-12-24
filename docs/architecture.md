@@ -293,217 +293,9 @@ The interaction source should not determine where application truth lives.
 
 # Source Organization
 
-## Decision
+The [repository guide](../README.md) describes the current tree. [Stage 4.5](modular-architecture-stage-4.5.md) records the move from the original feature and global-store layout.
 
-Organize application code primarily by feature.
-
-Each meaningful product feature should own its feature-specific:
-
-- components
-- hooks
-- configuration
-- utilities
-- types
-- rendering code
-- state
-- supporting modules
-
-Features should contain only the internal directories they actually require.
-
-Do not create empty directory structures merely for consistency.
-
-### Initial Structure
-
-A likely project structure is:
-
-```text
-src/
-├── app/
-│   ├── App.tsx
-│   └── ...
-│
-├── features/
-│   ├── orchestra-map/
-│   │   ├── components/
-│   │   ├── three/
-│   │   ├── config/
-│   │   ├── utils/
-│   │   └── index.ts
-│   │
-│   ├── listening/
-│   │
-│   ├── instrument-explorer/
-│   ├── technique-explorer/
-│   ├── interactive-score/
-│   └── repertoire/
-│
-├── components/
-├── hooks/
-├── lib/
-├── store/
-├── styles/
-├── types/
-│
-└── main.tsx
-```
-
-This structure is illustrative rather than mandatory.
-
-Directories should emerge from actual implementation requirements.
-
----
-
-## Feature Ownership
-
-Code belongs to a feature by default.
-
-For example:
-
-```text
-features/
-└── orchestra-map/
-    ├── components/
-    │   ├── OrchestraMap.tsx
-    │   └── SectionLabel.tsx
-    │
-    ├── three/
-    │   ├── createOrchestraScene.ts
-    │   └── orchestraLayout.ts
-    │
-    ├── config/
-    │   └── sections.ts
-    │
-    └── index.ts
-```
-
-Three.js-specific implementation for the orchestra installation belongs inside the feature rather than inside a global `three/` directory merely because it uses Three.js.
-
-The same principle applies to other specialized systems.
-
-For example:
-
-```text
-features/
-├── orchestra-map/
-│   └── three/
-│
-├── instrument-explorer/
-│   └── three/
-│
-├── repertoire-experience/
-│   └── audio/
-│
-└── interactive-score/
-    └── score/
-```
-
-Do not create global technical directories such as:
-
-```text
-src/three/
-src/audio/
-src/score/
-```
-
-until there is genuinely shared infrastructure that belongs there.
-
----
-
-## Shared Code
-
-Code should remain feature-local by default.
-
-Move code into shared top-level directories only when it represents a genuine cross-feature abstraction.
-
-Shared code should earn its way out of a feature.
-
-### Shared Directories
-
-Use top-level directories approximately as follows:
-
-```text
-src/components/
-```
-
-Reusable application-wide UI components.
-
-Examples might eventually include:
-
-```text
-Button
-IconButton
-Panel
-SpatialLabel
-MediaControls
-```
-
----
-
-```text
-src/hooks/
-```
-
-Hooks that are genuinely useful across multiple features.
-
-Feature-specific hooks remain inside their feature.
-
----
-
-```text
-src/lib/
-```
-
-Shared framework-independent utilities, integrations, or infrastructure.
-
-Examples might eventually include:
-
-```text
-math
-media
-timing
-asset-loading
-```
-
-Do not use `lib/` as a miscellaneous dumping ground.
-
----
-
-```text
-src/store/
-```
-
-Cross-feature application/domain state.
-
-Examples may eventually include:
-
-```text
-selection
-playback
-current repertoire context
-shared musical timeline state
-```
-
-Feature-local state should remain inside the relevant feature when it does not need to be globally shared.
-
----
-
-```text
-src/types/
-```
-
-Types genuinely shared across features or infrastructure.
-
-Feature-specific types remain inside their feature.
-
----
-
-```text
-src/styles/
-```
-
-Global styles, design tokens, typography, and other application-wide visual foundations.
-
----
+Keep production implementations in their owning modules. The app supplies routing, listening policy and cross-module presentation. Shared UI, semantic data and generic libraries live in `components`, `domain` and `lib` respectively. Reusable technical utilities and global styles live in `shared`. Development entry points live in `dev`. Module-specific instrumentation and authored configuration remain with their modules. Organize each module around its own behavior and keep hooks, types and utilities local until another consumer needs them. Use the existing modules or libraries for shared technical behavior rather than adding global implementation directories named after technologies.
 
 ## Avoid Premature Extraction
 
@@ -512,7 +304,7 @@ Do not extract something into shared code simply because it might theoretically 
 For example:
 
 ```text
-features/orchestra-map/utils/
+modules/orchestra-map/utils/
 └── calculateArcPositions.ts
 ```
 
@@ -523,7 +315,7 @@ If another feature later requires the same underlying concept, reconsider owners
 Likewise:
 
 ```text
-features/orchestra-map/components/
+modules/orchestra-map/components/
 └── SectionLabel.tsx
 ```
 
@@ -544,17 +336,13 @@ External code should prefer importing from the feature root.
 For example:
 
 ```ts
-import {
-  OrchestraMap,
-  type OrchestraSectionId,
-} from "@/features/orchestra-map";
+import ProductionMap, { mapSelection } from "../modules/orchestra-map";
 ```
 
 Prefer this over:
 
 ```ts
-import { OrchestraMap } from
-  "@/features/orchestra-map/components/OrchestraMap";
+import ProductionMap from "../modules/orchestra-map/ProductionMap";
 ```
 
 The feature root acts as its public boundary:
@@ -592,7 +380,7 @@ The most important barrel is the feature's root `index.ts`.
 For example:
 
 ```ts
-// features/orchestra-map/index.ts
+// modules/orchestra-map/index.ts
 
 export { OrchestraMap } from "./components";
 export type { OrchestraSectionId } from "./types";
@@ -1067,7 +855,7 @@ The approved contract is [specs/listening.md](../specs/listening.md).
 ## Current foundation
 
 - One `AudioContext`
-- One transport in `src/store/playback-store.ts`
+- One transport in `src/components/playback-controls/playback-store.ts`
 - Orchestra / All: `full_orchestra.m4a` via `HTMLMediaElement` → `MediaElementAudioSourceNode` (not `decodeAudioData`)
 - Family / instrument focus: the mix keeps advancing but fades inaudible; chunked stems become the solo layer
 - Activity and intensity: offline `activity.json` + transport time. No AnalyserNode path
@@ -1120,7 +908,7 @@ visual events
 
 The timeline should represent semantic musical/playback state rather than exposing implementation details from a particular audio or rendering library.
 
-The current transport is `src/store/playback-store.ts` (`status`, `position`, `duration`, `epoch`). The listening engine publishes clock position from `origin + AudioContext.currentTime`. Score, video, and measure-level time are not implemented yet.
+The current transport is `src/components/playback-controls/playback-store.ts` (`status`, `position`, `duration`, `epoch`). The listening engine publishes clock position from `origin + AudioContext.currentTime`. Score, video, and measure-level time are not implemented yet.
 
 ### Status
 
@@ -1221,7 +1009,7 @@ Family and instrument segments are the known prefix. Extra trailing segments are
 
 Query strings such as `?preset=` are preserved.
 
-The `/explore` segment (one level past an instrument, e.g. `/strings/cello/explore`) mirrors `experienceMode` from `src/store/experience-store.ts` and is orthogonal to zoom — entering it pushes history, exiting replaces, and `navigation` itself never changes. `src/store/navigation-route.ts` writes this segment outward from either store; reading it back on initial load or a popped history entry is OrchestraMap's own job (`beginExplore`/`exitExplore`), since entering explore can mean preparing a 3D model first. Deeper explorer sub-routes (`/explore/techniques`) remain reserved, not implemented.
+The `/explore` segment (one level past an instrument, e.g. `/strings/cello/explore`) mirrors `experienceMode` from `src/app/routing/experience-store.ts` and is orthogonal to zoom — entering it pushes history, exiting replaces, and `navigation` itself never changes. `src/app/routing/navigation-route.ts` writes this segment outward from either store; reading it back on initial load or a popped history entry is OrchestraMap's own job (`beginExplore`/`exitExplore`), since entering explore can mean preparing a 3D model first. Deeper explorer sub-routes (`/explore/techniques`) remain reserved, not implemented.
 
 ### Status
 

@@ -5,10 +5,10 @@ export async function verifyChunkPlayback(server) {
   const {
     chunkIndexAt, chunkLogicalDuration, chunkOffsetAt, chunkStartTime,
     clampLogicalTime, contextTimeForLogical, originFromStart, preloadWindow,
-  } = await server.ssrLoadModule('/src/features/listening/chunk-playback/transport.ts')
-  const { chunkUrl, parseChunkManifest } = await server.ssrLoadModule('/src/features/listening/chunk-playback/assets.ts')
-  const { currentExcerpt } = await server.ssrLoadModule('/src/features/listening/excerpt.ts')
-  const { backgroundChunkCapacity, chunkPreloadPlan, focusGateNext, nextChunkGatesPlayback, NEXT_CHUNK_GATE_SECONDS, retainedCacheKeys, scheduledChunkIsExpired, scopedLoadPlan } = await server.ssrLoadModule('/src/features/listening/chunk-scheduler.ts')
+  } = await server.ssrLoadModule('/src/modules/audio-engine/resources/transport.ts')
+  const { chunkUrl, parseChunkManifest } = await server.ssrLoadModule('/src/modules/audio-engine/resources/assets.ts')
+  const { currentExcerpt } = await server.ssrLoadModule('/src/modules/audio-engine/resources/excerpt.ts')
+  const { backgroundChunkCapacity, chunkPreloadPlan, focusGateNext, nextChunkGatesPlayback, NEXT_CHUNK_GATE_SECONDS, retainedCacheKeys, scheduledChunkIsExpired, scopedLoadPlan } = await server.ssrLoadModule('/src/modules/audio-engine/resources/chunk-scheduler.ts')
 
   const disk = JSON.parse(await readFile(new URL('../public/audio/beethoven-7th-2nd/stems/chunks/manifest.json', import.meta.url), 'utf8'))
   const manifest = parseChunkManifest(disk)

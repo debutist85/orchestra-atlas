@@ -1,0 +1,48 @@
+@import "tailwindcss";
+
+@import "./tokens.css";
+@import "../../components/loader.css";
+@import "../../components/orchestra-fan-loader.css";
+
+@font-face {
+  font-family: 'Atlas Identity';
+  src: url('/fonts/cormorant-garamond/regular-latin.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+}
+
+:root {
+  font-family: var(--font-ui);
+  color: var(--color-text-primary);
+  background: var(--color-surface-page);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+html,
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100%;
+  background: var(--color-surface-page);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* After a click or tap, focus moved there by script (lib/input-modality.ts)
+   shows no focus ring; the keyboard brings rings back. Only the outline is
+   suppressed: the softer focus brightenings match hover anyway. */
+:root[data-input-modality="pointer"] :focus-visible {
+  outline: none !important;
+}

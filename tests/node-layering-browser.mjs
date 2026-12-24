@@ -30,11 +30,11 @@ try {
  const THREE=await import('/node_modules/.vite/app/deps/three.js');
  const {EffectComposer}=await import('/node_modules/three/examples/jsm/postprocessing/EffectComposer.js');
  const {RenderPass}=await import('/node_modules/three/examples/jsm/postprocessing/RenderPass.js');
- const {CachedBloomPass}=await import('/src/features/orchestra-map/three/cached-bloom.ts');
- const {LayerRenderPass}=await import('/src/features/orchestra-map/three/layer-render-pass.ts');
- const {configureOrbBloom,configureOrbBloomSource}=await import('/src/features/liquid-orb/bloom.ts');
- const {createLiquidNodes}=await import('/src/features/orchestra-map/three/liquid-node-material.ts');
- const {orchestraSceneConfig}=await import('/src/features/orchestra-map/config.ts');
+ const {CachedBloomPass}=await import('/src/modules/orchestra-map/rendering/cached-bloom.ts');
+ const {LayerRenderPass}=await import('/src/modules/orchestra-map/rendering/layer-render-pass.ts');
+ const {configureOrbBloom,configureOrbBloomSource}=await import('/src/modules/orchestra-map/activity-visualization/bloom.ts');
+ const {createLiquidNodes}=await import('/src/modules/orchestra-map/rendering/liquid-node-material.ts');
+ const {orchestraSceneConfig}=await import('/src/modules/orchestra-map/config.ts');
  const renderer=new THREE.WebGLRenderer({alpha:true});renderer.setSize(512,384);renderer.setClearColor(0,0);renderer.info.autoReset=false;
  const sourceTarget=new THREE.WebGLRenderTarget(512,384,{type:THREE.HalfFloatType});const composer=new EffectComposer(renderer,new THREE.WebGLRenderTarget(512,384));composer.renderToScreen=false;const camera=new THREE.OrthographicCamera(-2,2,1.5,-1.5,.1,20);camera.position.z=5;camera.lookAt(0,0,0);
  const geometry=new THREE.PlaneGeometry(2,2);

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 
 export async function verifyLoadingWave(server) {
-  const { loadingWavePhases, loadingWaveLift, loadingWavePeriod, stepLoadingWeight, easeLoadingWeight } = await server.ssrLoadModule('/src/features/orchestra-map/three/loading-wave.ts')
-  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
+  const { loadingWavePhases, loadingWaveLift, loadingWavePeriod, stepLoadingWeight, easeLoadingWeight } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/loading-wave.ts')
+  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
   const settings = { ...orchestraSceneConfig.visuals.loadingWave, directionDegrees: 0 }
   // The neighbour delay is in seconds, so its phase depends on the group's own period.
   const delayFor = count => settings.neighborDelaySeconds / loadingWavePeriod(count, settings) * Math.PI * 2
@@ -56,7 +56,7 @@ export async function verifyLoadingWave(server) {
   assert.equal(easeLoadingWeight(0.5), 0.5)
 
   // Every mapped instrument resolves to a sensible phase set.
-  const { createOrchestraPositions } = await server.ssrLoadModule('/src/features/orchestra-map/three/seating.ts')
+  const { createOrchestraPositions } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/seating.ts')
   const seats = createOrchestraPositions(orchestraSceneConfig).filter(node => node.instrument && node.visible !== false)
   const counts = new Map()
   for (const node of seats) counts.set(node.instrument, [...(counts.get(node.instrument) ?? []), node])

@@ -24,8 +24,8 @@ async function catalogue() {
   const { createServer } = await import('vite')
   const server = await createServer({ root: project, configFile: false, mode: 'test', optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom' })
   try {
-    const { instrumentCatalog } = await server.ssrLoadModule('/src/store/catalog.ts')
-    const { modelAssetPath } = await server.ssrLoadModule('/src/features/instrument-explorer/content/explorable-instruments.ts')
+    const { instrumentCatalog } = await server.ssrLoadModule('/src/modules/orchestra-map/catalog.ts')
+    const { modelAssetPath } = await server.ssrLoadModule('/src/modules/instrument-inspector/content/explorable-instruments.ts')
     return instrumentCatalog.map(instrument => ({ id: instrument.instrument, name: instrument.name, assetPath: modelAssetPath(instrument.instrument) ?? null }))
   } finally { await server.close() }
 }

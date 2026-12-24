@@ -75,7 +75,7 @@ analysis retains the original sample rate. Both record the original file hash.
 
 ## Measurements and candidate detection
 
-The shared `src/features/activity-review/analysis.ts` runs in a browser worker and
+The shared `src/dev/activity-review/analysis.ts` runs in a browser worker and
 in the Node CLI. Defaults:
 
 - 10 ms requested hop, rounded to exact whole samples. The exported hop is the

@@ -1,7 +1,7 @@
 # Orchestra map
 
 **Status:** Approved behavior for the current production map  
-**Feature:** `src/features/orchestra-map`  
+**Feature:** `src/modules/orchestra-map`
 **Related:** [navigation-motion.md](../docs/navigation-motion.md), [map-annotations.md](../docs/map-annotations.md), [ghost-twins.md](../docs/orchestra-map/ghost-twins.md)
 
 The map is the spatial interface to the orchestra. It is a luminous seating sculpture, not a concert-hall simulation and not a decorative WebGL background.
@@ -20,7 +20,7 @@ The map is the spatial interface to the orchestra. It is a luminous seating scul
 
 ### Navigation model
 
-Canonical state lives in `src/store/navigation-store.ts`. Valid levels:
+Canonical state lives in `src/modules/orchestra-map/navigation/navigation-store.ts`. Valid levels:
 
 ```text
 orchestra
@@ -28,7 +28,7 @@ family     strings | woodwinds | brass | percussion | other
 instrument derived family + one catalog instrument
 ```
 
-Actions: `enterFamily`, `enterInstrument`, `goBack`, `resetToOrchestra`, and `navigateTo` for scene/DOM events. Invalid IDs are ignored. Entering an instrument derives its family from `src/store/catalog.ts`.
+Actions: `enterFamily`, `enterInstrument`, `goBack`, `resetToOrchestra`, and `navigateTo` for scene/DOM events. Invalid IDs are ignored. Entering an instrument derives its family from `src/modules/orchestra-map/catalog.ts`.
 
 The keyboard position is Piano (`piano`), replacing Celesta. The existing
 `pitchedPercussion` and `unpitchedPercussion` catalogue slots retain their group
@@ -56,7 +56,7 @@ The URL is a projection of that state:
 
 Instrument IDs are kebab-case in the path, except Contrabass uses `/strings/contrabass`. Legacy `/strings/double-bass` links resolve to the same instrument and are replaced with the canonical path. Extra trailing segments are ignored by spatial navigation so later explorer routes can attach. Deeper or sibling moves push history; withdraw replaces. Query strings such as `?preset=` and `?debug=true` are preserved. There is no router library.
 
-Explore uses `src/store/experience-store.ts` to track the active experience independently of the selected instrument. `src/store/navigation-route.ts` restores the selection and mode on direct links and browser history, including paths such as `/strings/violin/explore`. Entering pushes a history entry and exiting through the map button replaces that entry.
+Explore uses `src/app/routing/experience-store.ts` to track the active experience independently of the selected instrument. `src/app/routing/navigation-route.ts` restores the selection and mode on direct links and browser history, including paths such as `/strings/violin/explore`. Entering pushes a history entry and exiting through the map button replaces that entry.
 
 ### Interaction
 
@@ -80,7 +80,7 @@ Explore uses `src/store/experience-store.ts` to track the active experience inde
 
 - Seating, polar lattice, and section assignments are frozen product geometry. The root camera framing places the constellation slightly above center; desktop overview occupancy is 66% from 1024px wide (72% below that), leaving extra space below the header; family framing is unchanged. Past a 1280×800 viewport, instrument zoom pulls back in proportion to the larger overflow, so a selected instrument keeps that on-screen size. Family zoom takes about a third of that pullback. The full orchestra still fills the larger display. A muted, looping video sits behind the full-orchestra constellation and fades out with the zoom into a family or instrument, then fades back in on return. Playback continues until that zoom settles. It does not receive pointer events and is hidden from assistive technology. On a root launch, the browser preloads the clip while the loading overlay is visible and starts playback when the app is ready; loading does not wait for the whole file. Viewports below 1024px wide use the lightweight 720p encode; wider viewports use the 1080p production encode. Reduced motion shows a still poster without loading or playing the clip. At instrument depth on mobile portrait (shorter than 768px wide and taller than wide), the framing shifts downward by 10% of the viewport height so the selected lights sit lower under the heading. See [COMPOSITION-REFINEMENT.md](../docs/orchestra-map/COMPOSITION-REFINEMENT.md).
 - Selected family or instrument is emphasized. Peripheral nodes are dimmed but remain present. Inspection’s contextual minimap uses a brighter dimmed intensity than the main map so the surrounding formation remains legible at miniature size. A selected instrument keeps the family view's glow while its peers dim; brighter levels come only from hover, each step brighter than the last: the full map at rest < a family hovered on the full map < an instrument hovered at family depth < the selected instrument hovered at instrument depth.
-- Player nodes use the liquid-light orb material, instanced per section and colored by their existing node-band/instrument/section palette. The conductor keeps its playback-marker appearance. Settings live in `src/features/liquid-orb/config.ts`; the isolated comparison remains at `/dev/liquid-orb` in development.
+- Player nodes use the liquid-light orb material, instanced per section and colored by their existing node-band/instrument/section palette. The conductor keeps its playback-marker appearance. Settings live in `src/modules/orchestra-map/activity-visualization/config.ts`; the isolated comparison remains at `/dev/liquid-orb` in development.
 - Nodes are flat filled discs with instrument signature colors and no interior shading. Musical activity controls a white eclipse corona whose thickness grows outward; disc coverage masks inward bloom. Hover increases fill brightness and adds 0.08 bloom to the default 0.1; selection doubles brightness without a bloom boost.
 - The revised activity profile supplies bounded intensity and explicit attacks on the output-compensated playback clock, with a 20 ms visual lead. The visual profile is independent of audio gain scheduling. When unavailable, the original profile is used and a status notice is shown. Seating, radii, picking, loading, camera framing, semantic controls and miniature behavior are preserved.
 - Reduced motion suppresses music pulses. Ghost twins are enabled for filled nodes; legacy white activity rings remain off. Shared fill, rim and musical response settings live at the root of `liquidOrbConfig`; prototype-only size and zoom controls stay under `prototype`.
@@ -165,14 +165,14 @@ Mobile is first-class. Labels, 44px targets, and touch withdrawal apply at the t
 
 | Concern | Location |
 |---|---|
-| React chrome and labels | `src/features/orchestra-map/components/OrchestraMap.tsx` |
-| Three.js scene | `src/features/orchestra-map/three/` |
-| Liquid-orb material and settings | `src/features/liquid-orb/`, especially `config.ts`; `three/liquid-node-material.ts` |
-| Seating / families | `src/features/orchestra-map/config.ts`, `utils/navigation.ts` |
+| React chrome and labels | `src/modules/orchestra-map/legacy/OrchestraMap.tsx` |
+| Three.js scene | `src/modules/orchestra-map/three/` |
+| Liquid-orb material and settings | `src/dev/liquid-orb-study/`, especially `config.ts`; `three/liquid-node-material.ts` |
+| Seating / families | `src/modules/orchestra-map/config.ts`, `utils/navigation.ts` |
 | Label geometry | `utils/entity-layout.ts` |
 | Motion | `three/navigation-motion.ts` |
-| Catalog | `src/store/catalog.ts` |
-| URL sync | `src/store/navigation-route.ts` |
+| Catalog | `src/modules/orchestra-map/catalog.ts` |
+| URL sync | `src/app/routing/navigation-route.ts` |
 | View constellation (shared scope) | `utils/constellation-scope.ts` |
 | Constellation invitation | `utils/constellation-invitation.ts` (light and timing), `components/ConstellationInvitation.tsx` inside `ConstellationIllustration.tsx` |
 | SVG miniature | `three/constellation-capture.ts`, `utils/constellation-miniature.ts`, `components/ConstellationMiniature.tsx`, `OrchestraScene.captureConstellation`, `components/ConstellationIllustration.tsx` |
@@ -226,7 +226,7 @@ than a preview with captions.
 
 ## Authored map compositions
 
-The production map reads family and instrument camera and artwork variants from `src/features/orchestra-map/production/compositions.json`. Camera offsets place the selected formation within the safe area after the adaptive fit. All decorative map illustrations live in a dedicated DOM layer behind the canvas. Each illustration is projected from the same world bounds and camera as the lights, and crops only at the viewport edge. During a zoom, outgoing and incoming illustrations crossfade with the eased camera progress, each following its own group bounds. If only one group has artwork, it fades on its own. Reduced motion switches artwork immediately. Missing variant overrides use the shared settings and the existing illustration for that orientation.
+The production map reads family and instrument camera and artwork variants from `src/modules/orchestra-map/composition/compositions.json`. Camera offsets place the selected formation within the safe area after the adaptive fit. All decorative map illustrations live in a dedicated DOM layer behind the canvas. Each illustration is projected from the same world bounds and camera as the lights, and crops only at the viewport edge. During a zoom, outgoing and incoming illustrations crossfade with the eased camera progress, each following its own group bounds. If only one group has artwork, it fades on its own. Reduced motion switches artwork immediately. Missing variant overrides use the shared settings and the existing illustration for that orientation.
 
 The navigation map uses full-frame, pre-tinted WebPs from public R2 where a published tint matches. It chooses the small or large image from the illustration’s projected width in the viewport and the effective pixel density. The map preloads likely artwork destinations and raises priority when the pointer
 enters an eligible navigation region. Decoded artwork follows the camera crossfade.

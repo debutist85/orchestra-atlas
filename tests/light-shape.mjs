@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 
 export async function verifyLightShape(server) {
-  const { convexHull, withinShape, SHAPE_MIN_LIGHTS } = await server.ssrLoadModule('/src/features/orchestra-map/utils/light-shape.ts')
+  const { convexHull, withinShape, SHAPE_MIN_LIGHTS } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/light-shape.ts')
   const square = [{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }, { x: 5, y: 5 }, { x: 5, y: 0 }]
   const hull = convexHull(square)
   assert.equal(hull.length, 4, 'interior and collinear points are dropped')

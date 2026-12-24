@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 const server = await createServer({ configFile: false, optimizeDeps: { noDiscovery: true, include: [] }, server: { middlewareMode: true, hmr: false }, appType: 'custom' })
 try {
-  const { audioSelection, backgroundGainFor } = await server.ssrLoadModule('/src/features/listening/audio-selection.ts')
-  const { createListeningEngine } = await server.ssrLoadModule('/src/features/listening/listening-engine.ts')
+  const { audioSelection, backgroundGainFor } = await server.ssrLoadModule('/src/modules/audio-engine/mixing/audio-selection.ts')
+  const { createListeningEngine } = await server.ssrLoadModule('/src/modules/audio-engine/listening-engine.ts')
   const cello = { selectedInstrumentIds: ['cello'], effectiveListeningMode: 'highlight', isolated: true }
   assert.equal(backgroundGainFor(cello, undefined, true), 0, 'solo has no audible orchestra bed')
   assert.equal(backgroundGainFor(cello, undefined, false), 0, 'a loading or missing stem never unmutes the orchestra')

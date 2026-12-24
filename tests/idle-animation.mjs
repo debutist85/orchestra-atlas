@@ -6,10 +6,10 @@ export async function verifyIdleAnimation(server) {
     breathCycle,
     idleAppearance,
     isIdlePlayer,
-  } = await server.ssrLoadModule('/src/features/orchestra-map/three/idle-animation.ts')
+  } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/idle-animation.ts')
   const settings = { ...defaultIdleAnimation }
-  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
-  const { createOrchestraPositions } = await server.ssrLoadModule('/src/features/orchestra-map/three/seating.ts')
+  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
+  const { createOrchestraPositions } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/seating.ts')
   const seating = createOrchestraPositions(orchestraSceneConfig)
     .filter(node => node.visible !== false)
   const players = seating.map(node => ({

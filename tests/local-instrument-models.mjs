@@ -11,9 +11,9 @@ const server = await createServer({ configFile: false, server: { middlewareMode:
 try {
   await verifyExperienceMode(server)
   await verifyModelAttribution(server)
-  const { instrumentCatalog } = await server.ssrLoadModule('/src/store/catalog.ts')
-  const { instrumentExperience } = await server.ssrLoadModule('/src/features/instrument-explorer/content/explorable-instruments.ts')
-  const { parseNavigationPath } = await server.ssrLoadModule('/src/features/orchestra-map/utils/navigation-path.ts')
+  const { instrumentCatalog } = await server.ssrLoadModule('/src/modules/orchestra-map/catalog.ts')
+  const { instrumentExperience } = await server.ssrLoadModule('/src/modules/instrument-inspector/content/explorable-instruments.ts')
+  const { parseNavigationPath } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/navigation-path.ts')
   assert.equal(instrumentCatalog.length, 17)
   assert.ok(!instrumentCatalog.some(row => row.instrument === 'celesta'))
   assert.equal(instrumentCatalog.find(row => row.instrument === 'piano').name, 'Piano')
@@ -57,8 +57,8 @@ for (const local of [true, false]) {
     server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom',
   })
   try {
-    const { instrumentCatalog } = await preview.ssrLoadModule('/src/store/catalog.ts')
-    const { instrumentExperience, modelAssetPath } = await preview.ssrLoadModule('/src/features/instrument-explorer/content/explorable-instruments.ts')
+    const { instrumentCatalog } = await preview.ssrLoadModule('/src/modules/orchestra-map/catalog.ts')
+    const { instrumentExperience, modelAssetPath } = await preview.ssrLoadModule('/src/modules/instrument-inspector/content/explorable-instruments.ts')
     for (const row of instrumentCatalog) {
       const experience = instrumentExperience({ level: 'instrument', familyId: row.familyId, instrumentId: row.instrument })
       const base = local ? '/' : 'https://example.invalid/media/'

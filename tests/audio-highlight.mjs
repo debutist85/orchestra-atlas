@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 
 export async function verifyAudioHighlight(server) {
-  const { ringTarget, easeRingActivity } = await server.ssrLoadModule('/src/features/orchestra-map/three/audio-highlight.ts')
-  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
+  const { ringTarget, easeRingActivity } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/audio-highlight.ts')
+  const { orchestraSceneConfig } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
   const easing = orchestraSceneConfig.visuals.nodes.audioHighlight
   const floor = easing.minActivity
 

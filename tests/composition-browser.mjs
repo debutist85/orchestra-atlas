@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 let child, directory, browser, page, targetId
+const stage45DevRoutes = process.argv.includes('--stage-45-dev-routes')
 const stageFourAudio = process.argv.includes('--stage-four-audio')
 const stageThreeAudio = process.argv.includes('--stage-three-audio')
 const stageTwoModule = process.argv.includes('--stage-two-module')
@@ -63,7 +64,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -397,11 +398,11 @@ try {
     await matches(original)
 
     const inwardZoom = await evaluate(`(async () => {
-      const { frameMap } = await import('/src/features/orchestra-map/production/framing.ts');
-      const { calibrationExport, calibrationPose } = await import('/src/features/orchestra-map/production/camera-calibration.ts');
-      const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
-      const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
-      const { groupBounds } = await import('/src/features/orchestra-map/utils/composition.ts');
+      const { frameMap } = await import('/src/modules/orchestra-map/composition/framing.ts');
+      const { calibrationExport, calibrationPose } = await import('/src/modules/orchestra-map/diagnostics/camera-calibration.ts');
+      const { createOrchestraPositions } = await import('/src/modules/orchestra-map/rendering/seating.ts');
+      const { orchestraSceneConfig } = await import('/src/modules/orchestra-map/config.ts');
+      const { groupBounds } = await import('/src/modules/orchestra-map/composition/composition.ts');
       const nodes = createOrchestraPositions({ ...orchestraSceneConfig, showConductor: false });
       const selected = groupBounds(nodes);
       const glow = groupBounds(nodes, 1.35);
@@ -440,6 +441,17 @@ try {
       }
     }
     console.log('Passed the two-line percussion captions in landscape and portrait.')
+  } else if (stage45DevRoutes) {
+    for (const [path, heading] of [
+      ['/?style-preview', 'Style foundations'],
+      ['/dev/liquid-orb', 'Liquid light · Filled nodes'],
+      ['/dev/activity-review', 'Activity analysis & review'],
+    ]) {
+      await page.send('Page.navigate', { url: 'http://127.0.0.1:4174' + path })
+      await until(`document.querySelector('h1')?.textContent === ${JSON.stringify(heading)}`, `Development route did not mount: ${path}`)
+      assert.equal(await evaluate("Boolean(document.querySelector('.production-orchestra-map'))"), false)
+    }
+    console.log('Relocated style preview, Liquid Orb study and activity review mounted at their existing URLs.')
   } else if (stageFourAudio) {
     await installAudioFixture(true)
     await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false })
@@ -556,7 +568,7 @@ try {
       commits: window.productionAudio.commits - ${start.commits},
     })`)
     assert.ok(settled.reads > 0, 'Settled playing map stopped sampling')
-    const sampler = await evaluate(`import('/src/features/orchestra-map/activity-source.ts').then(({ createMapActivitySource }) => {
+    const sampler = await evaluate(`import('/src/modules/orchestra-map/activity-visualization/activity-source.ts').then(({ createMapActivitySource }) => {
       const sample = createMapActivitySource(window.productionAudio.read)
       for (let i = 0; i < 500; i++) sample()
       const start = performance.now()
@@ -587,7 +599,7 @@ try {
     const button = name => `[...document.querySelectorAll('button')].find(button => button.textContent === ${JSON.stringify(name)})`
     await until(`Boolean(${button('Load excerpt')})`, 'Audio lab did not mount')
     assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 0)
-    const mediaPath = await evaluate(`import('/src/lib/media-url.ts').then(({ mediaUrl }) => mediaUrl('audio/example'))`)
+    const mediaPath = await evaluate(`import('/src/shared/utilities/media-url.ts').then(({ mediaUrl }) => mediaUrl('audio/example'))`)
     assert.equal(mediaPath, '/audio/example', 'Run audio smoke verification with local-only media')
     await evaluate(`${button('Load excerpt')}.click()`)
     const loadStatus = await until(`/^(ready|error)/.exec(document.querySelector('output').textContent)?.[1]`,
@@ -606,10 +618,10 @@ try {
     await until("Boolean(document.querySelector('.playback__toggle[aria-label=Play]'))", 'Composition preview audio did not load')
     await evaluate("document.querySelector('.playback__toggle').click()")
     await until("window.fixtureSources.some(source => source.buffer.id.includes('/cello/'))", 'Preview did not schedule its selected stem')
-    await until(`import('/src/features/listening/index.ts').then(({ listeningEngine }) =>
+    await until(`import('/src/modules/audio-engine/index.ts').then(({ listeningEngine }) =>
       listeningEngine.activity.read().profileStatus === 'revised')`, 'Preview did not acquire the revised activity profile')
     await evaluate('window.fixtureClock = 2')
-    const audio = await evaluate(`import('/src/features/listening/index.ts').then(({ listeningEngine }) => {
+    const audio = await evaluate(`import('/src/modules/audio-engine/index.ts').then(({ listeningEngine }) => {
       const frame = listeningEngine.activity.read()
       return { playing: frame.status, position: frame.position, profile: frame.profileStatus,
         stems: listeningEngine.diagnostics().stems }
@@ -626,13 +638,13 @@ try {
     const panel = "document.querySelector('.production-map-ensemble .atlas-ensemble')"
     const pin = "document.querySelector('.production-map-content button[aria-pressed]')"
     const remove = `${panel}.querySelector('[aria-label="Remove Cello from Personal Ensemble"]')`
-    const selectCello = `import('/src/features/orchestra-map/production/index.ts').then(({ mapSelection }) =>
+    const selectCello = `import('/src/modules/orchestra-map/index.ts').then(({ mapSelection }) =>
       mapSelection.navigate({ level: 'instrument', familyId: 'strings', instrumentId: 'cello' }))`
     await until(`Boolean(${panel} && document.querySelector('.production-orchestra-map__canvas canvas'))`, 'Independent map did not mount')
     await evaluate(selectCello)
     await until(`${pin}?.getAttribute('aria-pressed') === 'false'`, 'Instrument pin did not initialize')
     assert.equal(await evaluate("Boolean(document.querySelector('.atlas-explore-screen, .atlas-transport, .production-map-content button[aria-label^=Explore]'))"), false)
-    assert.equal(await evaluate("performance.getEntriesByType('resource').some(entry => entry.name.includes('/listening/listening-engine.ts'))"),
+    assert.equal(await evaluate("performance.getEntriesByType('resource').some(entry => entry.name.includes('/audio-engine/listening-engine.ts'))"),
       false, 'Standalone map imported the Audio Engine')
     await evaluate(`${pin}.click()`)
     await until(`Boolean(${remove}) && ${pin}.getAttribute('aria-pressed') === 'true'`, 'Pin did not update both views')
@@ -977,9 +989,9 @@ try {
     await press('h')
     await until(`${overlay}.querySelectorAll('[data-region]').length === 5`, 'Orchestra should expose five families')
     const mismatch = await evaluate(`(async () => {
-      const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
-      const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
-      const { createGroupHitRegions, resolveGroupHit } = await import('/src/features/orchestra-map/utils/group-hit-regions.ts');
+      const { orchestraSceneConfig } = await import('/src/modules/orchestra-map/config.ts');
+      const { createOrchestraPositions } = await import('/src/modules/orchestra-map/rendering/seating.ts');
+      const { createGroupHitRegions, resolveGroupHit } = await import('/src/modules/orchestra-map/navigation/group-hit-regions.ts');
       const navigation = { level: 'orchestra' };
       const regions = createGroupHitRegions(orchestraSceneConfig, createOrchestraPositions(orchestraSceneConfig)).get('orchestra');
       const paths = [...${overlay}.querySelectorAll('[data-region]')].map(el => [el.dataset.region, el.querySelector('path')]);
@@ -1012,8 +1024,8 @@ try {
     await goTo('/strings')
     await titlePoint('violin')
     const violin = await evaluate(`(async () => {
-      const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
-      const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
+      const { orchestraSceneConfig } = await import('/src/modules/orchestra-map/config.ts');
+      const { createOrchestraPositions } = await import('/src/modules/orchestra-map/rendering/seating.ts');
       const nodes = createOrchestraPositions(orchestraSceneConfig).filter(node => node.visible !== false && node.instrument === 'violin');
       const pairs = nodes.flatMap((a, i) => nodes.slice(i + 1).map(b => ({ a, b,
         distance: Math.hypot(a.position[0] - b.position[0], a.position[1] - b.position[1]) })));
@@ -1187,10 +1199,10 @@ try {
     await until(`innerWidth === 375 && Math.abs(${title}.getBoundingClientRect().left +
       ${title}.getBoundingClientRect().width / 2 - innerWidth / 2) < 1`, 'The portrait title was not centered')
     await until(`(async () => {
-      const { frameMap } = await import('/src/features/orchestra-map/production/framing.ts');
-      const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
-      const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
-      const { groupBounds, nodesForTarget } = await import('/src/features/orchestra-map/utils/composition.ts');
+      const { frameMap } = await import('/src/modules/orchestra-map/composition/framing.ts');
+      const { createOrchestraPositions } = await import('/src/modules/orchestra-map/rendering/seating.ts');
+      const { orchestraSceneConfig } = await import('/src/modules/orchestra-map/config.ts');
+      const { groupBounds, nodesForTarget } = await import('/src/modules/orchestra-map/composition/composition.ts');
       const nodes = createOrchestraPositions({ ...orchestraSceneConfig, showConductor: false });
       const { camera } = orchestraSceneConfig;
       const navigation = { level: 'orchestra' };
@@ -1483,9 +1495,9 @@ try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false })
     await until('window.phaseOneFrame().viewport[2] === 1023', 'Tablet frame unavailable')
     const pickHorn = () => evaluate(`(async () => {
-      const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
-      const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
-      const { groupBounds, nodesForTarget } = await import('/src/features/orchestra-map/utils/composition.ts');
+      const { createOrchestraPositions } = await import('/src/modules/orchestra-map/rendering/seating.ts');
+      const { orchestraSceneConfig } = await import('/src/modules/orchestra-map/config.ts');
+      const { groupBounds, nodesForTarget } = await import('/src/modules/orchestra-map/composition/composition.ts');
       const nodes = createOrchestraPositions({ ...orchestraSceneConfig, showConductor: false });
       const { focus, selection } = window.phaseOneFrame();
       const target = focus === '/' ? { level: 'orchestra' } : { level: 'family', familyId: 'brass' };
@@ -1660,7 +1672,7 @@ try {
     ['strings', 'doubleBass'], ['percussion', 'timpani'], ['brass'], ['strings'],
     ['brass', 'horn', true],
   ]
-  const { aspectRatio: ratio, maxLetterbox } = await evaluate("import('/src/features/atlas-composition/cinematic-viewport.ts').then(module => module.landscapeFramingDefaults)")
+  const { aspectRatio: ratio, maxLetterbox } = await evaluate("import('/src/modules/orchestra-map/composition/cinematic-viewport.ts').then(module => module.landscapeFramingDefaults)")
   const frameHeight = (width, height) => Math.min(height, Math.max(width / ratio, height * (1 - 2 * maxLetterbox / 100)))
   const sizes = [[1024, 768], [1440, 900], [1920, 1080], [2520, 1080], [2560, 720]]
   const defaultTitleSizes = new Map()
@@ -1718,9 +1730,9 @@ try {
               (rect.y - canvas.y - frame.bounds.y) / frame.bounds.width,
               rect.width / frame.bounds.width, rect.height / frame.bounds.width];
           };
-          const { nodesForTarget } = await import('/src/features/orchestra-map/utils/composition.ts');
-          const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
-          const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
+          const { nodesForTarget } = await import('/src/modules/orchestra-map/composition/composition.ts');
+          const { createOrchestraPositions } = await import('/src/modules/orchestra-map/rendering/seating.ts');
+          const { orchestraSceneConfig } = await import('/src/modules/orchestra-map/config.ts');
           const bounds = image.getBoundingClientRect();
           const matrix = new DOMMatrix(getComputedStyle(image).transform);
           const scale = layerMatrix.a;
@@ -1853,9 +1865,9 @@ try {
         const diagnostics = window.compositionFrame?.diagnostics;
         if (!canvas || !diagnostics || location.pathname !== '/brass' ||
             document.querySelector('.map-context--outgoing') || document.querySelector('.map-labels')?.inert) return null;
-        const { createOrchestraPositions } = await import('/src/features/orchestra-map/three/seating.ts');
-        const { orchestraSceneConfig } = await import('/src/features/orchestra-map/config.ts');
-        const { groupBounds, nodesForTarget } = await import('/src/features/orchestra-map/utils/composition.ts');
+        const { createOrchestraPositions } = await import('/src/modules/orchestra-map/rendering/seating.ts');
+        const { orchestraSceneConfig } = await import('/src/modules/orchestra-map/config.ts');
+        const { groupBounds, nodesForTarget } = await import('/src/modules/orchestra-map/composition/composition.ts');
         const nodes = createOrchestraPositions(orchestraSceneConfig);
         const brassBounds = groupBounds(nodesForTarget(nodes, { level: 'family', familyId: 'brass' }));
         if (JSON.stringify(diagnostics.group) !== JSON.stringify(brassBounds)) return null;

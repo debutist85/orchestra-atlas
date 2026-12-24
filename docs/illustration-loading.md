@@ -36,7 +36,7 @@ Each variant column gives pixel dimensions and compressed KiB. Decoded memory is
 
 Trial small totals 2.77 MiB. Trial large totals 7.34 MiB. Review engraving, dark gradients and edges against the source before promoting either set. Generated filenames include content hashes suitable for long-lived cache headers after publication. Existing R2 objects and cache settings were left in place.
 
-Run `npm run images:optimize -- --source /path/to/originals --output /path/to/experiment` to regenerate the files and JSON report. Place any existing `-sm.webp` files alongside the originals for the comparison. Pass `--inventory-output src/features/orchestra-map/production/illustration-variants.json` to refresh the runtime inventory from verified deployed files.
+Run `npm run images:optimize -- --source /path/to/originals --output /path/to/experiment` to regenerate the files and JSON report. Place any existing `-sm.webp` files alongside the originals for the comparison. Pass `--inventory-output src/modules/orchestra-map/illustrations/illustration-variants.json` to refresh the runtime inventory from verified deployed files.
 
 ## Runtime delivery
 

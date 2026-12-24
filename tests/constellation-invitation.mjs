@@ -5,11 +5,11 @@ export async function verifyConstellationInvitation(server) {
     invitationLight, invitationReach, invitationRingScale, invitationRingRadius, invitationPhaseDelay,
     INVITATION_RING_MAX_SCALE, INVITATION_MIN_RADIUS, INVITATION_HAND_SIZE,
     INVITATION_CYCLE_MS, INVITATION_RING_START, INVITATION_RING_STAGGER_MS,
-  } = await server.ssrLoadModule('/src/features/orchestra-map/utils/constellation-invitation.ts')
-  const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
-  const { createOrchestraPositions } = await server.ssrLoadModule('/src/features/orchestra-map/three/seating.ts')
-  const { familyInstruments } = await server.ssrLoadModule('/src/features/orchestra-map/utils/navigation.ts')
-  const { captureConstellation } = await server.ssrLoadModule('/src/features/orchestra-map/three/constellation-capture.ts')
+  } = await server.ssrLoadModule('/src/modules/orchestra-map/utils/constellation-invitation.ts')
+  const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
+  const { createOrchestraPositions } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/seating.ts')
+  const { familyInstruments } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/navigation.ts')
+  const { captureConstellation } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/constellation-capture.ts')
   const THREE = await server.ssrLoadModule('three')
   const positions = createOrchestraPositions(config)
 
@@ -67,7 +67,7 @@ export async function verifyConstellationInvitation(server) {
   }
 
   // Which depth a navigation retires the invitation at: only forward ones.
-  const { forwardFromLevel } = await server.ssrLoadModule('/src/features/orchestra-map/utils/navigation.ts')
+  const { forwardFromLevel } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/navigation.ts')
   const orchestraLevel = { level: 'orchestra' }, strings = { level: 'family', familyId: 'strings' }, brassFamily = { level: 'family', familyId: 'brass' }
   const violin = { level: 'instrument', familyId: 'strings', instrumentId: 'violin' }, horn = { level: 'instrument', familyId: 'brass', instrumentId: 'horn' }
   assert.equal(forwardFromLevel(orchestraLevel, strings), 'orchestra', 'into a family')
@@ -79,7 +79,7 @@ export async function verifyConstellationInvitation(server) {
   }
 
   // The node's own display color, color bands included.
-  const { nodeBaseColor } = await server.ssrLoadModule('/src/features/orchestra-map/three/section-palette.ts')
+  const { nodeBaseColor } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/section-palette.ts')
   for (const [sectionId, groups] of Object.entries(config.instrumentGroups)) {
     for (const group of groups) {
       for (const nodeId of group.nodeIds) {

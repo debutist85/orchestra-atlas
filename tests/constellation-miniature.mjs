@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 
 export async function verifyConstellationMiniature(server) {
   const THREE = await server.ssrLoadModule('three')
-  const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/features/orchestra-map/config.ts')
-  const { createOrchestraPositions } = await server.ssrLoadModule('/src/features/orchestra-map/three/seating.ts')
-  const { constellationScope } = await server.ssrLoadModule('/src/features/orchestra-map/utils/constellation-scope.ts')
-  const { normalizeConstellation, buildMiniature, DEFAULT_MINIATURE_FRAME, GLOW_SCALE, GLOW_BLUR } = await server.ssrLoadModule('/src/features/orchestra-map/utils/constellation-miniature.ts')
-  const { captureConstellation } = await server.ssrLoadModule('/src/features/orchestra-map/three/constellation-capture.ts')
-  const { nodeBaseColor } = await server.ssrLoadModule('/src/features/orchestra-map/three/section-palette.ts')
-  const { familySections } = await server.ssrLoadModule('/src/features/orchestra-map/utils/navigation.ts')
+  const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
+  const { createOrchestraPositions } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/seating.ts')
+  const { constellationScope } = await server.ssrLoadModule('/src/modules/orchestra-map/utils/constellation-scope.ts')
+  const { normalizeConstellation, buildMiniature, DEFAULT_MINIATURE_FRAME, GLOW_SCALE, GLOW_BLUR } = await server.ssrLoadModule('/src/modules/orchestra-map/utils/constellation-miniature.ts')
+  const { captureConstellation } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/constellation-capture.ts')
+  const { nodeBaseColor } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/section-palette.ts')
+  const { familySections } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/navigation.ts')
   const positions = createOrchestraPositions(config)
 
   // Scope: which real lights make up each view.
@@ -50,7 +50,7 @@ export async function verifyConstellationMiniature(server) {
   assert.ok(Number.isFinite(single.radius) && single.radius > 0)
   // With the invitation: every glow, the featured light's widest rings and
   // the hand all fit inside the frame.
-  const { invitationReach } = await server.ssrLoadModule('/src/features/orchestra-map/utils/constellation-invitation.ts')
+  const { invitationReach } = await server.ssrLoadModule('/src/modules/orchestra-map/utils/constellation-invitation.ts')
   const invitedCluster = [light('a', 100, 500, 6), light('b', 900, 520, 6), light('c', 500, 480, 6), light('d', 520, 700, 9)].map((node, index) => ({ ...node, tier: index < 3 ? 0 : 1 }))
   const built = buildMiniature(invitedCluster, frame)
   assert.ok(built.invitation && ['a', 'b', 'c'].includes(built.invitation.id), 'carried by the featured tier')
@@ -110,7 +110,7 @@ export async function verifyConstellationMiniature(server) {
   assert.ok(camera.position.equals(new THREE.Vector3(3, -2, -1)) && !camera.position.equals(before))
 
   // On-screen size: follows the stage, clamped, proportions kept.
-  const { miniatureDisplayScale, MINIATURE_DISPLAY } = await server.ssrLoadModule('/src/features/orchestra-map/utils/constellation-miniature.ts')
+  const { miniatureDisplayScale, MINIATURE_DISPLAY } = await server.ssrLoadModule('/src/modules/orchestra-map/utils/constellation-miniature.ts')
   const widthAt = (width, height) => miniatureDisplayScale({ width, height }) * DEFAULT_MINIATURE_FRAME.width
   near(widthAt(390, 844), MINIATURE_DISPLAY.minWidth, 'a phone keeps the legible minimum')
   near(widthAt(844, 390), MINIATURE_DISPLAY.minWidth, 'so does a short landscape phone')
@@ -119,7 +119,7 @@ export async function verifyConstellationMiniature(server) {
   assert.ok(widthAt(1100, 800) > widthAt(1000, 800) && widthAt(1300, 600) < widthAt(1300, 800), 'grows with the limiting side')
 
   // Free space for the illustration beside the map.
-  const { findFreeSpot } = await server.ssrLoadModule('/src/features/orchestra-map/utils/free-spot.ts')
+  const { findFreeSpot } = await server.ssrLoadModule('/src/modules/orchestra-map/utils/free-spot.ts')
   const area = { x: 0, y: 0, width: 800, height: 500 }
   const size = { width: 150, height: 92 }
   const inside = spot => spot.x >= area.x && spot.y >= area.y && spot.x + size.width <= area.x + area.width && spot.y + size.height <= area.y + area.height
@@ -136,7 +136,7 @@ export async function verifyConstellationMiniature(server) {
   assert.ok(nearby && Math.hypot(nearby.x + 75 - 1020, nearby.y + 46 - 320) < 260, 'beside its constellation, not in a far corner')
   assert.deepEqual(findFreeSpot({ size, area, hard: [cluster] }), findFreeSpot({ size, area, hard: [cluster] }), 'deterministic')
   // Anchored: corners and top/bottom centers first.
-  const { spotAnchors } = await server.ssrLoadModule('/src/features/orchestra-map/utils/free-spot.ts')
+  const { spotAnchors } = await server.ssrLoadModule('/src/modules/orchestra-map/utils/free-spot.ts')
   const anchorPoints = spotAnchors(size, area)
   const anchors = Object.values(anchorPoints).map(point => `${point.x},${point.y}`)
   const at = spot => `${spot.x},${spot.y}`
