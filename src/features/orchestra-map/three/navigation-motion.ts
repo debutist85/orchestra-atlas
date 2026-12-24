@@ -25,7 +25,7 @@ export type MotionValue = { target: object; values: Record<string, number>; focu
 type Travel = {
   from: NavigationState; to: NavigationState
   camera: Point; center: Point; destination: Point; destinationCenter: Point
-  values: MotionValue[]; reduced: boolean; update: () => void
+  values: MotionValue[]; reduced: boolean; update: (fromTicker?: boolean) => void
   planar?: boolean
   cameraDuration?: number
   departingLabel?: HTMLElement
@@ -136,7 +136,7 @@ export class NavigationMotion {
           request.camera.y = pose.y
           request.camera.z = pose.z
           request.onTravelProgress?.(pose.progress)
-          request.update()
+          request.update(true)
         },
         onComplete: () => { resolve(); restore(); ui?.settled(); this.#finish = undefined },
       })

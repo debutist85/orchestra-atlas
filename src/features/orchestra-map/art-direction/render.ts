@@ -4,13 +4,15 @@ import { numeric, type ResolvedComposition } from './model'
 import { designUnit } from './space'
 import type { Rect } from '../utils/composition'
 
+export { tintMatrix } from './tint'
+
 export function artworkStyle(art: ResolvedComposition, tintId: string): CSSProperties {
   return intrinsicArtworkStyle(art.sections, tintId)
 }
 
 export function intrinsicArtworkStyle(
   { treatment, illustration, gradient }: Pick<ResolvedComposition['sections'], 'treatment' | 'illustration' | 'gradient'>,
-  tintId: string,
+  tintId?: string,
 ): CSSProperties {
   const x = numeric(illustration, 'x') * designUnit
   const y = numeric(illustration, 'y') * designUnit
@@ -29,8 +31,6 @@ export function intrinsicArtworkStyle(
     const fade = t + (easing - t) * softness
     return `rgb(0 0 0 / ${gradient.invert ? fade : 1 - fade}) ${(start + (end - start) * t) * 100}%`
   }) : []
-  const filters = [treatment.brightness !== 1 ? `brightness(${treatment.brightness})` : '',
-    treatment.contrast !== 1 ? `contrast(${treatment.contrast})` : '', treatment.tint ? `url(#${tintId})` : ''].filter(Boolean)
   return {
     visibility: treatment.visible ? undefined : 'hidden',
     transform: flags || x || y || groupX || groupY || s !== 1 || illustration.rotation ?
@@ -38,17 +38,9 @@ export function intrinsicArtworkStyle(
     transformOrigin: `${originX}% ${originY}%`,
     maskImage: gradient.mode === 'off' ? 'none' : gradient.mode === 'custom' ?
       `linear-gradient(${gradient.angle}deg, ${stops.join(', ')})` : undefined,
-    filter: filters.length ? filters.join(' ') : undefined,
+    filter: treatment.tint && tintId ? `url(#${tintId})` : undefined,
     opacity: treatment.opacity as number | undefined,
   }
-}
-
-export function tintMatrix(hex: string, strength: number) {
-  const channels = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
-  return [...channels.map((channel, i) => [
-    ...[.2126, .7152, .0722].map((luma, j) => luma * (.6 + .4 * channel) * strength + (i === j ? 1 - strength : 0)),
-    0, 0,
-  ].join(' ')), '0 0 0 1 0'].join(' ')
 }
 
 export type ArtworkFrame = {

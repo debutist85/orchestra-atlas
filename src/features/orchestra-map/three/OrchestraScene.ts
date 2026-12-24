@@ -8,6 +8,7 @@ import { anchorPoint, rectUnion, textElements, type CompositionElement, type Tex
 import { localArtwork, suppressionEllipses } from '../art-direction/render'
 import { compositionDefaults, actionButtonDiameter, minimumActionTarget, compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type Rect } from '../utils/composition'
 import * as THREE from 'three'
+import type { MapCadenceObserver } from '../production/navigation-performance'
 import { gsap } from 'gsap'
 import { labelCornerFor, layoutEntities, pickEntityNearMarks, union, type EntityLayout } from '../utils/entity-layout'
 import { layoutOrchestraFamilyLabels } from '../utils/orchestra-family-label-layout'
@@ -121,6 +122,10 @@ export class OrchestraScene {
   #mapFrame?: MapFrame
   #measureMapCaption?: (frame: MapFrame) => MapFrame['captionSize']
   #mapCalibration?: (frame: MapFrame, position: THREE.Vector3) => boolean
+  #mapIdleAnimation = true
+  #mapCadence?: MapCadenceObserver
+  #mapCadencePose?: { position: THREE.Vector3; rotation: THREE.Quaternion }
+  #mapCadenceAutoReset = true
   #mapArtwork?: (frame: MapFrame, position: Readonly<THREE.Vector3>, travelProgress: number) => void
   #mapDebug?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
   readonly #mapGroupBounds = new Map<string, { nodes: NonNullable<ReturnType<typeof groupBounds>>; glow: NonNullable<ReturnType<typeof groupBounds>> }>()
@@ -1188,10 +1193,10 @@ export class OrchestraScene {
     const departingLabel = this.#travelingTargetId
       ? this.#annotationUI?.labels.querySelector<HTMLElement>(`[data-target="${this.#travelingTargetId}"]`) ?? undefined
       : undefined
-    // React has already committed the new heading, but its projected box
-    // would otherwise wait for the next animation frame and briefly render at
-    // the stage origin. Place it at the camera's current pose before travel.
-    if (!(import.meta.env.DEV && this.#mapCalibration)) this.#render()
+    // The preview caption needs an initial projection after React commits it.
+    // The production map prepares its caption during fitting and submits the
+    // first scene on the navigation ticker (or once after a reduced-motion snap).
+    if (!this.#mapOnly && !(import.meta.env.DEV && this.#mapCalibration)) this.#render()
     this.#motion.travel({
       from: previous, to: state,
       camera: this.#camera.position, center: this.#cameraCenter,
@@ -1208,9 +1213,15 @@ export class OrchestraScene {
         this.#labelsFollowTravel = false
         this.#labelLayoutDirty = true
       },
-      update: () => {
+      update: fromTicker => {
         this.#camera.lookAt(this.#cameraCenter)
-        this.#scheduleFrame()
+        if (import.meta.env.DEV && this.#mapCadence) this.#observeMapCamera()
+        if (this.#mapOnly && fromTicker && this.#active && !document.hidden) {
+          // The GSAP tick already runs on the browser animation clock. Render
+          // this pose now instead of enqueueing it for a later browser frame.
+          if (this.#animationFrame !== null) cancelAnimationFrame(this.#animationFrame)
+          this.#animateFrame(performance.now(), true)
+        } else this.#scheduleFrame()
       },
     })
     if (reduced) this.#render()
@@ -1436,6 +1447,38 @@ export class OrchestraScene {
   setMapArtwork(draw: (frame: MapFrame, position: Readonly<THREE.Vector3>, travelProgress: number) => void) {
     this.#mapArtwork = draw
     if (this.#mapFrame) draw(this.#mapFrame, this.#camera.position, this.#travelProgress)
+  }
+
+  setMapCadenceObserver(observe?: MapCadenceObserver) {
+    if (!import.meta.env.DEV) return
+    if (observe && !this.#mapCadence) {
+      this.#mapCadenceAutoReset = this.#renderer.info.autoReset
+      this.#renderer.info.autoReset = false
+    } else if (!observe && this.#mapCadence) {
+      this.#renderer.info.autoReset = this.#mapCadenceAutoReset
+    }
+    this.#mapCadence = observe
+    this.#mapCadencePose = undefined
+  }
+
+  #observeMapCamera() {
+    const { position, quaternion } = this.#camera
+    const previous = this.#mapCadencePose
+    if (!previous) {
+      this.#mapCadencePose = { position: position.clone(), rotation: quaternion.clone() }
+    } else if (!previous.position.equals(position) || !previous.rotation.equals(quaternion)) {
+      previous.position.copy(position)
+      previous.rotation.copy(quaternion)
+      this.#mapCadence?.('cameraPoseChanges')
+    }
+  }
+
+  setMapRenderIsolation(bloom: boolean, idle: boolean) {
+    if (!import.meta.env.DEV) return
+    this.#bloomPass.enabled = bloom && this.#config.visuals.glow.enabled && !this.#debug
+    this.#bloomPass.dirty = true
+    this.#mapIdleAnimation = idle
+    this.#scheduleFrame()
   }
 
   setMapIllustrationIntent(listener: (navigation?: NavigationState) => void) {
@@ -1931,6 +1974,7 @@ export class OrchestraScene {
 
   #canAnimateMaterial() {
     if (!this.#active || this.#motionPreference.matches || document.hidden) return false
+    if (import.meta.env.DEV && !this.#mapIdleAnimation) return false
     for (const ghosts of this.#ghosts.values()) if (ghosts.mesh.visible) return true
     if (this.#config.visuals.idleAnimation.enabled) return true
     return this.#config.visuals.nodes.idle.enabled && this.#paletteGroups.some(({ nodes }) => {
@@ -1965,6 +2009,7 @@ export class OrchestraScene {
   }
 
   #scheduleFrame() {
+    if (this.#mapOnly && this.#motion.traveling && this.#travelProgress < 1) return
     if (this.#active && !document.hidden && this.#animationFrame === null) this.#animationFrame = requestAnimationFrame(this.#animateFrame)
   }
 
@@ -2087,15 +2132,16 @@ export class OrchestraScene {
     }
   }
 
-  #animateFrame = (time: number) => {
+  #animateFrame = (time: number, navigationTick = false) => {
     this.#animationFrame = null
+    if (!navigationTick && this.#mapOnly && this.#motion.traveling && this.#travelProgress < 1) return
     const interval = 1000 / Math.max(1, this.#config.visuals.performance.frameRate)
-    if (this.#lastFrameTime !== null && time - this.#lastFrameTime < interval - 1) {
+    if (!navigationTick && this.#lastFrameTime !== null && time - this.#lastFrameTime < interval - 1) {
       this.#scheduleFrame()
       return
     }
     const delta = this.#lastFrameTime === null ? 0 : Math.min((time - this.#lastFrameTime) / 1000, 0.1)
-    if (this.#lastFrameTime !== null) this.#trackAdaptiveQuality(time - this.#lastFrameTime, interval)
+    if (!navigationTick && this.#lastFrameTime !== null) this.#trackAdaptiveQuality(time - this.#lastFrameTime, interval)
     this.#lastFrameTime = time
     this.#updateSuppression()
     const opacity = this.#suppression
@@ -2128,10 +2174,11 @@ export class OrchestraScene {
     // families in order at orchestra level, or the current family's
     // instruments at family level (see idleHighlightSequence/OrchestraMap.tsx)
     // — giving each the same highlighted-as-if-hovered boost real hover uses.
-    const idleHighlightFamily = !this.#motionPreference.matches
+    const idleAnimationEnabled = !import.meta.env.DEV || this.#mapIdleAnimation
+    const idleHighlightFamily = idleAnimationEnabled && !this.#motionPreference.matches
       && this.#navigation.level === 'orchestra'
       && !pointerHover ? this.#idleHighlightFamily : null
-    const idleHighlightInstrument = !this.#motionPreference.matches
+    const idleHighlightInstrument = idleAnimationEnabled && !this.#motionPreference.matches
       && this.#navigation.level === 'family'
       && !pointerHover ? this.#idleHighlightInstrument : null
     const sectionAppearanceChanged = new Map<OrchestraSectionId, boolean>()
@@ -2163,9 +2210,9 @@ export class OrchestraScene {
       sectionAppearanceChanged.set(id, sectionChanged)
     }
     const reducedMotion = this.#motionPreference.matches
-    const legacyIdleEnabled = this.#config.visuals.nodes.idle.enabled && !reducedMotion
+    const legacyIdleEnabled = idleAnimationEnabled && this.#config.visuals.nodes.idle.enabled && !reducedMotion
     const idleSettings = this.#config.visuals.idleAnimation
-    const idleLive = idleSettings.enabled && !reducedMotion
+    const idleLive = idleAnimationEnabled && idleSettings.enabled && !reducedMotion
     const idleAllowed = idleLive && !this.#mapIsEngaged() && !this.#highlightActive()
     const wave = this.#config.visuals.loadingWave
     const previousLoadingWeight = this.#loadingWeight
@@ -2326,8 +2373,9 @@ export class OrchestraScene {
         audioHighlight.update(reducedMotion ? 0 : 1)
       }
     }
-    this.#render()
+    this.#renderScene(false)
 
+    if (navigationTick && this.#travelProgress < 1) return
     if (stateChanging || this.#pointerDirty || this.#canAnimateMaterial() || (this.#activityPlaying && !reducedMotion)) this.#scheduleFrame()
     else this.#lastFrameTime = null
   }
@@ -2373,6 +2421,11 @@ export class OrchestraScene {
       const pending = this.#mapCalibration(this.#mapFrame, this.#camera.position)
       this.#camera.lookAt(this.#camera.position.x, this.#camera.position.y, this.#mapFrame.selected.depth)
       if (pending) this.#scheduleFrame()
+    }
+    if (import.meta.env.DEV && this.#mapCadence) {
+      this.#observeMapCamera()
+      this.#mapCadence('sceneRenders')
+      this.#renderer.info.reset()
     }
     this.#camera.updateMatrixWorld()
     const renderCamera = this.#renderCamera
@@ -2433,6 +2486,7 @@ export class OrchestraScene {
       }
     } else this.#bloomPass.dirty = true
     this.#composer.render(0)
+    if (import.meta.env.DEV && this.#mapCadence) this.#mapCadence('webglSubmissions', this.#renderer.info.render.calls)
     if (this.#mapOnly) {
       if (this.#mapFrame) {
         this.#mapArtwork?.(this.#mapFrame, this.#camera.position, this.#travelProgress)

@@ -256,11 +256,11 @@ try {
     }
   }
 
-  const { tintMatrix, migrateMask, suppressionEllipses } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/render.ts')
+  const { artworkStyle, tintMatrix, migrateMask, suppressionEllipses } = await server.ssrLoadModule('/src/features/orchestra-map/art-direction/render.ts')
   const authored = readDefinitions({
-    default: { treatment: { brightness: 1.2 }, landscape: { illustration: { scale: 1.25 } } },
+    default: { treatment: { brightness: 1.2, contrast: 1.3 }, landscape: { illustration: { scale: 1.25 } } },
     'instrument:violin': {
-      treatment: { tint: true, color: '#91aebc', opacity: 5 },
+      treatment: { tint: true, source: 'custom', color: '#91aebc', strength: .8, opacity: 5, brightness: 1.4, contrast: 1.6 },
       landscape: { illustration: { x: .3, rotation: -170, flipX: true }, focus: { x: 1, width: .3 } },
       portrait: { illustration: { x: -.3, rotation: 170 }, illustrationMask: { enabled: true, width: .5, height: .4 } },
     },
@@ -289,8 +289,12 @@ try {
   assert.ok(resolveComposition(authored, 'instrument:violin', 1023, 768).interpolation < 1)
   assert.ok(Math.abs(midpoint.sections.illustration.x) < 1e-8)
   assert.ok(Math.abs(Math.abs(midpoint.sections.illustration.rotation) - 180) < 1e-8)
-  assert.equal(midpoint.sections.treatment.brightness, 1.2)
-  assert.equal(midpoint.sections.treatment.opacity, 1)
+  assert.deepEqual(JSON.parse(JSON.stringify(authored)).default, { landscape: { illustration: { scale: 1.25 } } })
+  assert.deepEqual(JSON.parse(JSON.stringify(authored))['instrument:violin'].treatment,
+    { tint: true, source: 'custom', color: '#91aebc', strength: .8, opacity: 1 })
+  assert.equal(artworkStyle(midpoint, 'violin-tint').filter, 'url(#violin-tint)')
+  assert.equal(artworkStyle(midpoint, 'violin-tint').opacity, 1)
+  assert.equal(artworkStyle(resolveComposition(authored, 'instrument:horn', 1440, 900), 'horn-tint').filter, undefined)
   assert.equal(tabletLandscape.sections.illustration.flipX, true)
   const forced = resolveComposition(authored, 'instrument:violin', 1800, 900, 'portrait')
   assert.equal(forced.sections.illustration.rotation, 170)

@@ -13,6 +13,10 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 | [instrument-model-exports.md](instrument-model-exports.md) | Blender instrument pack export workflow and validation limits |
 | [asset-downloads.md](asset-downloads.md) | Download runtime images, audio, models and videos on a fresh checkout |
 | [illustration-loading.md](illustration-loading.md) | Map illustration inventory, loading diagnostics, and local WebP experiments |
+| [navigation-performance-audit.md](navigation-performance-audit.md) | Production navigation traces, targeted optimizations, and development monitor |
+| [navigation-illustration-investigation.md](navigation-illustration-investigation.md) | Decoded asset inventory, composition geometry and Safari experiments |
+| [navigation-illustration-rendering-experiments.md](navigation-illustration-rendering-experiments.md) | Development rendering modes, timing comparison and Safari test procedure |
+| [navigation-pre-tinted-artwork.md](navigation-pre-tinted-artwork.md) | Offline tint preparation, staged production build and Safari validation |
 | [Asset optimization results](../reports/assets/model-optimization.md) | Staged model texture optimization, measurements, backups and remaining mobile risks |
 | [Shared string model](../reports/assets/shared-scanned-strings.md) | Optimized photographed violin temporarily used for Violin and Viola |
 

@@ -48,8 +48,7 @@ const textFields = (id: TextElement): Field[] => {
 export const sections = {
   treatment: [toggle('visible', 'Show illustration', true), toggle('tint', 'Enable tint'),
     select('source', 'Tint source', ['automatic', 'custom']), { key: 'color', label: 'Custom tint', initial: '#91aebc' },
-    number('strength', 'Tint strength', .25, 0, 1), number('brightness', 'Brightness', 1, 0, 2),
-    number('contrast', 'Contrast', 1, 0, 2), number('opacity', 'Opacity', .3, 0, 1, .01, true)],
+    number('strength', 'Tint strength', .25, 0, 1), number('opacity', 'Opacity', .3, 0, 1, .01, true)],
   illustration: [{ ...select('anchor', 'Group anchor', anchorPoints), initial: 'center' }, number('x', 'Legacy horizontal offset', 0, -1.5, 1.5), number('y', 'Legacy vertical offset', 0, -1.5, 1.5),
     number('groupX', 'Group-relative X', 0, -3, 3), number('groupY', 'Group-relative Y', 0, -3, 3),
     number('scale', 'Scale multiplier', 1, .1, 8), angle('rotation', 'Rotation offset'),

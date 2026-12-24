@@ -13,7 +13,9 @@ const phaseOne = process.argv.includes('--phase-one')
 const artworkMotion = process.argv.includes('--artwork-motion')
 const captionEntry = process.argv.includes('--caption-entry')
 const hitRegions = process.argv.includes('--hit-regions')
+const generatedArtwork = process.argv.includes('--generated-artwork')
 const illustrationLoading = process.argv.includes('--illustration-loading')
+const navigationPerformance = process.argv.includes('--navigation-performance')
 const percussionTitles = process.argv.includes('--percussion-titles')
 const orchestraCamera = process.argv.includes('--orchestra-camera')
 const portraitFraming = process.argv.includes('--portrait-framing')
@@ -55,8 +57,8 @@ try {
   }
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
-  const productionMap = phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = illustrationLoading ? 'about:blank'
+  const productionMap = phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
+  const url = illustrationLoading || generatedArtwork ? 'about:blank'
     : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
   const created = await browser.send('Target.createTarget', { url })
   targetId = created.result.targetId
@@ -95,7 +97,47 @@ try {
       section.querySelector('.circular-action').getBoundingClientRect().width];
   })()`, `Content sizing unavailable for ${title}`)
 
-  if (landscapeFraming) {
+  if (generatedArtwork) {
+    const viewport = (width, height) => page.send('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: 1, mobile: false,
+    })
+    await viewport(390, 844)
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    await page.send('Page.navigate', { url: origin + '/strings/violin' })
+    const artwork = variant => until(`(() => {
+      const image = document.querySelector('.production-orchestra-artwork__figure:not([hidden]) img');
+      if (!image?.naturalWidth || !image.src.includes('/assets/images/generated/violin-${variant}.')) return null;
+      return { width: image.naturalWidth, filter: getComputedStyle(image).filter };
+    })()`, `Generated violin ${variant} did not render`)
+    const small = await artwork('small')
+    await viewport(1200, 1800)
+    const large = await artwork('large')
+    assert.ok(large.width > small.width)
+    assert.equal(small.filter, 'none')
+    assert.equal(large.filter, 'none')
+    await viewport(390, 844)
+    assert.deepEqual(await artwork('small'), small)
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['*/assets/images/generated/violin-*'] })
+    await page.send('Page.reload', { ignoreCache: true })
+    await until(`(() => {
+      const image = document.querySelector('.production-orchestra-artwork__figure:not([hidden]) img');
+      return Boolean(image?.naturalWidth && image.src.includes('/assets/images/generated/neutral/violin')
+        && getComputedStyle(image).filter !== 'none');
+    })()`, 'Neutral violin with SVG tint did not render after the R2 artwork failed')
+    for (const [route, source] of [
+      ['/percussion', '/assets/images/generated/neutral/percussions'],
+      ['/percussion/timpani', '/assets/images/generated/timpani-'],
+    ]) {
+      await goTo(route)
+      await until(`(() => {
+        const image = document.querySelector('.production-orchestra-artwork__figure:not([hidden]) img');
+        return Boolean(image?.naturalWidth && image.src.includes(${JSON.stringify(source)})
+          && getComputedStyle(image).filter === 'none');
+      })()`, `Expected illustration did not render for ${route}`)
+    }
+    console.log('Passed responsive baked tint, neutral fallback, Percussion, and Timpani artwork.')
+  } else if (landscapeFraming) {
     await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
     await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
     await page.send('Emulation.setDeviceMetricsOverride', { width: 667, height: 375, deviceScaleFactor: 1, mobile: false })
@@ -344,6 +386,108 @@ try {
       }
     }
     console.log('Passed the two-line percussion captions in landscape and portrait.')
+  } else if (navigationPerformance) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false })
+    const panel = "document.querySelector('.map-navigation-performance')"
+    await until(`${panel}?.hidden`, 'Performance monitor did not mount')
+    await evaluate("dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }))")
+    const click = text => evaluate(`[...${panel}.querySelectorAll('button')].find(button => button.textContent === ${JSON.stringify(text)}).click()`)
+    await click('Start recording')
+    await goTo('/strings')
+    const artwork = "document.querySelector('.production-orchestra-artwork')"
+    const image = "document.querySelector('.production-orchestra-artwork__figure img')"
+    await until(`${image}?.naturalWidth`, 'Strings illustration did not decode')
+    const mode = value => evaluate(`(() => {
+      const field = ${panel}.querySelector('select');
+      field.value = ${JSON.stringify(value)};
+      field.dispatchEvent(new Event('change'));
+    })()`)
+    await mode('hidden')
+    assert.deepEqual(await evaluate(`[getComputedStyle(${artwork}).visibility, ${image}.getBoundingClientRect().width > 0]`), ['hidden', true])
+    await mode('no-box')
+    assert.deepEqual(await evaluate(`[getComputedStyle(${artwork}).display, ${image}.getBoundingClientRect().width]`), ['none', 0])
+    await mode('visible')
+    const chooseArtworkMode = value => evaluate(`(() => {
+      const field = [...${panel}.querySelectorAll('select')].find(select => [...select.options].some(option => option.value === 'r2-tinted'));
+      field.value = ${JSON.stringify(value)};
+      field.dispatchEvent(new Event('change'));
+    })()`)
+    const box = () => evaluate(`Array.from(['x', 'y', 'width', 'height'], key => ${image}.getBoundingClientRect()[key])`)
+    await until(`${panel}.textContent.includes('Camera: settled') && ${image}.style.getPropertyValue('--artwork-camera')`,
+      'Baseline artwork projection did not settle')
+    await chooseArtworkMode('baseline')
+    const baselineBox = await box()
+    await chooseArtworkMode('separated')
+    await until(`${image}.parentElement.style.getPropertyValue('--artwork-camera')`, 'Separated wrapper did not receive the camera transform')
+    const separatedBox = await box()
+    assert.ok(separatedBox.every((value, index) => Math.abs(value - baselineBox[index]) < .05),
+      JSON.stringify({ baselineBox, separatedBox }))
+    await chooseArtworkMode('viewport-clip')
+    assert.equal(await evaluate(`getComputedStyle(${artwork}).overflow`), 'clip')
+    await chooseArtworkMode('viewport-contain')
+    assert.equal(await evaluate(`getComputedStyle(${artwork}).contain`), 'paint')
+    await click('Restore defaults')
+    assert.equal(await evaluate(`${artwork}.dataset.auditArtworkMode`), 'r2-tinted')
+    const toggle = text => evaluate(`[...${panel}.querySelectorAll('label')]
+      .find(label => label.textContent.trim() === ${JSON.stringify(text)}).querySelector('input').click()`)
+    await toggle('Illustration masks')
+    assert.equal(await evaluate(`getComputedStyle(${image}).maskImage`), 'none')
+    await toggle('Caption and action visibility')
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.production-map-content')).visibility"), 'hidden')
+    await toggle('Idle node animation')
+    await evaluate("dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }))")
+    await wait(350)
+    await evaluate("dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }))")
+    await click('Restore defaults')
+    assert.notEqual(await evaluate(`getComputedStyle(${image}).maskImage`), 'none')
+    assert.equal(await evaluate("document.querySelector('[data-audit-no-captions]') === null"), true)
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await goTo('/strings/cello')
+    await wait(120)
+    await goTo('/strings/violin')
+    await goTo('/strings')
+    await wait(1400)
+    await until(`${panel}.textContent.includes('Camera: settled') &&
+      !document.querySelector('.production-map-caption-departing') &&
+      document.querySelectorAll('.production-orchestra-artwork__figure').length === 1`, 'Rapid navigation did not settle')
+    await click('Stop recording')
+    await evaluate(`(() => {
+      const create = URL.createObjectURL;
+      const click = HTMLAnchorElement.prototype.click;
+      URL.createObjectURL = function(file) {
+        if (file.type === 'application/json') window.navigationAuditExport = file.text().then(JSON.parse);
+        return create.call(this, file);
+      };
+      HTMLAnchorElement.prototype.click = function() {
+        if (!this.download.startsWith('atlas-navigation-')) return click.call(this);
+      };
+    })()`)
+    await click('Export JSON')
+    const result = await evaluate('window.navigationAuditExport')
+    assert.equal(result.schemaVersion, 3)
+    assert.ok(result.isolationChanges.some(change => change.settings.artworkMode === 'separated'))
+    assert.ok(result.frames.some(frame => frame.intervalMs > 0 && frame.animationFrameTimeMs > 0))
+    assert.ok(result.frames.some(frame => frame.intervalMs > 0 && frame.mapRenderCallbacks === 0))
+    assert.ok(result.frames.some(frame => frame.gsapTickerUpdates > 0))
+    for (const kind of ['cameraPoseChanges', 'sceneRenders', 'webglSubmissions', 'illustrationTransforms']) {
+      assert.ok(result.cadenceEvents.some(event => event.kind === kind), `Missing ${kind} telemetry`)
+    }
+    assert.ok(result.geometrySamples.some(sample => sample.images.some(image => image.estimatedFullDevicePixels > 0)))
+    assert.ok(result.assetEvents.some(event => event.kind === 'mounted' && event.group === '/strings'))
+    assert.ok(result.transitions.some(transition => transition.destination === '/strings' && transition.firstVisitInSession))
+    assert.ok(result.transitions.some(transition => transition.destination === '/strings' && !transition.firstVisitInSession && transition.result === 'settled'), JSON.stringify(result.transitions))
+    assert.ok(result.transitions.every(transition => transition.endMs >= transition.startMs && transition.summary))
+    const animated = result.transitions.filter(transition => transition.result === 'settled' &&
+      transition.cadence.durationMs > 500 && transition.cadence.gsapTickerUpdates >= 5)
+    assert.ok(animated.length, 'Expected a completed animated transition')
+    for (const { cadence } of animated) {
+      assert.ok(cadence.sceneRenders >= cadence.gsapTickerUpdates * .8, JSON.stringify(cadence))
+      assert.ok(cadence.sceneRenders <= cadence.gsapTickerUpdates + 3, JSON.stringify(cadence))
+      assert.equal(cadence.sceneRenders, cadence.webglSubmissions)
+    }
+    assert.ok(result.isolationChanges.some(event => event.settings.illustrations === 'no-box'))
+    assert.ok(result.isolationChanges.some(event => !event.settings.masks))
+    console.log('Passed performance isolation, restoration, transition recording, asset events, and JSON export.')
   } else if (illustrationLoading) {
     const requestCounts = new Map()
     let releaseStrings
@@ -368,7 +512,7 @@ try {
     }
     page.socket.addEventListener('message', handleArtwork)
     try {
-      await page.send('Fetch.enable', { patterns: [{ urlPattern: '*images/instruments/*.webp*' }] })
+      await page.send('Fetch.enable', { patterns: [{ urlPattern: '*images/generated/neutral/*.webp*' }] })
       await page.send('Network.setCacheDisabled', { cacheDisabled: true })
       await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: false })
       void page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' })
@@ -384,7 +528,8 @@ try {
         const observer = new MutationObserver(records => {
           for (const record of records) for (const item of record.addedNodes) {
             if (!(item instanceof HTMLImageElement) || !/strings(?:-sm)?\\.webp/.test(item.src)) continue;
-            mountFade ||= item.getAnimations().some(animation => Number(animation.effect.getKeyframes()[0]?.opacity) === 0);
+            mountFade ||= Number(item.style.getPropertyValue('--artwork-visibility') || 1) < .1 ||
+              item.getAnimations().some(animation => Number(animation.effect.getKeyframes()[0]?.opacity) === 0);
             if (mountFade) mountOpacity ??= Number(getComputedStyle(item).opacity);
           }
         });
@@ -397,7 +542,7 @@ try {
           const img = [...document.querySelectorAll('.production-orchestra-artwork__figure img')]
             .find(img => /strings(?:-sm)?\\.webp/.test(img.src) && img.complete && img.naturalWidth);
           const layer = img?.closest('.production-orchestra-artwork__figure');
-          const opacity = layer && !layer.hidden ? Number(layer.style.opacity) * Number(getComputedStyle(img).opacity) : 0;
+          const opacity = layer && !layer.hidden ? Number(layer.style.opacity || 1) * Number(getComputedStyle(img).opacity) : 0;
           if (layer && !layer.hidden && img.complete) window.coldIllustration = {
             firstCamera, firstArtwork: now - start, opacity, mountOpacity,
             fade: mountFade || img.getAnimations().some(animation => Number(animation.effect.getKeyframes()[0]?.opacity) === 0)
@@ -417,16 +562,27 @@ try {
       if (process.argv.includes('--measure-baseline')) assert.equal(cold.fade, false)
       else assert.equal(cold.fade, true, 'The late image was mounted without its readiness fade')
       await until(`[...document.querySelectorAll('.production-orchestra-artwork__figure')].some(layer =>
-        !layer.hidden && layer.style.opacity === '1' && layer.querySelector('img[src*="strings"]')?.complete)`,
+        !layer.hidden && (layer.querySelector('img')?.style.getPropertyValue('--artwork-visibility') || layer.style.opacity) === '1' && layer.querySelector('img[src*="strings"]')?.complete)`,
       'Strings artwork did not settle')
       const requestsBeforeReturn = [...requestCounts].filter(([name]) => name.startsWith('strings')).reduce((n, [, count]) => n + count, 0)
+      await evaluate(`(() => {
+        const artwork = document.querySelector('.production-orchestra-artwork');
+        const record = () => {
+          const figures = [...artwork.children];
+          window.illustrationLayerPeak = Math.max(window.illustrationLayerPeak ?? 0, figures.length);
+          window.illustrationVariantPeak = Math.max(window.illustrationVariantPeak ?? 0,
+            ...figures.map(figure => figure.querySelectorAll('img').length));
+        };
+        record();
+        new MutationObserver(record).observe(artwork, { childList: true, subtree: true });
+      })()`)
       await goTo('/strings/violin')
       await goTo('/woodwinds')
       await goTo('/strings')
       await until(`[...document.querySelectorAll('.production-orchestra-artwork__figure')].filter(layer => !layer.hidden)
         .every(layer => layer.querySelector('img[src*="strings"]')) &&
         [...document.querySelectorAll('.production-orchestra-artwork__figure')].some(layer =>
-        !layer.hidden && layer.style.opacity === '1' && layer.querySelector('img[src*="strings"]')?.complete)`,
+        !layer.hidden && (layer.querySelector('img')?.style.getPropertyValue('--artwork-visibility') || layer.style.opacity) === '1' && layer.querySelector('img[src*="strings"]')?.complete)`,
       'A stale illustration appeared after switching groups')
       assert.equal([...requestCounts].filter(([name]) => name.startsWith('strings')).reduce((n, [, count]) => n + count, 0),
         requestsBeforeReturn, 'Returning to Strings repeated its image request')
@@ -436,7 +592,7 @@ try {
         await goTo('/woodwinds')
         const artworkBounds = variant => `(() => {
           const layer = [...document.querySelectorAll('.production-orchestra-artwork__figure')]
-            .find(layer => !layer.hidden && layer.style.opacity === '1' && layer.querySelector('img[src$="/${variant}.webp"]'));
+            .find(layer => !layer.hidden && (layer.querySelector('img')?.style.getPropertyValue('--artwork-visibility') || layer.style.opacity) === '1' && layer.querySelector('img[src$="/${variant}.webp"]'));
           const image = layer?.querySelector('img[src$="/${variant}.webp"]');
           if (!image?.complete || !image.naturalWidth) return null;
           const { x, y, width, height } = image.getBoundingClientRect();
@@ -451,6 +607,8 @@ try {
         await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'i' }))")
         await until("document.querySelector('.map-illustration-debug:not([hidden])')?.textContent.includes('render-ready')",
           'The diagnostic panel did not show the ready asset')
+        assert.ok(await evaluate('window.illustrationLayerPeak <= 2'), 'Interrupted navigation kept extra artwork groups mounted')
+        assert.equal(await evaluate('window.illustrationVariantPeak'), 1, 'Two artwork variants were mounted in a single group')
       } else releaseWoodwinds()
     } finally {
       releaseStrings()
@@ -744,7 +902,8 @@ try {
       const { gsap } = await import(moduleUrl);
       return new Promise(resolve => {
         const strings = document.querySelector('${artworkSelector}');
-        const startTransform = strings.style.transform;
+        const stringsImage = strings.querySelector('img');
+        const startTransform = stringsImage.style.getPropertyValue('--artwork-camera');
         const captionStart = document.querySelector('.production-map-content').style.transform;
         const deadline = performance.now() + 8000;
         // Hold the real map timeline halfway through travel for software WebGL.
@@ -755,8 +914,8 @@ try {
         timeline.time(timeline.time() + .43);
         function sample() {
           const violin = [...document.querySelectorAll('${artworkSelector}')].find(figure => figure !== strings);
-          const outgoing = Number(strings.style.opacity);
-          const incoming = Number(violin?.style.opacity);
+          const outgoing = Number(stringsImage.style.getPropertyValue('--artwork-visibility'));
+          const incoming = Number(violin?.querySelector('img')?.style.getPropertyValue('--artwork-visibility'));
           if (!strings.hidden && incoming > .1 && incoming < .9) {
             timeline.resume();
             const layer = document.querySelector('.production-orchestra-map > .production-orchestra-artwork');
@@ -783,7 +942,7 @@ try {
               outgoingTracking: departingHeading && parseFloat(getComputedStyle(departingHeading, '::after').letterSpacing),
               outgoingResting: departingHeading && (parseFloat(getComputedStyle(departingHeading).letterSpacing) || 0),
             };
-            resolve({ outgoing, incoming, dedicatedLayer, stringsMoved: strings.style.transform !== startTransform,
+            resolve({ outgoing, incoming, dedicatedLayer, stringsMoved: stringsImage.style.getPropertyValue('--artwork-camera') !== startTransform,
               captionBlend,
               fadingNodes: window.orbOpacity().some(opacity => opacity > .1 && opacity < .9) });
           } else if (performance.now() >= deadline) {
@@ -825,7 +984,7 @@ try {
     'The incoming caption must stay at its destination throughout travel')
     await until(`(() => {
       const figures = document.querySelectorAll('${artworkSelector}');
-      return figures.length === 1 && figures[0].style.opacity === '1' &&
+      return figures.length === 1 && figures[0].querySelector('img')?.style.getPropertyValue('--artwork-visibility') === '1' &&
         figures[0].querySelector('img')?.src.split('/').at(-1).startsWith('violin');
     })()`, 'The outgoing illustration did not clear after zooming')
     const violinOpacity = await until(`(() => {
@@ -883,7 +1042,7 @@ try {
     assert.equal(await evaluate('location.pathname'), '/strings')
     assert.ok(await evaluate(`(() => {
       const figures = document.querySelectorAll('${artworkSelector}');
-      return figures.length === 1 && figures[0].style.opacity === '1' &&
+      return figures.length === 1 && figures[0].querySelector('img')?.style.getPropertyValue('--artwork-visibility') === '1' &&
         figures[0].querySelector('img')?.src.split('/').at(-1).startsWith('strings');
     })()`), 'Reduced motion did not switch illustrations immediately')
     await goTo('/')

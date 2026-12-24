@@ -111,6 +111,9 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
   let previousProgress = 1
   let cameraX = NaN, cameraY = NaN, cameraZ = NaN
   let force = false
+  let projectedFrame: MapFrame | undefined
+  let projectedAtDestination = false
+  let blocked = false
 
   const prepare = (frame: MapFrame, synchronous = false) => {
     const { navigation, viewport } = frame
@@ -201,15 +204,20 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
           layer.element.style.setProperty('--content-title-tracking-progress', String(layer.tracking))
         }
         if (!host.hidden) {
-          const [targetX, targetY, targetZ] = frame.position
-          const target = { x: targetX, y: targetY, z: targetZ }
-          const projected = contentProjection(frame, frame.protectedFit || progress < 1 ? target : camera)
-          const { x, y, content } = projected
-          const anchor = anchorPoint({ x: 0, y: 0, width: 100, height: 100 }, content.elementPoint)
-          host.style.transform = `translate(${x}px, ${y}px) translate(${-anchor.x}%, ${-anchor.y}%)`
-          const rects = frame.protectedFit && protectedRects(frame, target, projected)
-          const blocked = rects && rects.caption &&
-            (!inside(rects.caption, frame.safe) || overlaps(rects.caption, rects.nodes))
+          const atDestination = Boolean(frame.protectedFit || progress < 1)
+          const cameraChanged = camera.x !== cameraX || camera.y !== cameraY || camera.z !== cameraZ
+          if (force || frame !== projectedFrame || atDestination !== projectedAtDestination || (!atDestination && cameraChanged)) {
+            const [x, y, z] = frame.position
+            const target = { x, y, z }
+            const projected = contentProjection(frame, atDestination ? target : camera)
+            const anchor = anchorPoint({ x: 0, y: 0, width: 100, height: 100 }, projected.content.elementPoint)
+            host.style.transform = `translate(${projected.x}px, ${projected.y}px) translate(${-anchor.x}%, ${-anchor.y}%)`
+            const rects = frame.protectedFit && protectedRects(frame, target, projected)
+            blocked = Boolean(rects && rects.caption &&
+              (!inside(rects.caption, frame.safe) || overlaps(rects.caption, rects.nodes)))
+            projectedFrame = frame
+            projectedAtDestination = atDestination
+          }
           opacity = blocked ? 0 : fromOpacity + (1 - fromOpacity) * progress
           tracking = fromTracking + (1 - fromTracking) * progress
           host.style.opacity = String(opacity)

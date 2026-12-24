@@ -8,6 +8,7 @@
     "test:assets-download": "node tests/download-assets.mjs",
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:pre-tinted": "tsc -b && vite build --mode pre-tinted --outDir reports/assets/tinted-illustrations/build",
     "lint": "oxlint",
     "test": "node tests/listening-runtime.mjs && node tests/listening-state.mjs",
     "test:composition": "node tests/atlas-composition.mjs",

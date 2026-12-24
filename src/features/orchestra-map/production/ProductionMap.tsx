@@ -34,8 +34,8 @@ export default function ProductionMap() {
     let cancelled = false
     let cleanup: (() => void) | undefined
     void import('../three/OrchestraScene').then(async ({ OrchestraScene }) => {
-      const [tools, hitDebugTools, illustrationDebugTools] = import.meta.env.DEV && calibration.current
-        ? await Promise.all([import('./camera-calibration'), import('./hit-region-debug'), import('./illustration-debug')]) : []
+      const [tools, hitDebugTools, illustrationDebugTools, performanceTools] = import.meta.env.DEV && calibration.current
+        ? await Promise.all([import('./camera-calibration'), import('./hit-region-debug'), import('./illustration-debug'), import('./navigation-performance')]) : []
       if (cancelled) return
       const session = tools && calibration.current ? tools.createCalibrationSession(message => {
         calibration.current?.querySelector('[data-camera-persistence]')?.replaceChildren(message)
@@ -46,6 +46,20 @@ export default function ProductionMap() {
         undefined, undefined, undefined, undefined, undefined, true)
       } catch (error) { session?.dispose(); throw error }
       const illustrations = bindIllustrations(artwork.current!)
+      const monitor = import.meta.env.DEV && artwork.current?.parentElement
+        ? performanceTools?.bindNavigationPerformance(artwork.current.parentElement, settings => {
+          const map = artwork.current?.parentElement
+          if (!map) return
+          map.dataset.auditIllustrations = settings.illustrations
+          map.toggleAttribute('data-audit-no-masks', !settings.masks)
+          map.toggleAttribute('data-audit-no-tint', !settings.tint)
+          map.toggleAttribute('data-audit-no-captions', !settings.captions)
+          illustrations.setIsolation(settings)
+          scene.setMapRenderIsolation(settings.bloom, settings.idle)
+        }, illustrations.setObserver, listener => {
+          scene.setMapCadenceObserver(listener)
+          illustrations.setCadenceObserver(listener)
+        }, illustrations.setExperiment) : undefined
       scene.setMapIllustrationIntent(illustrations.intent)
       const block = bindCompositionContent(content.current!, () => scene.refreshMapCaptionFrame())
       scene.setMapCaptionMeasurement(block.measure)
@@ -74,8 +88,17 @@ export default function ProductionMap() {
           heading.style.opacity = String(opacity)
           heading.hidden = opacity === 0
         }
-        illustrations.draw(frame, position, travelProgress)
-        block.draw(frame, position, travelProgress)
+        if (import.meta.env.DEV && monitor?.enabled) {
+          const start = performance.now()
+          illustrations.draw(frame, position, travelProgress)
+          const captionStart = performance.now()
+          block.draw(frame, position, travelProgress)
+          const end = performance.now()
+          monitor.record(navigationPath(frame.navigation), travelProgress, end, captionStart - start, end - captionStart)
+        } else {
+          illustrations.draw(frame, position, travelProgress)
+          block.draw(frame, position, travelProgress)
+        }
       })
       const restoreLocation = () => {
         const { navigation, rest } = parseNavigationPath(location.pathname)
@@ -94,6 +117,9 @@ export default function ProductionMap() {
       let controls: ReturnType<NonNullable<typeof tools>['bindCameraCalibration']> | undefined
       const unsubscribe = useNavigationStore.subscribe(({ navigation }, previous) => {
         if (sameNavigation(navigation, previous.navigation)) return
+        if (import.meta.env.DEV && monitor) {
+          monitor.navigate(navigationPath(previous.navigation), navigationPath(navigation), monitor.recording ? illustrations.readiness(navigation) : null)
+        }
         controls?.beforeNavigation()
         useExperienceStore.getState().exitExplore()
         scene.setNavigation(navigation)
@@ -141,10 +167,11 @@ export default function ProductionMap() {
           if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
           if (event.key === 'Escape' && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') navigateTo(back(useNavigationStore.getState().navigation))
           const key = event.key.toLowerCase()
-          if ((key === 'h' || key === 'i') && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') {
+          if ((key === 'h' || key === 'i' || key === 'm') && !event.defaultPrevented && useExperienceStore.getState().experienceMode === 'map') {
             if (!(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) {
               if (key === 'h') hitDebug?.toggle()
-              else illustrationDebug?.toggle()
+              else if (key === 'i') illustrationDebug?.toggle()
+              else monitor?.toggle()
             }
             return
           }
@@ -159,6 +186,7 @@ export default function ProductionMap() {
         controls = tools.bindCameraCalibration(scene, host.current!, calibration.current, session, content.current!, block.invalidate, showCalibrationGuides)
       }
       cleanup = () => {
+        monitor?.dispose()
         illustrationDebug?.dispose()
         hitDebug?.dispose()
         controls?.dispose()

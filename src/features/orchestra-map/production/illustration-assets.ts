@@ -13,6 +13,15 @@ type Entry = IllustrationRequest & {
   used: number
 }
 
+export type IllustrationPreparationEvent = {
+  kind: 'download-start' | 'downloaded' | 'decoded' | 'error' | 'mounted' | 'variant-upgrade' | 'transition-resolution'
+  timeMs: number
+  asset: IllustrationAsset
+  priority?: IllustrationPriority
+  group?: string
+  previousAsset?: IllustrationAsset
+}
+
 const rank = { current: 0, intent: 1, background: 2 }
 const bytesPerPixel = 4
 const inventory: Record<string, (Dimensions & { small?: Dimensions }) | undefined> = variants
@@ -51,6 +60,7 @@ export function createIllustrationCache(onChange: () => void, constrained = illu
   let active = 0
   let idle: number | undefined
   let disposed = false
+  let observe: ((event: IllustrationPreparationEvent) => void) | undefined
 
   const footprint = (entry: Entry) => entry.image ? entry.image.naturalWidth * entry.image.naturalHeight * bytesPerPixel : 0
   const release = (entry: Entry) => {
@@ -88,6 +98,7 @@ export function createIllustrationCache(onChange: () => void, constrained = illu
       entry.finished = performance.now()
       entry.state = ready ? 'ready' : 'error'
       entry.used = ++sequence
+      if (import.meta.env.DEV) observe?.({ kind: ready ? 'decoded' : 'error', timeMs: entry.finished, asset: entry.asset, priority: entry.priority })
       if (!ready) release(entry)
       active--
       evict()
@@ -99,9 +110,11 @@ export function createIllustrationCache(onChange: () => void, constrained = illu
       image.onload = image.onerror = null
       entry.downloaded = performance.now()
       entry.state = 'decoding'
+      if (import.meta.env.DEV) observe?.({ kind: 'downloaded', timeMs: entry.downloaded, asset: entry.asset, priority: entry.priority })
       onChange()
       void image.decode().then(() => finish(true), () => finish(false))
     }
+    if (import.meta.env.DEV) observe?.({ kind: 'download-start', timeMs: entry.started, asset: entry.asset, priority: entry.priority })
     image.src = entry.asset.url
     onChange()
   }
@@ -152,6 +165,14 @@ export function createIllustrationCache(onChange: () => void, constrained = illu
       if (entry?.state !== 'ready') return
       entry.used = ++sequence
       return entry.image
+    },
+    setObserver(listener?: (event: IllustrationPreparationEvent) => void) {
+      if (import.meta.env.DEV) observe = listener
+    },
+    inspect(asset: IllustrationAsset) {
+      const entry = entries.get(asset.url)
+      return { asset, state: entry?.state ?? 'absent', downloaded: entry?.downloaded !== undefined,
+        decoded: entry?.state === 'ready', ready: entry?.state === 'ready' }
     },
     failed(asset: IllustrationAsset) { return entries.get(asset.url)?.state === 'error' },
     evict,

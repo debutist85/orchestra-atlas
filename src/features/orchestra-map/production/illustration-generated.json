@@ -1,0 +1,240 @@
+{
+  "[\"bass-drum.webp\",\"#a76bbb\",0.6]": {
+    "original": {
+      "file": "bass-drum-large.e4098170ec1550e21aeb.webp",
+      "width": 1143,
+      "height": 1185,
+      "bytes": 1200880
+    },
+    "small": {
+      "file": "bass-drum-small.63522ff931b868f4f5cc.webp",
+      "width": 741,
+      "height": 768,
+      "bytes": 586172
+    }
+  },
+  "[\"bassoon.webp\",\"#5b45c8\",0.5]": {
+    "original": {
+      "file": "bassoon-large.b03a6ccbb6b346b3ab07.webp",
+      "width": 335,
+      "height": 1421,
+      "bytes": 165652
+    },
+    "small": {
+      "file": "bassoon-small.0ff52468acf12201a719.webp",
+      "width": 181,
+      "height": 768,
+      "bytes": 60636
+    }
+  },
+  "[\"celesta.webp\",\"#2cb2ba\",0.33]": {
+    "original": {
+      "file": "celesta-large.00c3f7d040ceac2b64a1.webp",
+      "width": 992,
+      "height": 1022,
+      "bytes": 909290
+    },
+    "small": {
+      "file": "celesta-small.0b9316ebf152e30ea664.webp",
+      "width": 745,
+      "height": 768,
+      "bytes": 580772
+    }
+  },
+  "[\"cello.webp\",\"#ff0f7b\",0.33]": {
+    "original": {
+      "file": "cello-large.803949ac1d66572912bb.webp",
+      "width": 523,
+      "height": 1516,
+      "bytes": 446166
+    },
+    "small": {
+      "file": "cello-small.2e0f1687a56d6e516765.webp",
+      "width": 265,
+      "height": 768,
+      "bytes": 109096
+    }
+  },
+  "[\"clarinet.webp\",\"#376bc9\",0.66]": {
+    "original": {
+      "file": "clarinet-large.0754ee1bd548a75861cf.webp",
+      "width": 270,
+      "height": 1401,
+      "bytes": 165134
+    },
+    "small": {
+      "file": "clarinet-small.40cf9d5915ca488ad918.webp",
+      "width": 148,
+      "height": 768,
+      "bytes": 52732
+    }
+  },
+  "[\"contrabass.webp\",\"#c8168f\",0.5]": {
+    "original": {
+      "file": "contrabass-large.2353bb4fe295d35df733.webp",
+      "width": 847,
+      "height": 1857,
+      "bytes": 676646
+    },
+    "small": {
+      "file": "contrabass-small.ec0667bc14e91d353f7d.webp",
+      "width": 350,
+      "height": 768,
+      "bytes": 121116
+    }
+  },
+  "[\"flute.webp\",\"#2fd8e8\",0.33]": {
+    "original": {
+      "file": "flute-large.8443391f411d2d34cb1e.webp",
+      "width": 202,
+      "height": 1448,
+      "bytes": 143536
+    },
+    "small": {
+      "file": "flute-small.533c30ae31919dd4c4f0.webp",
+      "width": 107,
+      "height": 768,
+      "bytes": 52016
+    }
+  },
+  "[\"harp.webp\",\"#e65763\",0.5]": {
+    "original": {
+      "file": "harp-large.6189c4ef50f94ddc2daf.webp",
+      "width": 898,
+      "height": 1752,
+      "bytes": 983290
+    },
+    "small": {
+      "file": "harp-small.bb86367db96ea5427fbb.webp",
+      "width": 394,
+      "height": 768,
+      "bytes": 204076
+    }
+  },
+  "[\"horn.webp\",\"#f4d941\",0.67]": {
+    "original": {
+      "file": "horn-large.ad9a66c07091ce5eb2c6.webp",
+      "width": 1149,
+      "height": 1039,
+      "bytes": 649850
+    },
+    "small": {
+      "file": "horn-small.7460f968904d7b9a357f.webp",
+      "width": 768,
+      "height": 694,
+      "bytes": 305650
+    }
+  },
+  "[\"marimba.webp\",\"#78509e\",0.6]": {
+    "original": {
+      "file": "marimba-large.a66f9033ec736c2a638d.webp",
+      "width": 1509,
+      "height": 894,
+      "bytes": 724322
+    },
+    "small": {
+      "file": "marimba-small.110cb859625597d8a132.webp",
+      "width": 768,
+      "height": 455,
+      "bytes": 204928
+    }
+  },
+  "[\"oboe.webp\",\"#4a7fd6\",0.33]": {
+    "original": {
+      "file": "oboe-large.789fd46d95de6956478f.webp",
+      "width": 212,
+      "height": 1428,
+      "bytes": 168510
+    },
+    "small": {
+      "file": "oboe-small.9872be091ed7e96d72f7.webp",
+      "width": 114,
+      "height": 768,
+      "bytes": 55318
+    }
+  },
+  "[\"trombone.webp\",\"#ec8235\",0.8]": {
+    "original": {
+      "file": "trombone-large.7962927dbc255e3834ba.webp",
+      "width": 1086,
+      "height": 1448,
+      "bytes": 206768
+    },
+    "small": {
+      "file": "trombone-small.808d143cb2c9bee17e4d.webp",
+      "width": 576,
+      "height": 768,
+      "bytes": 67912
+    }
+  },
+  "[\"trumpet.webp\",\"#f0ae3b\",0.76]": {
+    "original": {
+      "file": "trumpet-large.157600491f167288657b.webp",
+      "width": 1774,
+      "height": 587,
+      "bytes": 458428
+    },
+    "small": {
+      "file": "trumpet-small.7338e7cc6b0aad7af3d6.webp",
+      "width": 768,
+      "height": 254,
+      "bytes": 102326
+    }
+  },
+  "[\"tuba.webp\",\"#e06028\",0.67]": {
+    "original": {
+      "file": "tuba-large.0c20f30616e2ab3efe46.webp",
+      "width": 937,
+      "height": 1679,
+      "bytes": 1113272
+    },
+    "small": {
+      "file": "tuba-small.6637623cf0aa9be877a9.webp",
+      "width": 429,
+      "height": 768,
+      "bytes": 249428
+    }
+  },
+  "[\"viola.webp\",\"#f75a71\",0.5]": {
+    "original": {
+      "file": "viola-large.49272da46c266e5c8340.webp",
+      "width": 588,
+      "height": 1397,
+      "bytes": 557916
+    },
+    "small": {
+      "file": "viola-small.13897282eefb24edca3e.webp",
+      "width": 323,
+      "height": 768,
+      "bytes": 183374
+    }
+  },
+  "[\"violin.webp\",\"#f0772f\",0.3]": {
+    "original": {
+      "file": "violin-large.16de9cb3a9bb540ecb71.webp",
+      "width": 522,
+      "height": 1403,
+      "bytes": 544930
+    },
+    "small": {
+      "file": "violin-small.122265c7c5fb8393e998.webp",
+      "width": 286,
+      "height": 768,
+      "bytes": 168920
+    }
+  },
+  "[\"timpani.webp\",\"#df9cbc\",0.33]": {
+    "original": {
+      "file": "timpani-large.23c3286e8d34ec51e008.webp",
+      "width": 1025,
+      "height": 1360,
+      "bytes": 990244
+    },
+    "small": {
+      "file": "timpani-small.bd2eca76de9aa3c1daa4.webp",
+      "width": 579,
+      "height": 768,
+      "bytes": 364354
+    }
+  }
+}

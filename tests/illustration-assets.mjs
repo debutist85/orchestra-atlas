@@ -43,11 +43,13 @@ try {
   const variants = illustrationAssets('/images/instruments/strings.webp')
   assert.equal(selectIllustration(variants, 280, 1).variant, 'small')
   assert.equal(selectIllustration(variants, 280, 3).variant, 'original')
-  assert.equal(illustrationAssets('/images/instruments/oboe.webp').small, undefined)
+  assert.equal(illustrationAssets('/images/instruments/oboe.webp').small.url, '/images/instruments/oboe-sm.webp')
   assert.equal(illustrationAssets('/__media/images/instruments/strings.webp').small.url,
     '/__media/images/instruments/strings-sm.webp', 'the resolved media prefix is applied exactly once')
 
   const cache = createIllustrationCache(() => {}, false)
+  const preparation = []
+  cache.setObserver(event => preparation.push(event))
   const request = (asset, priority) => ({ asset, priority })
   const background = illustrationAssets('/images/instruments/woodwinds.webp').small
   cache.plan([request(background, 'background')], new Set())
@@ -61,9 +63,16 @@ try {
   images[0].onload()
   assert.equal(cache.snapshot().entries.find(entry => entry.asset === variants.small).state, 'decoding')
   assert.equal(cache.ready(variants.small), undefined, 'download completion does not expose an undecoded image')
+  assert.deepEqual(cache.inspect(variants.small), {
+    asset: variants.small, state: 'decoding', downloaded: true, decoded: false, ready: false,
+  })
   images[0].finishDecode()
   await Promise.resolve()
   assert.equal(cache.ready(variants.small), images[0])
+  assert.equal(cache.inspect(variants.small).ready, true)
+  assert.deepEqual(preparation.map(event => event.kind), ['download-start', 'downloaded', 'decoded'])
+  assert.ok(preparation.every(event => event.asset === variants.small && event.priority === 'current'))
+  cache.setObserver()
   cache.plan([request(variants.small, 'current')], new Set())
   assert.equal(images.length, 1, 'a decoded cache hit reuses the same image')
   assert.equal(cache.snapshot().bytes, 543 * 724 * 4)

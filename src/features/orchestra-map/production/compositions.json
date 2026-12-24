@@ -20,8 +20,6 @@
     },
     "treatment": {
       "visible": true,
-      "brightness": 1,
-      "contrast": 1,
       "strength": 0.25
     },
     "gradient": {
@@ -221,8 +219,6 @@
       "treatment": {
         "tint": true,
         "strength": 0.5,
-        "brightness": 1,
-        "contrast": 1.3,
         "opacity": 0.66
       },
       "landscape": {
@@ -282,7 +278,6 @@
         "visible": true,
         "tint": true,
         "strength": 0.66,
-        "brightness": 1.63,
         "opacity": 0.8
       },
       "landscape": {
@@ -341,8 +336,6 @@
       "treatment": {
         "tint": true,
         "strength": 0.67,
-        "brightness": 1.35,
-        "contrast": 1.78,
         "opacity": 0.66
       },
       "landscape": {
@@ -455,9 +448,9 @@
       },
       "landscape": {
         "camera": {
-          "x": 0.43964964289783814,
-          "y": 0.7855174528244357,
-          "zoom": 0.6499999999999999
+          "x": 0.46101638790230787,
+          "y": 0.7735039627804658,
+          "zoom": 0.485334107994383
         },
         "illustration": {
           "groupX": 0.45,
@@ -475,8 +468,8 @@
         "content": {
           "targetPoint": "top-right",
           "elementPoint": "top-right",
-          "x": 0.2948081425416133,
-          "y": -0.8408623009539609
+          "x": 0.2973382263721881,
+          "y": -1.3629500283336005
         }
       },
       "portrait": {
@@ -986,6 +979,8 @@
     },
     "timpani": {
       "treatment": {
+        "tint": true,
+        "strength": 0.33,
         "opacity": 0.66
       },
       "landscape": {

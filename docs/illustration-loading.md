@@ -40,15 +40,23 @@ Run `npm run images:optimize -- --source /path/to/originals --output /path/to/ex
 
 ## Runtime delivery
 
-Both map renderers default to the public `orchestra-atlas-public` directory at
-`https://pub-b1bf77b1de4041058ea711624e25791a.r2.dev/assets/images/instruments`.
-All 21 originals and 21 small WebPs were verified there against their sources.
+Both map renderers load optimized neutral variants from public R2 under
+`assets/images/generated/neutral/`. The directory contains 21 large and 21 small
+full-frame WebPs, including neutral family artwork and fallbacks for instrument
+artwork. The production navigation map uses published tint variants under
+`assets/images/generated/` when the authored treatment matches.
 Other assets still use `VITE_MEDIA_URL`. Set `VITE_ILLUSTRATION_URL` to override
 the public illustration directory, or set it to an empty value to use the
 existing media URL or local files. The S3 endpoint is for authenticated storage
 access.
 
 Press **I** in development to inspect the requested and displayed variants, download and decode timings, and decoded cache estimate. A ready asset has completed load and explicit browser decode. On late arrival, its DOM image is attached at zero opacity and revealed through a short fade. Camera movement starts independently of image readiness. The cache targets 40 MiB and 10 decoded entries in ordinary conditions, or 18 MiB and five entries on constrained devices. Visible artwork and current and parent assets can temporarily exceed the target. The browser manages its own HTTP cache and compositor resources separately.
+
+The production layer keeps at most one incoming and one outgoing illustration.
+The masked image carries both its projected transform and its fade opacity.
+An already visible small variant stays in place during travel and is replaced
+by the decoded original once the camera settles. No variant blend surface is
+needed. The asset cache continues to protect connected images from eviction.
 
 ## Browser checks
 
