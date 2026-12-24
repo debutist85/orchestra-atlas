@@ -61,8 +61,15 @@ export async function planAssets(selected, { root = projectRoot, base, fetchImpl
   try {
     if (selected.includes('images')) {
       const { identityLayouts } = await server.ssrLoadModule('/src/modules/orchestra-map/identity-layout.ts')
+      const { illustrationAssets } = await server.ssrLoadModule('/src/modules/orchestra-map/illustrations/illustration-assets.ts')
+      const { neutralIllustrationPath } = await server.ssrLoadModule('/src/shared/utilities/media-url.ts')
       for (const layouts of [identityLayouts.orchestra, ...Object.values(identityLayouts.families), ...Object.values(identityLayouts.instruments)]) {
-        for (const layout of Object.values(layouts)) if (layout.figure) add('images', layout.figure.src)
+        for (const layout of Object.values(layouts)) {
+          if (!layout.figure) continue
+          const { original, small } = illustrationAssets(layout.figure.src)
+          add('images', original.url, { sourcePath: neutralIllustrationPath(original.url) })
+          if (small) add('images', small.url, { sourcePath: neutralIllustrationPath(small.url) })
+        }
       }
     }
     if (selected.includes('3d')) {
@@ -99,7 +106,7 @@ export async function planAssets(selected, { root = projectRoot, base, fetchImpl
     if (selected.includes('audio')) {
       const { excerptCatalog } = await server.ssrLoadModule('/src/modules/audio-engine/resources/excerpt.ts')
       for (const excerpt of Object.values(excerptCatalog)) {
-        for (const name of ['activityUrl', 'localActivityUrl', 'gainActivityUrl', 'visualActivityUrl']) if (excerpt[name]) add('audio', excerpt[name])
+        for (const name of ['activityUrl', 'gainActivityUrl', 'visualActivityUrl']) if (excerpt[name]) add('audio', excerpt[name])
         if (!excerpt.chunkDirectory) throw new Error(`No chunk directory for ${excerpt.id}`)
         const directory = assetPath(excerpt.chunkDirectory)
         const manifestPath = `${directory}/manifest.json`
@@ -143,7 +150,7 @@ export async function downloadAsset(asset, { base, publicRoot, force = false, fe
   await mkdir(path.dirname(target), { recursive: true })
   const temporary = `${target}.download-${process.pid}-${randomUUID()}`
   try {
-    const response = asset.buffer ? null : await fetchImpl(assetUrl(base, relative), { signal: AbortSignal.timeout(120000) })
+    const response = asset.buffer ? null : await fetchImpl(assetUrl(base, asset.sourcePath ?? relative), { signal: AbortSignal.timeout(120000) })
     if (response && !response.ok) throw new Error(`HTTP ${response.status}`)
     if (response?.headers.get('content-type')?.includes('text/html')) throw new Error('Received HTML instead of an asset')
     const source = asset.buffer ? Readable.from([asset.buffer]) : Readable.fromWeb(response.body)

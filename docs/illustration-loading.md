@@ -45,10 +45,12 @@ Both map renderers load optimized neutral variants from public R2 under
 full-frame WebPs, including neutral family artwork and fallbacks for instrument
 artwork. The production navigation map uses published tint variants under
 `assets/images/generated/` when the authored treatment matches.
-Other assets still use `VITE_MEDIA_URL`. Set `VITE_ILLUSTRATION_URL` to override
-the public illustration directory, or set it to an empty value to use the
-existing media URL or local files. The S3 endpoint is for authenticated storage
-access.
+Both generated illustration paths are relative to the same `VITE_MEDIA_URL`
+used by audio, GLBs and video. With the base unset, the map uses local neutral
+artwork and live tinting. A development server can use a same-origin local
+directory such as `VITE_ILLUSTRATION_URL=/images/instruments`, or an empty
+override to use the default local artwork paths. The S3 endpoint is for
+authenticated storage access.
 
 Press **I** in development to inspect the requested and displayed variants, download and decode timings, and decoded cache estimate. A ready asset has completed load and explicit browser decode. On late arrival, its DOM image is attached at zero opacity and revealed through a short fade. Camera movement starts independently of image readiness. The cache targets 40 MiB and 10 decoded entries in ordinary conditions, or 18 MiB and five entries on constrained devices. Visible artwork and current and parent assets can temporarily exceed the target. The browser manages its own HTTP cache and compositor resources separately.
 

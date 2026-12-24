@@ -1,0 +1,320 @@
+{
+  "summary": {
+    "files": 30,
+    "bytes": 1512310,
+    "decodedFrames": 19489862,
+    "primingFrames": 1024,
+    "paddingFrames": [
+      4,
+      838
+    ],
+    "chunkMaskMatches": 30,
+    "waveformRmsCorrelationAt10ms": 0.999964,
+    "strongestLagMs": 0,
+    "maxOriginalSeamStep": [
+      9,
+      0.013439342379570007,
+      0.02349688857793808
+    ],
+    "maxRecoveredSeamStep": [
+      9,
+      0.013439342379570007,
+      0.02349688857793808
+    ]
+  },
+  "chunks": [
+    {
+      "name": "000.m4a",
+      "startFrame": 0,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "001.m4a",
+      "startFrame": 661500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "002.m4a",
+      "startFrame": 1323000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "003.m4a",
+      "startFrame": 1984500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "004.m4a",
+      "startFrame": 2646000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "005.m4a",
+      "startFrame": 3307500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "006.m4a",
+      "startFrame": 3969000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "007.m4a",
+      "startFrame": 4630500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 45018,
+      "sha256": "9bd32e07c301d285d5e02f3fc24301bed75e9603ef01ff3f9cfa666ecaae7602"
+    },
+    {
+      "name": "008.m4a",
+      "startFrame": 5292000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 184712,
+      "sha256": "980079d8c91a4ff46f0450e83f96a1ec477fc9d949c847a80bfbfd8667b9c1f6"
+    },
+    {
+      "name": "009.m4a",
+      "startFrame": 5953500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 184466,
+      "sha256": "24d845fd38db1c2c59cde722618c6625e18884a775b9d7afc98c6b3d2f4c6908"
+    },
+    {
+      "name": "010.m4a",
+      "startFrame": 6615000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 83920,
+      "sha256": "b97d575a663cc861506b2713ae4dcc7c4ed9684a9935bb419bdd97ab3b100214"
+    },
+    {
+      "name": "011.m4a",
+      "startFrame": 7276500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 91514,
+      "sha256": "9b0ec894fb19908a0cb5443773ef1c52ed9859632c042cd2f58fc15a11c68e6e"
+    },
+    {
+      "name": "012.m4a",
+      "startFrame": 7938000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 33262,
+      "sha256": "4cf32ba0857af48200eea3ef0dd000ce6704f60acb5d34ccd0f9d02f73f0c920"
+    },
+    {
+      "name": "013.m4a",
+      "startFrame": 8599500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "014.m4a",
+      "startFrame": 9261000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "015.m4a",
+      "startFrame": 9922500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 54235,
+      "sha256": "e0fbd31a10be3105a56750d1d01b07db221b92dfc02fd6e53ad424680f0e8ea9"
+    },
+    {
+      "name": "016.m4a",
+      "startFrame": 10584000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "017.m4a",
+      "startFrame": 11245500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "018.m4a",
+      "startFrame": 11907000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 147138,
+      "sha256": "4265004457b0efe62a7afada702e102553c7d63feff62415a24c57b6d0f09346"
+    },
+    {
+      "name": "019.m4a",
+      "startFrame": 12568500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 73357,
+      "sha256": "d9b6667b71094d1f0acaae6173c4c2d0f36a80ae88f971528b918c2a2876bafd"
+    },
+    {
+      "name": "020.m4a",
+      "startFrame": 13230000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "021.m4a",
+      "startFrame": 13891500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "022.m4a",
+      "startFrame": 14553000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 123866,
+      "sha256": "249072169f8dd144196ef63d648f6b68f78c1859c9be9faa7608bc3598e778a9"
+    },
+    {
+      "name": "023.m4a",
+      "startFrame": 15214500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 84480,
+      "sha256": "1cfe52cee58668ac73b8ec9f8657c919ffc16623257946f09a71477547ec0f1a"
+    },
+    {
+      "name": "024.m4a",
+      "startFrame": 15876000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 100531,
+      "sha256": "4982bc16599d31b271c10c1481e9d18e1d1ea66d2cace8ef4a67a978e87f87ff"
+    },
+    {
+      "name": "025.m4a",
+      "startFrame": 16537500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 98271,
+      "sha256": "4659f04fe313848a7ca4d3af88303a0f931fb9bd283f0be76565e9e93cf29a2a"
+    },
+    {
+      "name": "026.m4a",
+      "startFrame": 17199000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 93897,
+      "sha256": "3f9790e4e08b6acfcb3543aa64d7f68dc01ce5d3c31103a663090fa8818b019c"
+    },
+    {
+      "name": "027.m4a",
+      "startFrame": 17860500,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "028.m4a",
+      "startFrame": 18522000,
+      "frames": 661500,
+      "priming": 1024,
+      "padding": 4,
+      "bytes": 7320,
+      "sha256": "3e22c3ef06e0e84876734c92718c4f33028c62f925cdcca9f68739ead7e1c511"
+    },
+    {
+      "name": "029.m4a",
+      "startFrame": 19183500,
+      "frames": 306362,
+      "priming": 1024,
+      "padding": 838,
+      "bytes": 3843,
+      "sha256": "46784d40681589e117488d3e7741be8e466e547a6ca5059a7a12ce2266f22d50"
+    }
+  ],
+  "sourceSha256": "fed2038ac4a972b4ccaeef94463c754fecd98c78fa20887c37d2c5578be92090",
+  "browserChecks": {
+    "Chromium": {
+      "decoded": 30,
+      "fullFrames": 661500,
+      "finalFrames": 306362,
+      "boundaryOrder": [
+        7,
+        8
+      ],
+      "seekSeconds": 176.75
+    },
+    "Native Safari": {
+      "decoded": 30,
+      "fullFrames": 661500,
+      "finalFrames": 306362,
+      "boundaryOrder": [
+        7,
+        8
+      ],
+      "seekSeconds": 176.75
+    }
+  }
+}

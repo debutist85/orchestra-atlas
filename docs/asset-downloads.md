@@ -1,8 +1,8 @@
 # Local asset setup
 
 After `npm install`, copy `.env.example` to `.env.local` and set
-`VITE_MEDIA_URL` to the project's public R2 media base URL. Keep any path prefix
-in that URL. Downloads use public HTTP access; R2 API tokens and S3 credentials
+`VITE_MEDIA_URL` to the project's public R2 media base URL, currently
+`https://pub-b1bf77b1de4041058ea711624e25791a.r2.dev/assets`. Downloads use public HTTP access; R2 API tokens and S3 credentials
 are unnecessary.
 
 Choose the categories you need:
@@ -27,7 +27,10 @@ npm run assets:download -- --images --force
 ```
 
 The script reads the application's current catalogue and configuration, then
-writes each asset at its original path under `public/`. For example,
+writes each asset to its local runtime path under `public/`. Remote neutral
+illustrations, including the responsive variants, map from
+`images/generated/neutral/` into the existing local `images/instruments/`
+directory. For example,
 `3d/harp/harp.glb` becomes `public/3d/harp/harp.glb`. No ignored report or local
 asset inventory is required on a new machine.
 

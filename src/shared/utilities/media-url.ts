@@ -1,27 +1,35 @@
-// Cloudflare R2 (or any other CDN) base URL for large portfolio media —
-// audio and other content currently served from the public/ directory.
-// When unset, media resolves to local public/ files. Development uses the
-// Vite proxy for a configured CDN so local playback does not depend on CORS.
-const mediaBaseUrl = import.meta.env.VITE_MEDIA_URL as string | undefined
-const illustrationBaseUrl = (import.meta.env.VITE_ILLUSTRATION_URL as string | undefined)
-  ?? 'https://pub-b1bf77b1de4041058ea711624e25791a.r2.dev/assets/images/generated/neutral'
+const mediaBaseUrl = import.meta.env.VITE_MEDIA_URL?.trim().replace(/\/+$/, '')
+const illustrationDirectory = import.meta.env.DEV
+  ? import.meta.env.VITE_ILLUSTRATION_URL?.trim()
+  : undefined
+// A development override can select local files, but no second public origin.
+const hasLocalIllustrationOverride = typeof illustrationDirectory === 'string'
+  && !/^(?:[a-z][a-z\d+.-]*:|\/\/)|\\/i.test(illustrationDirectory)
 
-// Builds a URL for a media asset that lives under public/ locally and, in
-// production, under VITE_MEDIA_URL instead — so callers never need to know
-// which environment they're running in. `path` is relative to public/; an
-// optional leading "/" or "public/" is stripped, so both bare relative
-// paths and this codebase's "public/..." filesystem-style paths work
-// unchanged.
+export const usesPublishedIllustrations = Boolean(mediaBaseUrl && !hasLocalIllustrationOverride)
+
+export function generatedIllustrationUrl(file: string): string {
+  const relative = `images/generated/${publicRelative(file)}`
+  return mediaBaseUrl ? `${mediaBaseUrl}/${relative}` : localMediaUrl(relative)
+}
+
+// The development proxy and the production build resolve the same public key.
 export function mediaUrl(path: string): string {
   if (!mediaBaseUrl) return localMediaUrl(path)
   if (import.meta.env.DEV) return `/__media/${publicRelative(path)}`
-  return `${mediaBaseUrl.replace(/\/+$/, '')}/${publicRelative(path)}`
+  return `${mediaBaseUrl}/${publicRelative(path)}`
 }
 
-// Illustration variants share one public directory, independently of other media.
+export function neutralIllustrationPath(path: string): string {
+  return `images/generated/neutral/${publicRelative(path).split('/').at(-1)}`
+}
+
 export function illustrationUrl(path: string): string {
-  if (!illustrationBaseUrl) return mediaUrl(path)
-  return `${illustrationBaseUrl.replace(/\/+$/, '')}/${publicRelative(path).split('/').at(-1)}`
+  if (usesPublishedIllustrations) return `${mediaBaseUrl}/${neutralIllustrationPath(path)}`
+  if (hasLocalIllustrationOverride && illustrationDirectory) {
+    return localMediaUrl(`${illustrationDirectory}/${publicRelative(path).split('/').at(-1)}`)
+  }
+  return localMediaUrl(path)
 }
 
 // The same asset from the local public/ folder, ignoring VITE_MEDIA_URL.

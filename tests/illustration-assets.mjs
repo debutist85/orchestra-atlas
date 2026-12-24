@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict'
 import { createServer } from 'vite'
 
-const illustrationBase = 'https://illustrations.example.test/assets/images/instruments'
+const publicBase = 'https://media.example.test/assets'
+const illustrationBase = publicBase + '/images/generated/neutral'
 const server = await createServer({
   configFile: false,
   define: {
-    'import.meta.env.VITE_ILLUSTRATION_URL': JSON.stringify(illustrationBase + '/'),
-    'import.meta.env.VITE_MEDIA_URL': JSON.stringify('https://media.example.test'),
+    'import.meta.env.VITE_ILLUSTRATION_URL': JSON.stringify('https://obsolete-illustrations.example.test/'),
+    'import.meta.env.VITE_MEDIA_URL': JSON.stringify(publicBase + '///'),
   },
   server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom',
 })
@@ -35,11 +36,13 @@ try {
   const { createIllustrationCache, illustrationAssets, selectIllustration } =
     await server.ssrLoadModule('/src/modules/orchestra-map/illustrations/illustration-assets.ts')
   const { identityFigures } = await server.ssrLoadModule('/src/modules/orchestra-map/identity-layout.ts')
-  const { mediaUrl } = await server.ssrLoadModule('/src/shared/utilities/media-url.ts')
+  const { generatedIllustrationUrl, localMediaUrl, mediaUrl } = await server.ssrLoadModule('/src/shared/utilities/media-url.ts')
   const figure = identityFigures({ level: 'family', familyId: 'strings' }).landscape
   assert.equal(figure.src, illustrationBase + '/strings.webp')
   assert.equal(illustrationAssets(figure.src).small.url, illustrationBase + '/strings-sm.webp')
-  assert.ok(!mediaUrl('audio/stem.m4a').startsWith(illustrationBase), 'other media keeps its existing origin')
+  assert.equal(generatedIllustrationUrl('strings-tinted.webp'), publicBase + '/images/generated/strings-tinted.webp')
+  assert.equal(mediaUrl('public/audio/stem.m4a'), '/__media/audio/stem.m4a')
+  assert.equal(localMediaUrl('/3d/violin/violin.glb'), '/3d/violin/violin.glb')
   const variants = illustrationAssets('/images/instruments/strings.webp')
   assert.equal(selectIllustration(variants, 280, 1).variant, 'small')
   assert.equal(selectIllustration(variants, 280, 3).variant, 'original')

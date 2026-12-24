@@ -1,5 +1,6 @@
 import type { MapCadenceObserver } from '../diagnostics/navigation-performance'
 import type { Vector3 } from 'three'
+import { usesPublishedIllustrations } from '../../../shared/utilities/media-url'
 import { intrinsicArtworkStyle, tintMatrix } from '../art-direction/render'
 import { compositionCamera, compositionSpace, designLength } from '../art-direction/space'
 import { anchorPoint } from '../art-direction/typography'
@@ -140,9 +141,9 @@ export function bindIllustrations(host: HTMLElement) {
 
   const remove = (entry: Illustration) => entry.layer.remove()
 
-  const usesRemote = () => import.meta.env.DEV
+  const usesRemote = () => usesPublishedIllustrations && (import.meta.env.DEV
     ? !isolation || (isolation.artworkMode === 'r2-tinted' && isolation.tint)
-    : !packagedTintedArtwork
+    : !packagedTintedArtwork)
   const usesLocal = () => import.meta.env.DEV
     ? isolation?.artworkMode === 'pre-tinted' && isolation.tint
     : Boolean(packagedTintedArtwork)

@@ -2,9 +2,12 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
+import { loadEnv } from 'vite'
 import inventory from '../src/modules/orchestra-map/illustrations/illustration-variants.json' with { type: 'json' }
 
-const origin = process.argv[2] ?? 'https://pub-b1bf77b1de4041058ea711624e25791a.r2.dev/assets/images/instruments'
+const base = loadEnv('development', process.cwd(), 'VITE_').VITE_MEDIA_URL?.trim().replace(/\/+$/, '')
+const origin = process.argv[2]?.replace(/\/+$/, '') ?? (base && `${base}/images/generated/neutral`)
+if (!origin) throw new Error('Set VITE_MEDIA_URL or pass the illustration directory URL')
 const folder = await mkdtemp(join(tmpdir(), 'atlas-artwork-audit-'))
 const files = join(folder, 'assets')
 const variants = join(folder, 'variants')
@@ -12,7 +15,7 @@ await mkdir(files)
 await mkdir(variants)
 
 async function inspect(name) {
-  const response = await fetch(origin.replace(/\/$/, '') + '/' + name, { signal: AbortSignal.timeout(20000) })
+  const response = await fetch(origin + '/' + name, { signal: AbortSignal.timeout(20000) })
   if (response.status === 404 || response.status === 410) return null
   if (!response.ok) throw Error(`${name}: HTTP ${response.status}`)
   const bytes = Buffer.from(await response.arrayBuffer())

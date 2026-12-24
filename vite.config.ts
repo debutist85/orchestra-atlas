@@ -6,7 +6,7 @@ import { defineConfig, loadEnv } from 'vite'
 type BuildTintManifest = Record<string, { original: { file: string }; small?: { file: string } }>
 
 export default defineConfig(({ mode, command }) => {
-  const mediaBaseUrl = loadEnv(mode, process.cwd(), 'VITE_').VITE_MEDIA_URL
+  const mediaBaseUrl = loadEnv(mode, process.cwd(), 'VITE_').VITE_MEDIA_URL?.trim().replace(/\/+$/, '')
   const stageTint = command === 'build' && mode === 'pre-tinted'
   const generated = new URL('./reports/assets/tinted-illustrations/matched/', import.meta.url)
   let tintedArtwork: BuildTintManifest | null = null
@@ -28,6 +28,8 @@ export default defineConfig(({ mode, command }) => {
   return {
     // Keep browser modules separate from config-less SSR tools and test runners.
     cacheDir: 'node_modules/.vite/app',
+    // Only public URL settings and the local model switch belong in browser code.
+    envPrefix: ['VITE_MEDIA_URL', 'VITE_ILLUSTRATION_URL', 'VITE_LOCAL_MODELS'],
     define: { __ATLAS_PACKAGED_TINTED_ARTWORK__: JSON.stringify(tintedArtwork) },
     plugins: [react(), tailwindcss(), stageTint && {
       name: 'stage-pre-tinted-artwork',
@@ -42,7 +44,7 @@ export default defineConfig(({ mode, command }) => {
     server: {
       proxy: mediaBaseUrl ? {
         '/__media': {
-          target: mediaBaseUrl.replace(/\/+$/, ''),
+          target: mediaBaseUrl,
           changeOrigin: true,
           rewrite: path => path.replace(/^\/__media/, ''),
         },
