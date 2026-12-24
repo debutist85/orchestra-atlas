@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
-export type ViewportRect = { left: number; top: number; width: number; height: number }
+import type { CssPixelRect } from '../domain/orchestra'
+export type ViewportRect = CssPixelRect
 
 type ExploreLayoutStore = {
   // Where the contextual minimap settles during Explore, in viewport (client)

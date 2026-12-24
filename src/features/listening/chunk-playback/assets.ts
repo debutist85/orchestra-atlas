@@ -11,10 +11,10 @@ export function parseChunkManifest(value: unknown): ChunkManifest {
   return data
 }
 
-export async function fetchChunkManifest(excerpt: ExcerptDefinition): Promise<ChunkManifest> {
+export async function fetchChunkManifest(excerpt: ExcerptDefinition, signal?: AbortSignal): Promise<ChunkManifest> {
   if (!excerpt.chunkDirectory) throw new Error(`Excerpt ${excerpt.id} has no chunkDirectory`)
   const url = publicAssetUrl(excerpt.chunkDirectory, 'manifest.json')
-  const response = await fetch(url)
+  const response = await fetch(url, { signal })
   if (!response.ok) throw new Error(`Missing chunk manifest ${url}`)
   return parseChunkManifest(await response.json())
 }

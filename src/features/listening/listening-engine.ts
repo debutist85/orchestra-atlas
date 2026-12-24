@@ -1,16 +1,17 @@
-import { useListeningLoadStore } from '../../store/listening-load-store'
-import { usePlaybackStore } from '../../store/playback-store'
-import { instrumentCatalog } from '../../store/catalog'
+import { createListeningLoadStore, type ListeningLoadState } from './load-state'
+import { createPlaybackStore, type PlaybackState } from './playback-state'
+import { defaultListeningLoadStore, defaultPlaybackStore } from './default-session-state'
+import { instrumentCatalog } from '../../domain/orchestra'
 import {
-  audioSelection, backgroundGainFor, connectListeningEngine, effectiveAudioSelection, ensembleIntensity,
+  audioSelection, backgroundGainFor, ensembleIntensity,
   focusBoostGain, focusDepth, orchestraAverageIntensity, selectedFocusIntensity, soloIntensityGain,
   type AudioSelection, type FocusDepth,
 } from './audio-selection'
 import { clampPlaybackPosition, pulseLevels } from './playback'
 import { currentExcerpt, fullOrchestraStemId } from './excerpt'
-import { mediaUrl } from '../../lib/media-url'
+import { createActivityReader, fetchExcerptActivity, sampleActivityAt, type ActivitySample } from './activity-reader'
 import {
-  fetchActivityProfile, intensityAt, orchestraIntensityAt, sharedIntensityAt, type ActivityProfile,
+  intensityAt, orchestraIntensityAt, sharedIntensityAt, type ActivityProfile,
 } from './activity-profile'
 import { createChunkScheduler } from './chunk-scheduler'
 import { chunkIndexAt, chunkOffsetAt, originFromStart } from './chunk-playback/transport'
@@ -56,7 +57,15 @@ function createContext() {
 const PLAYBACK_TICK_MS = 25
 
 export function createListeningEngine() {
+  return createEngine(createPlaybackStore(), createListeningLoadStore())
+}
+
+function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadState: ReturnType<typeof createListeningLoadStore>) {
   const scheduler = createChunkScheduler()
+  const activity = createActivityReader(currentExcerpt)
+  const subscriptions = new Set<() => void>()
+  const handoffs = new Set<ReturnType<typeof setTimeout>>()
+  let stopTransport: (() => void) | undefined
   let commandId = 0
   let context: AudioContext | null = null
   let master: GainNode | null = null
@@ -77,6 +86,7 @@ export function createListeningEngine() {
   const bedStemId = fullOrchestraStemId(currentExcerpt)
   const bedStems = [bedStemId]
   let origin = 0
+  let scheduledStart = 0
   let timer: ReturnType<typeof setInterval> | null = null
   let schedulingToken: number | null = null
   let loadGeneration = 0
@@ -87,7 +97,8 @@ export function createListeningEngine() {
   let running = false
   let attached = false
   let previewSelection: AudioSelection | null = null
-  let mix: AudioSelection = audioSelection({ level: 'orchestra' })
+  let selection = audioSelection({ level: 'orchestra' })
+  let mix: AudioSelection = selection
   let desired = playbackPlan(mix, currentExcerpt)
   let activeFocus: readonly string[] = []
   let focusReady = false
@@ -115,20 +126,25 @@ export function createListeningEngine() {
   // heard.
   const outputLatency = () => context ? (context.outputLatency || context.baseLatency || 0) : 0
 
+  const hasRunningClock = ({ status, epoch }: PlaybackState) =>
+    running && status === 'playing' && epoch === lastEpoch
+
   const clockPosition = () => {
-    const { duration, position, status } = usePlaybackStore.getState()
-    if (!running || status !== 'playing' || !context) return position
-    return clampPlaybackPosition(origin + clockNow(), duration)
+    const state = playback.getState()
+    return hasRunningClock(state) ? clampPlaybackPosition(origin + clockNow(), state.duration) : state.position
   }
 
-  const activityPosition = () => running && usePlaybackStore.getState().status === 'playing'
-    ? Math.max(0, clockPosition() - outputLatency()) : clockPosition()
+  const audiblePositionAt = (state: PlaybackState, time: number, latency: number) => hasRunningClock(state)
+    ? Math.max(0, clampPlaybackPosition(origin + time, state.duration) - latency)
+    : state.position
+
+  const activityPosition = () => audiblePositionAt(playback.getState(), clockNow(), outputLatency())
 
   const publish = (force = false) => {
     const time = performance.now()
     if (!force && time - lastPublish < 80) return
     lastPublish = time
-    usePlaybackStore.getState().setClock(clockPosition())
+    playback.getState().setClock(clockPosition())
   }
 
   const mixLevelsAt = (time: number) => {
@@ -177,10 +193,11 @@ export function createListeningEngine() {
   }
 
   const afterHandoff = (token: number, work: () => void, fadeSeconds = HANDOFF_SECONDS) => {
-    window.setTimeout(() => {
-      if (!isCurrent(token)) return
-      work()
+    const timer = setTimeout(() => {
+      handoffs.delete(timer)
+      if (isCurrent(token)) work()
     }, (START_LEAD + fadeSeconds) * 1000)
+    handoffs.add(timer)
   }
 
   // Refreshes both the highlighted stem's boost (focusBoost) and the
@@ -266,7 +283,7 @@ export function createListeningEngine() {
   }
 
   const tick = () => {
-    const state = usePlaybackStore.getState()
+    const state = playback.getState()
     if (!running || state.status !== 'playing') { stopTicking(); return }
     if (state.epoch !== lastEpoch) {
       void applyTransport()
@@ -293,7 +310,7 @@ export function createListeningEngine() {
     const focusedStems = desired.mode === 'focus' ? focusCoverage() : []
     const time = clockPosition()
     void scheduler.prepare(focusedStems, time).then(() => {
-      if (!isCurrent(token) || usePlaybackStore.getState().status !== 'playing') return
+      if (!isCurrent(token) || playback.getState().status !== 'playing') return
       scheduler.scheduleWindow(bedStems, origin, clockPosition(), true)
       if (desired.mode === 'focus' && focusReady) {
         scheduler.scheduleWindow(activeFocus, origin, clockPosition(), true)
@@ -306,7 +323,7 @@ export function createListeningEngine() {
 
   const reconcile = async (token: number) => {
     if (!attached || !context || !orchestraGain || !focusScope || !focusBoost) return
-    const store = usePlaybackStore.getState()
+    const store = playback.getState()
     if (store.status !== 'playing') {
       if (!isCurrent(token)) return
       const pausedFocus = desired.mode === 'focus'
@@ -314,6 +331,7 @@ export function createListeningEngine() {
       try {
         await scheduler.prepare(pausedFocus ? desired.stemIds : [], store.position, 'paused')
       } catch (error) {
+        if (!isCurrent(token)) return
         lastFailure = error instanceof Error ? error.message : String(error)
         console.error(error)
       }
@@ -321,30 +339,30 @@ export function createListeningEngine() {
       return
     }
     if (!isCurrent(token)) return
-    await context.resume()
-    if (!isCurrent(token) || !context) return
+    lastFailure = undefined
     const seeked = store.epoch !== lastEpoch
     const keepClock = running && !seeked
+    if (!keepClock) preparing = true
 
     try {
+      await context.resume()
+      if (!isCurrent(token) || !context || playback.getState().status !== 'playing') return
       if (!keepClock) {
         // Play, resume, or seek: the clock stands still at store.position
         // until the bed (and any focus stem) is decoded, then everything
         // starts together at one scheduled instant.
-        preparing = true
         running = false
         const start = store.position
         await scheduler.prepare(desired.mode === 'focus' ? desired.stemIds : [], start)
-        if (!isCurrent(token) || usePlaybackStore.getState().status !== 'playing') {
-          preparing = false
-          return
-        }
+        if (!isCurrent(token) || playback.getState().status !== 'playing') return
         scheduler.stopSources()
-        origin = originFromStart(start, context.currentTime + START_LEAD)
-        lastEpoch = usePlaybackStore.getState().epoch
+        scheduledStart = context.currentTime + START_LEAD
+        origin = originFromStart(start, scheduledStart)
+        lastEpoch = playback.getState().epoch
         running = true
         scheduler.scheduleWindow(bedStems, origin, start, true)
-        if (!scheduler.hasBed()) lastFailure = `${bedStemId} chunks are missing from the manifest`
+        activity.changed()
+        if (!isCurrent(token) || !context) return
       }
 
       if (desired.mode === 'focus') {
@@ -359,7 +377,7 @@ export function createListeningEngine() {
         // callers don't alternate between plans and cancel each other's loads.
         const covered = keepClock ? focusCoverage() : desired.stemIds
         await scheduler.prepare(covered, prepareAt)
-        if (!isCurrent(token) || usePlaybackStore.getState().status !== 'playing') return
+        if (!isCurrent(token) || playback.getState().status !== 'playing') return
 
         const when = context.currentTime + START_LEAD
         // Read after the prepare() await: the clock kept running while a
@@ -387,7 +405,7 @@ export function createListeningEngine() {
         const leaving = activeFocus
         const when = context.currentTime + (leaving.length ? START_LEAD : 0)
         focusReady = false
-        lastEpoch = usePlaybackStore.getState().epoch
+        lastEpoch = playback.getState().epoch
         applyLayerGains(when)
         // Deselecting back to the orchestra fades the focus bus out over
         // BACKGROUND_FADE_SECONDS (see applyLayerGains) rather than cutting
@@ -414,38 +432,44 @@ export function createListeningEngine() {
       }
       // A failed start leaves nothing scheduled; show it as paused rather
       // than a frozen "playing" clock.
-      if (!running) usePlaybackStore.getState().pause()
+      if (!running) playback.getState().pause()
     }
 
-    if (isCurrent(token) && usePlaybackStore.getState().status === 'playing') startTicking()
+    if (isCurrent(token) && playback.getState().status === 'playing') startTicking()
   }
 
   const applyTransport = () => {
-    const state = usePlaybackStore.getState()
+    const state = playback.getState()
     if (state.status !== 'playing') {
+      const token = nextCommand()
       stopTicking()
       if (!running) {
+        preparing = false
         const seeked = state.epoch !== lastEpoch
         lastEpoch = state.epoch
         // Warm the chunks at the new position so Play starts promptly.
-        if (seeked) void reconcile(nextCommand())
+        if (seeked) void reconcile(token)
         return
       }
-      nextCommand()
-      publish(true)
       running = false
+      playback.getState().setClock(origin + clockNow(), true)
       lastEpoch = state.epoch
       preparing = false
       scheduler.stopSources()
       return
     }
     const token = nextCommand()
-    if (state.epoch !== lastEpoch) scheduler.stopSources()
+    if (state.epoch !== lastEpoch) {
+      scheduler.stopSources()
+      running = false
+    }
     void reconcile(token)
   }
 
-  const applySelection = (selection: AudioSelection) => {
+  const applySelection = (next: AudioSelection) => {
+    selection = next
     const wasIsolated = mix.isolated
+    const previousPlan = desired
     mix = previewSelection ?? selection
     desired = playbackPlan(mix, currentExcerpt, scheduler.manifest()?.stems)
     if (!attached) return
@@ -457,7 +481,8 @@ export function createListeningEngine() {
     const currentPlan = activeFocus.length
       ? { mode: 'focus' as const, stemIds: activeFocus }
       : playbackPlan({ selectedInstrumentIds: [], effectiveListeningMode: 'normal' }, currentExcerpt)
-    if (transitionKind(currentPlan, desired) === 'none') {
+    if (transitionKind(currentPlan, desired) === 'none'
+      && (!preparing || transitionKind(previousPlan, desired) === 'none')) {
       applyContinuousGains()
       return
     }
@@ -469,12 +494,18 @@ export function createListeningEngine() {
     const controller = new AbortController()
     loadController = controller
     const stale = () => generation !== loadGeneration
-    useListeningLoadStore.getState().setProgress(0, 2)
-    context = createContext()
+    loadState.getState().setProgress(0, 2)
+    try {
+      context = createContext()
+    } catch (error) {
+      lastFailure = error instanceof Error ? error.message : String(error)
+    }
     const catalogReady = instrumentCatalog.filter(group => instrumentStemId(currentExcerpt, group.instrument))
     const catalogMissing = instrumentCatalog.filter(group => !instrumentStemId(currentExcerpt, group.instrument))
     if (!context) {
-      useListeningLoadStore.getState().setResult([], instrumentCatalog.map(group => group.instrument))
+      lastFailure ??= 'Web Audio is unavailable'
+      loadState.getState().setResult([], instrumentCatalog.map(group => group.instrument))
+      playback.getState().pause()
       return
     }
     master = context.createGain()
@@ -510,21 +541,22 @@ export function createListeningEngine() {
     // Gain runtime retains the original samples and both calibration scales.
     // Route through the configured media origin in both development and production.
     const activityPath = currentExcerpt.gainActivityUrl ?? (import.meta.env.DEV ? currentExcerpt.localActivityUrl : undefined) ?? currentExcerpt.activityUrl
-    const activityUrl = mediaUrl(activityPath)
-    const profilePromise = fetchActivityProfile(activityUrl, controller.signal).catch(() => null)
-    const manifestPromise = scheduler.loadManifest(currentExcerpt).catch(error => {
-      console.error(error)
+    const profilePromise = fetchExcerptActivity(currentExcerpt, activityPath, controller.signal).catch(() => null)
+    const manifestPromise = scheduler.loadManifest(currentExcerpt, controller.signal).catch(error => {
+      if (!stale()) console.error(error)
       return null
     })
     const profile = await profilePromise
     if (stale()) return
     activityProfile = profile
+    activity.gainProfile(profile)
+    if (stale()) return
     scheduler.setChunkMask(activityProfile?.chunks ?? null)
     const manifest = await manifestPromise
     if (stale()) return
-    useListeningLoadStore.getState().setProgress(1, 2)
+    loadState.getState().setProgress(1, 2)
     const duration = manifest?.duration ?? activityProfile?.duration
-    if (duration) usePlaybackStore.getState().setDuration(duration)
+    if (duration) playback.getState().setDuration(duration)
     const orchestraReady = scheduler.hasBed()
     if (!orchestraReady) {
       lastFailure = `${bedStemId} chunks are unavailable`
@@ -532,7 +564,7 @@ export function createListeningEngine() {
     } else {
       // Decode the bed chunk under the playhead now, so the first Play only
       // waits for scheduling, not a fetch.
-      await scheduler.prepare([], usePlaybackStore.getState().position, 'paused').catch(error => console.error(error))
+      await scheduler.prepare([], playback.getState().position, 'paused').catch(error => console.error(error))
     }
     if (stale()) return
     const availableIds = new Set(manifest?.stems ?? [])
@@ -542,43 +574,122 @@ export function createListeningEngine() {
       ...catalogReady.filter(group => !ready.includes(group)),
     ]
     if (!orchestraReady) {
-      useListeningLoadStore.getState().setResult([], instrumentCatalog.map(group => group.instrument))
+      loadState.getState().setResult([], instrumentCatalog.map(group => group.instrument))
     } else {
-      useListeningLoadStore.getState().setResult(
+      loadState.getState().setResult(
         ready.map(group => group.instrument),
         missing.map(group => group.instrument),
       )
     }
-    attached = true
-    applySelection(effectiveAudioSelection())
+    if (stale()) return
+    attached = orchestraReady
+    if (!attached) {
+      playback.getState().pause()
+      return
+    }
+    applySelection(selection)
     applyTransport()
   }
 
-  const load = () => loading ??= loadAssets()
+  const ensureTransportSubscription = () => {
+    stopTransport ??= playback.subscribe((state, previous) => {
+      if (state.status !== previous.status || state.epoch !== previous.epoch) {
+        applyTransport()
+        activity.changed()
+      }
+    })
+  }
+  const load = () => {
+    ensureTransportSubscription()
+    return loading ??= loadAssets()
+  }
+
+  function scopedSubscription(unsubscribe: () => void) {
+    const stop = () => {
+      if (subscriptions.delete(stop)) unsubscribe()
+    }
+    subscriptions.add(stop)
+    return stop
+  }
+
+  const activityFrame = () => {
+    const state = playback.getState()
+    const time = clockNow()
+    const latency = outputLatency()
+    const audibleStarted = hasRunningClock(state) && time >= scheduledStart + latency
+    return activity.read(audiblePositionAt(state, time, latency), state.status, state.epoch, audibleStarted)
+  }
+
+  const releaseAudio = () => {
+    for (const timer of handoffs) clearTimeout(timer)
+    handoffs.clear()
+    if (running) playback.getState().setClock(clockPosition(), true)
+    playback.getState().pause()
+    running = false
+    attached = false
+    nextCommand()
+    stopTicking()
+    schedulingToken = null
+    loadGeneration += 1
+    loadController?.abort()
+    loadController = null
+    loading = null
+    scheduler.dispose()
+    void context?.close()
+    context = null
+    master = null
+    orchestraGain = null
+    orchestraBoost = null
+    focusScope = null
+    focusBoost = null
+    activityProfile = null
+    desired = playbackPlan(mix, currentExcerpt)
+    activeFocus = []
+    focusReady = false
+    preparing = false
+    lastEpoch = -1
+    lastPublish = 0
+    lastFailure = undefined
+    focusRamp = restingRamp(0)
+  }
+
+  const retryLoad = () => {
+    if (loadState.getState().status !== 'error') return load()
+    releaseAudio()
+    return load()
+  }
 
   return {
     load,
+    retryLoad,
+    activity: {
+      load: activity.load,
+      read: activityFrame,
+      sample: (track: string, output: ActivitySample) => sampleActivityAt(activityFrame(), track, output),
+      subscribe(listener: () => void) {
+        ensureTransportSubscription()
+        return scopedSubscription(activity.subscribe(listener))
+      },
+    },
     applySelection,
-    setPreviewSelection(selection: AudioSelection | null) {
-      previewSelection = selection
-      applySelection(effectiveAudioSelection())
+    setPreviewSelection(preview: AudioSelection | null) {
+      previewSelection = preview
+      applySelection(selection)
     },
-    connect() {
-      void load()
-      const stopMix = connectListeningEngine({ applySelection })
-      const stopTransport = usePlaybackStore.subscribe((state, prev) => {
-        if (state.status === prev.status && state.epoch === prev.epoch) return
-        applyTransport()
-      })
-      return () => {
-        stopMix()
-        stopTransport()
-      }
+    play() {
+      ensureTransportSubscription()
+      if (loadState.getState().status !== 'error') playback.getState().play()
     },
+    pause: () => { playback.getState().pause() },
+    seek: (position: number) => { playback.getState().seek(position) },
+    transportSnapshot: (): Readonly<PlaybackState> => playback.getState(),
+    subscribeTransport: (listener: () => void) => scopedSubscription(playback.subscribe(listener)),
+    loadSnapshot: (): Readonly<ListeningLoadState> => loadState.getState(),
+    subscribeLoad: (listener: () => void) => scopedSubscription(loadState.subscribe(listener)),
     position: clockPosition,
     activityPosition,
     pulseLevels(reducedMotion = false) {
-      const state = usePlaybackStore.getState()
+      const state = playback.getState()
       return pulseLevels(running ? clockPosition() : state.position, {
         tempoBpm: state.tempoBpm,
         playing: state.status === 'playing',
@@ -587,7 +698,7 @@ export function createListeningEngine() {
     },
     activityProfile: () => activityProfile,
     orchestraIntensity() {
-      if (!running || usePlaybackStore.getState().status !== 'playing' || !activityProfile) return 0
+      if (!running || playback.getState().status !== 'playing' || !activityProfile) return 0
       return orchestraIntensityAt(activityProfile, activityPosition())
     },
     diagnostics(): ListeningDiagnostics {
@@ -617,27 +728,17 @@ export function createListeningEngine() {
       }
     },
     dispose() {
-      running = false
-      attached = false
-      nextCommand()
-      stopTicking()
-      schedulingToken = null
-      loadGeneration += 1
-      loadController?.abort()
-      loadController = null
-      loading = null
-      scheduler.dispose()
-      void context?.close()
-      context = null
-      master = null
-      orchestraGain = null
-      orchestraBoost = null
-      focusScope = null
-      focusBoost = null
-      activityProfile = null
+      stopTransport?.()
+      stopTransport = undefined
+      for (const stop of subscriptions) stop()
+      releaseAudio()
+      activity.dispose()
       previewSelection = null
+      mix = selection
+      desired = playbackPlan(mix, currentExcerpt)
+      loadState.setState(loadState.getInitialState())
     },
   }
 }
 
-export const listeningEngine = createListeningEngine()
+export const listeningEngine = createEngine(defaultPlaybackStore, defaultListeningLoadStore)

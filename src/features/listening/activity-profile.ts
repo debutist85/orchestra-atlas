@@ -1,4 +1,4 @@
-import type { OrchestraInstrument } from '../orchestra-map/config'
+import type { OrchestraInstrument } from '../../domain/orchestra'
 import type { InstrumentActivity } from './instrument-activity'
 
 export type ActivityProfileAnalysis = {
@@ -151,4 +151,19 @@ export async function fetchActivityProfile(url: string, signal?: AbortSignal): P
     throw new Error(`Invalid activity profile ${url}`)
   }
   return profile
+}
+
+export function latestOnsetAt(onsets: readonly { time: number; strength: number }[] | undefined, position: number) {
+  if (!onsets?.length) return null
+  let low = 0
+  let high = onsets.length - 1
+  let found = -1
+  while (low <= high) {
+    const middle = (low + high) >> 1
+    if (onsets[middle].time <= position) {
+      found = middle
+      low = middle + 1
+    } else high = middle - 1
+  }
+  return found >= 0 ? onsets[found] : null
 }

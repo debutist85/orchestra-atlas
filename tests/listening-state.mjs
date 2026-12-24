@@ -159,12 +159,13 @@ try {
 
 
   const { familyInstrumentIds, highlightedInstrumentIds } = await server.ssrLoadModule('/src/store/catalog.ts')
-  const { connectListeningEngine, audioSelection, linearGainFromDb, orchestraAverageIntensity } = await server.ssrLoadModule('/src/features/listening/audio-selection.ts')
+  const { audioSelection, linearGainFromDb, orchestraAverageIntensity } = await server.ssrLoadModule('/src/features/listening/audio-selection.ts')
   const { useListeningLockStore } = await server.ssrLoadModule('/src/store/listening-lock-store.ts')
   assert.ok(Math.abs(linearGainFromDb(-15) - 10 ** (-15 / 20)) < 1e-9)
   assert.equal(linearGainFromDb(Number.NEGATIVE_INFINITY), 0)
   const nav = navigation.getState()
   const updates = []
+  const { connectListeningEngine } = await server.ssrLoadModule('/src/app/listening-policy.ts')
   const disconnect = connectListeningEngine({ applySelection: state => updates.push(state) })
   assert.equal(updates.at(-1).effectiveListeningMode, 'normal')
   assert.deepEqual(updates.at(-1).selectedInstrumentIds, [])

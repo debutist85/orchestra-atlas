@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Production audio fixture</title>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module">
+    import { createElement, Profiler, StrictMode } from 'react'
+    import { createRoot } from 'react-dom/client'
+    import { App } from '/src/app/App.tsx'
+    import { listeningEngine } from '/src/features/listening/index.ts'
+
+    const read = listeningEngine.activity.read
+    const applySelection = listeningEngine.applySelection
+    const fixture = window.productionAudio = { engine: listeningEngine, reads: 0, selections: 0, commits: 0, lastSample: null }
+    listeningEngine.applySelection = selection => {
+      fixture.selections++
+      applySelection(selection)
+    }
+    listeningEngine.activity.read = () => {
+      const frame = read()
+      fixture.reads++
+      fixture.lastSample = { position: frame.position, epoch: frame.epoch, status: frame.status, profile: frame.profileStatus }
+      return frame
+    }
+    fixture.read = read
+    const root = createRoot(document.querySelector('#root'))
+    fixture.unmount = () => root.unmount()
+    root.render(createElement(StrictMode, {}, createElement(Profiler, {
+      id: 'production', onRender: () => { fixture.commits++ },
+    }, createElement(App))))
+  </script>
+</body>
+</html>

@@ -3,7 +3,7 @@ import { useListeningLockStore } from '../../store/listening-lock-store'
 // Lets a listener keep hearing the full orchestra regardless of navigation —
 // the map can still be explored and zoomed into visually, but audio stays
 // on the full mix instead of switching to solo playback. See
-// effectiveAudioSelection in audio-selection.ts for where this is applied.
+// effectiveAudioSelection in app/listening-policy.ts for where this is applied.
 export function FullOrchestraLock() {
   const locked = useListeningLockStore(state => state.lockFullOrchestra)
   const toggle = useListeningLockStore(state => state.toggleLockFullOrchestra)

@@ -9,6 +9,11 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 let child, directory, browser, page, targetId
+const stageFourAudio = process.argv.includes('--stage-four-audio')
+const stageThreeAudio = process.argv.includes('--stage-three-audio')
+const stageTwoModule = process.argv.includes('--stage-two-module')
+const stageTwoBaseline = process.argv.includes('--stage-two-baseline')
+const exploreTransition = process.argv.includes('--explore-transition')
 const phaseOne = process.argv.includes('--phase-one')
 const artworkMotion = process.argv.includes('--artwork-motion')
 const captionEntry = process.argv.includes('--caption-entry')
@@ -57,9 +62,11 @@ try {
   }
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
-  const productionMap = phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = illustrationLoading || generatedArtwork ? 'about:blank'
-    : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
+  const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
+  const url = stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+    : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
+      : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
+      : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
   const created = await browser.send('Target.createTarget', { url })
   targetId = created.result.targetId
   let info
@@ -87,6 +94,53 @@ try {
     }
     throw Error(message)
   }
+
+  const installAudioFixture = (failManifest = false) => page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      window.fixtureClock = 0
+      window.fixtureSources = []
+      window.fixtureContexts = []
+      window.fixtureFailManifest = ${failManifest}
+      window.fixtureDelayedVisual = ${failManifest}
+      const parameter = () => ({ value: 1, setTargetAtTime() {}, cancelAndHoldAtTime() {},
+        cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} })
+      const node = () => ({ gain: parameter(), connect() {}, disconnect() {}, stop() { this.stopped = true },
+        start() { window.fixtureSources.push(this) } })
+      window.AudioContext = class {
+        constructor() { window.fixtureContexts.push(this) }
+        get currentTime() {
+          return window.fixtureClock + (window.fixtureLiveAt === undefined ? 0 : (performance.now() - window.fixtureLiveAt) / 1000)
+        }
+        outputLatency = .1
+        sampleRate = 48000
+        destination = node()
+        resume() { return Promise.resolve() }
+        close() { this.closed = true; return Promise.resolve() }
+        createGain() { return node() }
+        createDynamicsCompressor() {
+          return Object.assign(node(), Object.fromEntries(['threshold', 'knee', 'ratio', 'attack', 'release'].map(key => [key, parameter()])))
+        }
+        createBufferSource() { return node() }
+        async decodeAudioData(bytes) { return { id: new TextDecoder().decode(bytes), length: 720000, numberOfChannels: 2 } }
+      }
+      const fetchNative = window.fetch
+      window.fetch = (input, options) => {
+        const path = new URL(input, location.href).pathname
+        if (path.endsWith('.runtime.json') && !path.endsWith('.gain.runtime.json') && window.fixtureDelayedVisual) {
+          return new Promise(resolve => {
+            window.fixtureReleaseVisual = () => resolve(fetchNative(input, options))
+          })
+        }
+        if (path.endsWith('/stems/chunks/manifest.json') && window.fixtureFailManifest) {
+          return Promise.resolve(new Response('Fixture manifest unavailable', { status: 404 }))
+        }
+        if (path.endsWith('/stems/chunks/manifest.json')) return Promise.resolve(Response.json({
+          version: 1, excerptId: 'beethoven-7th-2nd', duration: 90, chunkDuration: 15, chunkCount: 6,
+          stems: ${failManifest ? JSON.stringify(['full_orchestra', 'strings', 'brass', 'cello', 'contrabass', 'horn']) : JSON.stringify(['full_orchestra', 'cello'])},
+        }))
+        if (path.endsWith('.m4a')) return Promise.resolve(new Response(path, { headers: { 'content-type': 'audio/mp4' } }))
+        return fetchNative(input, options)
+      }
+    ` })
 
   const goTo = path => evaluate(`history.pushState(null, '', '${path}'); window.dispatchEvent(new PopStateEvent('popstate'))`)
   const contentSizing = title => until(`(() => {
@@ -386,6 +440,292 @@ try {
       }
     }
     console.log('Passed the two-line percussion captions in landscape and portrait.')
+  } else if (stageFourAudio) {
+    await installAudioFixture(true)
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false })
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-audio.html' })
+    const footer = "document.querySelector('.production-experience .atlas-transport')"
+    const toggle = `${footer}.querySelector('.playback__toggle')`
+    const state = expression => evaluate(`(() => { const { engine, read } = window.productionAudio; return ${expression} })()`)
+    const ready = `Boolean(${toggle})`
+    await until(`window.fixtureReleaseVisual && ${footer}?.textContent.includes('Recording unavailable')`, 'Production load error did not appear')
+    await evaluate(`window.fixtureFailManifest = false; [...${footer}.querySelectorAll('button')].find(button => button.textContent === 'Retry').click()`)
+    await until(ready, 'Production Retry did not load the transport')
+    assert.equal(await evaluate('window.fixtureContexts.filter(context => !context.closed).length'), 1)
+    assert.equal(await state('read().profileStatus'), 'fallback')
+    await evaluate('window.fixtureReleaseVisual()')
+    await until("window.productionAudio.lastSample?.profile === 'revised'", 'Profile replacement did not wake the idle map')
+    await evaluate(`window.savedFooter = ${footer}; window.savedCanvas = document.querySelector('.production-orchestra-map__canvas canvas')
+      window.savedToggle = ${toggle}; ${toggle}.click()`)
+    await until("window.fixtureSources.some(source => source.buffer.id.includes('/full_orchestra/'))", 'Bed did not start')
+    await evaluate(`window.bed = window.fixtureSources.find(source => source.buffer.id.includes('/full_orchestra/')); window.fixtureClock = 2`)
+    await until("Math.abs(window.productionAudio.lastSample.position - 1.82) < .001", 'Map did not sample compensated playback time')
+    await goTo('/strings')
+    await until("window.productionAudio.engine.diagnostics().stems[0] === 'strings'", 'Family focus did not reach the engine')
+    await goTo('/strings/cello')
+    await until("window.productionAudio.engine.diagnostics().stems[0] === 'cello'", 'Instrument focus did not reach the engine')
+    await evaluate(`${footer}.querySelector('.full-orchestra-lock').click()`)
+    assert.equal(await state('engine.diagnostics().focusMode'), 'orchestra')
+    await evaluate(`${footer}.querySelector('.full-orchestra-lock').click()`)
+    await until("window.productionAudio.engine.diagnostics().stems[0] === 'cello'", 'Unlock did not restore focus')
+    assert.equal(await evaluate('Boolean(window.bed.stopped)'), false)
+
+    await until("document.querySelector('.production-map-content h1')?.textContent === 'Cello'", 'Cello caption is missing')
+    const pin = "document.querySelector('.production-map-content button[aria-pressed]')"
+    const selectionCount = await evaluate('window.productionAudio.selections')
+    await evaluate(`${pin}.click()`)
+    await until(`Boolean(document.querySelector('[aria-label="Remove Cello from Personal Ensemble"]'))`, 'Pinned Cello did not appear')
+    await evaluate(`document.querySelector('[aria-label="Remove Cello from Personal Ensemble"]').click()`)
+    assert.equal(await evaluate('window.productionAudio.selections'), selectionCount, 'Pinning changed audio policy')
+
+    const range = `${footer}.querySelector('input[type=range]')`
+    const seek = value => evaluate(`(() => {
+      const input = ${range};
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${value});
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`)
+    await seek(20)
+    await until('window.productionAudio.lastSample?.epoch === 1', 'Playing seek did not wake the map')
+    await evaluate(`${toggle}.click()`)
+    await seek(24)
+    await until("window.productionAudio.lastSample?.epoch === 2 && window.productionAudio.lastSample?.position === 24 && window.productionAudio.lastSample?.status === 'paused'",
+      'Paused seek did not update the map sample')
+    await evaluate(`${toggle}.click()`)
+    await until("window.fixtureSources.some(source => !source.stopped && source.buffer.id.includes('/full_orchestra/'))", 'Resume did not schedule the bed')
+    await evaluate("document.querySelector('.production-map-content [aria-label^=Explore]').click()")
+    await until("document.activeElement?.classList.contains('atlas-explore-back')", 'Explorer did not settle')
+    const before = await evaluate('window.productionAudio.reads')
+    await evaluate('window.fixtureClock += 1')
+    await wait(180)
+    assert.equal(await evaluate('window.productionAudio.reads'), before, 'Settled miniature sampled activity')
+    await evaluate("document.querySelector('.atlas-explore-back').click()")
+    await until("window.productionAudio.reads > " + before, 'Returning to map did not wake its activity reader')
+    assert.equal(await state('engine.transportSnapshot().status'), 'playing')
+    assert.equal(await state('engine.transportSnapshot().epoch'), 2)
+    assert.ok(Math.abs((await evaluate('window.productionAudio.lastSample.position')) - await state('read().position')) < .001)
+
+    await evaluate("dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
+    for (const [width, height] of [[640, 480], [390, 844], [844, 390]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await until(`(() => {
+        const canvas = window.savedCanvas.getBoundingClientRect();
+        const guide = document.querySelectorAll('.production-orchestra-map__guides rect')[1];
+        const frameBottom = Number(guide.getAttribute('y')) + Number(guide.getAttribute('height'));
+        return canvas.width === ${width} && canvas.height === ${height} &&
+          Math.abs(frameBottom - ${footer}.getBoundingClientRect().top) < 1;
+      })()`, 'Playback reservation did not align after resize')
+    }
+    assert.equal(await evaluate(`${footer} === window.savedFooter && ${toggle} === window.savedToggle`), true)
+    assert.equal(await evaluate('window.fixtureContexts.length'), 2, 'Resize or Explore recreated the session')
+    await goTo('/strings')
+    await goTo('/strings/cello')
+    await evaluate('history.back()')
+    await until("location.pathname === '/strings' && window.productionAudio.engine.diagnostics().stems[0] === 'strings'",
+      'Browser history did not restore family focus')
+    await goTo('/')
+    assert.equal(await state('engine.diagnostics().focusMode'), 'orchestra')
+
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false })
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await evaluate("dispatchEvent(new KeyboardEvent('keydown', { key: 'm' }))")
+    const monitor = "document.querySelector('.map-navigation-performance')"
+    const clickMonitor = text => evaluate(`[...${monitor}.querySelectorAll('button')].find(button => button.textContent === ${JSON.stringify(text)}).click()`)
+    await clickMonitor('Start recording')
+    await evaluate('window.fixtureLiveAt = performance.now()')
+    for (const path of ['/strings', '/strings/contrabass', '/brass', '/brass/trombone', '/brass', '/brass/horn']) {
+      await goTo(path)
+      await wait(1250)
+      await until(`${monitor}.textContent.includes('Camera: settled') && !document.querySelector('.production-map-caption-departing')`,
+        'Fixture playback navigation did not settle')
+    }
+    await clickMonitor('Stop recording')
+    await evaluate(`(() => {
+      const create = URL.createObjectURL
+      URL.createObjectURL = function(file) {
+        if (file.type === 'application/json') window.stageFourRecording = file.text().then(JSON.parse)
+        return create.call(this, file)
+      }
+      HTMLAnchorElement.prototype.click = () => {}
+    })()`)
+    await clickMonitor('Export JSON')
+    const capture = await evaluate('window.stageFourRecording')
+    const start = await evaluate('({ time: performance.now(), reads: window.productionAudio.reads, commits: window.productionAudio.commits })')
+    await wait(750)
+    const settled = await evaluate(`({
+      ms: performance.now() - ${start.time}, reads: window.productionAudio.reads - ${start.reads},
+      commits: window.productionAudio.commits - ${start.commits},
+    })`)
+    assert.ok(settled.reads > 0, 'Settled playing map stopped sampling')
+    const sampler = await evaluate(`import('/src/features/orchestra-map/activity-source.ts').then(({ createMapActivitySource }) => {
+      const sample = createMapActivitySource(window.productionAudio.read)
+      for (let i = 0; i < 500; i++) sample()
+      const start = performance.now()
+      for (let i = 0; i < 3000; i++) sample()
+      return (performance.now() - start) / 3000
+    })`)
+    const commits = await evaluate('window.productionAudio.commits')
+    console.log(JSON.stringify({ kind: 'fixture playback', samplerMsPerFrame: sampler, commits, settled,
+      transitions: capture.transitions.filter(t => /contrabass|trombone|horn/.test(t.destination)).map(t => ({
+        route: t.destination, result: t.result, callbacksP95: t.summary.p95Ms, renders: t.cadence.perSecond.sceneRenders,
+        transforms: t.cadence.illustrationTransforms,
+      })), scheduler: await state('engine.diagnostics()') }, null, 2))
+    await evaluate('window.fixtureClock = 180; window.fixtureLiveAt = undefined')
+    await until(`${toggle}.getAttribute('aria-label') === 'Play'`, 'Completion did not stop the transport')
+    const reads = await evaluate('window.productionAudio.reads')
+    await wait(450)
+    assert.ok(await evaluate('window.productionAudio.reads') - reads < 15, 'Paused map continued sampling continuously')
+    const applied = await evaluate('window.productionAudio.selections')
+    await evaluate('window.productionAudio.unmount()')
+    await goTo('/strings')
+    assert.equal(await evaluate('window.productionAudio.selections'), applied, 'Unmount did not disconnect policy')
+    assert.equal(await evaluate('window.fixtureContexts.every(context => context.closed)'), true)
+    assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 0)
+    console.log('Production audio, activity, layout, policy, retry, exploration continuity and teardown passed.')
+  } else if (stageThreeAudio) {
+    // Serve this smoke test with VITE_MEDIA_URL empty. No recording bytes
+    // are requested from external sources by either browser scenario.
+    const button = name => `[...document.querySelectorAll('button')].find(button => button.textContent === ${JSON.stringify(name)})`
+    await until(`Boolean(${button('Load excerpt')})`, 'Audio lab did not mount')
+    assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 0)
+    const mediaPath = await evaluate(`import('/src/lib/media-url.ts').then(({ mediaUrl }) => mediaUrl('audio/example'))`)
+    assert.equal(mediaPath, '/audio/example', 'Run audio smoke verification with local-only media')
+    await evaluate(`${button('Load excerpt')}.click()`)
+    const loadStatus = await until(`/^(ready|error)/.exec(document.querySelector('output').textContent)?.[1]`,
+      'Native Web Audio load did not resolve')
+    await until("document.querySelector('output').textContent.includes('activity revised')", 'Local revised profile did not load')
+    await evaluate(`${button('Inspect activity and scheduler')}.click()`)
+    assert.match(await evaluate("document.querySelector('pre').textContent"), /"profileStatus": "revised"/)
+    await evaluate(`${button('Recreate session')}.click()`)
+    await until("document.querySelector('output').textContent.includes('activity idle')", 'Audio lab session did not recreate')
+    console.log(`Native Chrome AudioContext smoke passed with load status ${loadStatus}, revised profile and session recreation.`)
+
+    // Exercise the real preview bridge and transport UI with an inert Web
+    // Audio fixture. This checks integration without decoded recordings.
+    await installAudioFixture()
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/strings/cello?composition-preview' })
+    await until("Boolean(document.querySelector('.playback__toggle[aria-label=Play]'))", 'Composition preview audio did not load')
+    await evaluate("document.querySelector('.playback__toggle').click()")
+    await until("window.fixtureSources.some(source => source.buffer.id.includes('/cello/'))", 'Preview did not schedule its selected stem')
+    await until(`import('/src/features/listening/index.ts').then(({ listeningEngine }) =>
+      listeningEngine.activity.read().profileStatus === 'revised')`, 'Preview did not acquire the revised activity profile')
+    await evaluate('window.fixtureClock = 2')
+    const audio = await evaluate(`import('/src/features/listening/index.ts').then(({ listeningEngine }) => {
+      const frame = listeningEngine.activity.read()
+      return { playing: frame.status, position: frame.position, profile: frame.profileStatus,
+        stems: listeningEngine.diagnostics().stems }
+    })`)
+    assert.deepEqual(audio.stems, ['cello'])
+    assert.equal(audio.playing, 'playing')
+    assert.equal(audio.profile, 'revised')
+    assert.ok(Math.abs(audio.position - 1.82) < 0.001)
+    await evaluate("document.querySelector('.playback__toggle').click()")
+    await until("window.fixtureSources.every(source => source.stopped)", 'Preview Pause left scheduled sources active')
+    console.log('Composition preview confirmed shared controls, focus selection and latency-compensated activity with the Web Audio fixture.')
+  } else if (stageTwoModule) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false })
+    const panel = "document.querySelector('.production-map-ensemble .atlas-ensemble')"
+    const pin = "document.querySelector('.production-map-content button[aria-pressed]')"
+    const remove = `${panel}.querySelector('[aria-label="Remove Cello from Personal Ensemble"]')`
+    const selectCello = `import('/src/features/orchestra-map/production/index.ts').then(({ mapSelection }) =>
+      mapSelection.navigate({ level: 'instrument', familyId: 'strings', instrumentId: 'cello' }))`
+    await until(`Boolean(${panel} && document.querySelector('.production-orchestra-map__canvas canvas'))`, 'Independent map did not mount')
+    await evaluate(selectCello)
+    await until(`${pin}?.getAttribute('aria-pressed') === 'false'`, 'Instrument pin did not initialize')
+    assert.equal(await evaluate("Boolean(document.querySelector('.atlas-explore-screen, .atlas-transport, .production-map-content button[aria-label^=Explore]'))"), false)
+    assert.equal(await evaluate("performance.getEntriesByType('resource').some(entry => entry.name.includes('/listening/listening-engine.ts'))"),
+      false, 'Standalone map imported the Audio Engine')
+    await evaluate(`${pin}.click()`)
+    await until(`Boolean(${remove}) && ${pin}.getAttribute('aria-pressed') === 'true'`, 'Pin did not update both views')
+    await page.send('Page.reload')
+    await until(`Boolean(${panel} && ${remove})`, 'Pin did not survive reload')
+    await evaluate(selectCello)
+    await until(`${pin}?.getAttribute('aria-pressed') === 'true'`, 'Restored pin action is out of sync')
+    for (const [width, height] of [[1024, 768], [844, 390], [390, 844]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await until(`(() => {
+        const panel = ${panel};
+        const portrait = ${width} <= ${height};
+        if (innerWidth !== ${width} || panel.parentElement.dataset.orientation !== (portrait ? 'portrait' : 'landscape')) return false
+        const rect = panel.getBoundingClientRect();
+        const caption = document.querySelector('.production-map-content').getBoundingClientRect();
+        const canvas = document.querySelector('.production-orchestra-map__canvas').getBoundingClientRect();
+        return canvas.width === ${width} && canvas.height === ${height} &&
+          (portrait ? rect.bottom <= caption.top + 1 : rect.left >= caption.right - 1) &&
+          rect.top >= 0 && rect.right <= ${width} + 1 &&
+          Number(document.querySelector('.production-map-content').style.opacity) > .99
+      })()`, 'Panel or caption escaped the protected layout')
+    }
+    const screenshot = await page.send('Page.captureScreenshot', { format: 'png' })
+    if (process.env.ATLAS_MAP_SCREENSHOT) {
+      const { writeFile } = await import('node:fs/promises')
+      await writeFile(process.env.ATLAS_MAP_SCREENSHOT, Buffer.from(screenshot.result.data, 'base64'))
+    }
+    await evaluate(`${remove}.click()`)
+    await until(`!${remove} && ${pin}.getAttribute('aria-pressed') === 'false'`, 'Removal did not update the pin action')
+
+    // Mount a fresh consumer in an empty same-origin document so no Atlas
+    // shell, preview, or Inspector is present during mount/dispose checks.
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-map.html' })
+    await until(`window.mapFixture?.samples > 0 && window.mapFixture.layouts.some(layout =>
+      layout.viewport.width === 360 && layout.playback.top < 200) && document.querySelectorAll('canvas').length === 1`,
+    'Map consumer did not sample injected activity or report embedded layout').catch(async error => {
+      const fixture = await evaluate(`({ samples: window.mapFixture?.samples, layout: window.mapFixture?.layouts.at(-1),
+        canvases: document.querySelectorAll('canvas').length, status: document.querySelector('[role=status]')?.textContent })`)
+      throw Error(`${error.message}: ${JSON.stringify(fixture)}`)
+    })
+    await evaluate('window.mapFixture.root.unmount()')
+    const samples = await evaluate('window.mapFixture.samples')
+    await wait(150)
+    assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 0)
+    assert.equal(await evaluate('window.mapFixture.samples'), samples)
+    console.log('Standalone mounting, activity injection, disposal, ensemble sync, reload and responsive placement passed')
+  } else if (stageTwoBaseline) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false })
+    const monitor = "document.querySelector('.map-navigation-performance')"
+    await until(`${monitor}?.hidden`, 'Map diagnostics unavailable')
+    await evaluate("for (const key of ['m', 'd']) dispatchEvent(new KeyboardEvent('keydown', { key }))")
+    const clickMonitor = text => evaluate(`[...${monitor}.querySelectorAll('button')].find(button => button.textContent === ${JSON.stringify(text)}).click()`)
+    await clickMonitor('Start recording')
+    const frames = []
+    const routes = [['/strings', 'Strings'], ['/strings/contrabass', 'Contrabass'],
+      ['/brass', 'Brass'], ['/brass/trombone', 'Trombone'], ['/brass', 'Brass'], ['/brass/horn', 'Horn']]
+    for (const [width, height] of [[640, 480], [390, 844], [844, 390]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: width === 640 ? 'no-preference' : 'reduce' }] })
+      for (const [path, title] of width === 640 ? routes : [routes.at(-1)]) {
+        await goTo(path)
+        await wait(width === 640 ? 1250 : 350)
+        await until(`innerWidth === ${width} && innerHeight === ${height}
+          && document.querySelector('.production-map-content h1')?.textContent === ${JSON.stringify(title)}
+          && Number(document.querySelector('.production-map-content').style.opacity) > .99
+          && !document.querySelector('.production-map-caption-departing')
+          && ${monitor}.textContent.includes('Camera: settled')`, 'Production frame did not settle')
+        frames.push(await evaluate(`(() => {
+          const svg = document.querySelector('.production-orchestra-map__guides')
+          const rect = element => {
+            const { x, y, width, height } = element.getBoundingClientRect()
+            return [x, y, width, height]
+          }
+          return { path: location.pathname, viewport: [innerWidth, innerHeight],
+            guides: [...svg.querySelectorAll('rect')].map(rect),
+            caption: rect(document.querySelector('.production-map-content')),
+            ensemble: document.querySelector('.production-map-ensemble .atlas-ensemble') ?
+              rect(document.querySelector('.production-map-ensemble .atlas-ensemble')) : null }
+        })()`))
+      }
+    }
+    await clickMonitor('Stop recording')
+    await evaluate(`(() => {
+      const create = URL.createObjectURL
+      URL.createObjectURL = function(file) {
+        if (file.type === 'application/json') window.stageTwoRecording = file.text().then(JSON.parse)
+        return create.call(this, file)
+      }
+      HTMLAnchorElement.prototype.click = () => {}
+    })()`)
+    await clickMonitor('Export JSON')
+    const recording = await evaluate('window.stageTwoRecording')
+    console.log(JSON.stringify({ frames, transitions: recording.transitions }, null, 2))
   } else if (navigationPerformance) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false })
     const panel = "document.querySelector('.map-navigation-performance')"
@@ -703,8 +1043,12 @@ try {
     let midTravel
     try {
       await click(violin)
-      await until(`location.pathname === '/strings/violin' && ${overlay}.querySelector('[data-region="violin"][data-protected]')`,
-        'Violin gap click did not enter the protected instrument view')
+      await until("location.pathname === '/strings/violin'", 'Violin gap click did not enter the instrument view')
+      // The production scene submits navigation frames on the GSAP tick.
+      // The test owns that tick while the global timeline is paused.
+      await changeTimeline('gsap.globalTimeline.time(gsap.globalTimeline.time() + .001)')
+      await until(`${overlay}.querySelector('[data-region="violin"][data-protected]')`,
+        'Violin hit region did not become protected on the first travel frame')
       const start = await evaluate(violinPath)
       await changeTimeline('gsap.globalTimeline.time(gsap.globalTimeline.time() + .43)')
       midTravel = await until(`${violinPath} !== ${JSON.stringify(start)} && ${violinPath}`,
@@ -1050,6 +1394,44 @@ try {
     await until('window.orbOpacity().length > 0 && window.orbOpacity().every(value => value > .99)',
       'Returning to the orchestra did not restore all nodes')
     console.log('Passed map DOM layers, caption Back, illustration crossfade, and inactive node visibility.')
+  } else if (exploreTransition) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 520, deviceScaleFactor: 0.75, mobile: false })
+    await goTo('/strings/violin')
+    const explore = `document.querySelector('button[aria-label="Explore Violin"]')`
+    const back = "document.querySelector('.atlas-explore-back')"
+    const canvas = "document.querySelector('.production-orchestra-map__canvas')"
+    const scale = `(${canvas}.getBoundingClientRect().width / ${canvas}.clientWidth)`
+    await until(`Boolean(${explore})`, 'Explore action unavailable')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    const start = await evaluate(`(() => {
+      window.mapCanvas = ${canvas}.firstElementChild
+      ${explore}.click()
+      return { scale: ${scale}, path: location.pathname }
+    })()`)
+    assert.deepEqual(start, { scale: 1, path: '/strings/violin/explore' })
+    await until(`document.activeElement === ${back} && ${scale} < 0.4`, 'Miniature did not settle or focus Explore')
+    const crop = await evaluate(`(() => {
+      const canvas = ${canvas}, rect = canvas.getBoundingClientRect()
+      const [top, right = top, , left = right] = getComputedStyle(canvas).clipPath.slice(6, -1).split(' ').map(parseFloat)
+      return [rect.left + left * ${scale}, rect.top + top * ${scale}]
+    })()`)
+    assert.ok(crop[0] >= 15 && crop[0] <= 17 && crop[1] >= 47 && crop[1] <= 49, `Unexpected miniature position ${crop}`)
+    const landscapeClip = await evaluate(`getComputedStyle(${canvas}).clipPath`)
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+    await until(`${canvas}.clientWidth === 390 && ${scale} < 0.6 && ${canvas}.inert
+      && getComputedStyle(${canvas}).clipPath !== ${JSON.stringify(landscapeClip)}`, 'Portrait miniature unavailable')
+    await evaluate(`${back}.click()`)
+    await until(`!${back} && document.activeElement === ${explore} && ${scale} === 1`, 'Return did not restore the map and focus')
+    assert.equal(await evaluate(`${canvas}.firstElementChild === window.mapCanvas`), true)
+
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await evaluate(`${explore}.click()`)
+    await until(`document.activeElement === ${back} && ${scale} < 0.6`, 'Reduced-motion Explore did not settle')
+    await evaluate('history.back()')
+    await until(`!${back} && ${scale} === 1 && location.pathname === '/strings/violin'`, 'Browser Back did not restore the map')
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/strings/violin/explore' })
+    await until(`Boolean(${back}) && document.activeElement === ${back} && ${scale} < 0.6`, 'Deep link did not open on the miniature')
+    console.log('Standalone Explore travel, portrait resize, return, reduced motion and deep link passed')
   } else if (phaseOne) {
     await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
     await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")

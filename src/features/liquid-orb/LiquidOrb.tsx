@@ -1,3 +1,4 @@
+import { connectListeningEngine } from '../../app/listening-policy'
 import '../listening/playback-controls.css'
 import { useEffect, useState } from 'react'
 import { liquidOrbConfig, type FilledNodeSettings, type BrightnessResponseSettings, type OrbRimSettings, type OrbSize } from './config'
@@ -70,7 +71,7 @@ export default function LiquidOrb() {
   const [zoom, setZoom] = useState(liquidOrbConfig.prototype.zoom.default)
   const [reset, setReset] = useState(0)
   useEffect(() => {
-    const disconnect = listeningEngine.connect()
+    const disconnect = connectListeningEngine(listeningEngine)
     return () => {
       disconnect()
       listeningEngine.dispose()

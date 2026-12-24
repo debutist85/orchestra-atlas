@@ -13,19 +13,19 @@ export const preferredPortraitAspectRatio = .7
 export function frameMap(
   width: number, height: number, fov: number, occupancy: number, nodes: OrchestraPosition[],
   selected: NonNullable<ReturnType<typeof groupBounds>>, navigation: NavigationState, deviceInsets: Insets = { left: 0, right: 0, top: 0, bottom: 0 },
-  glowBounds = selected, cameraOverride?: CameraComposition,
+  glowBounds = selected, cameraOverride?: CameraComposition, ensembleExtent?: number, measuredPlaybackHeight?: number,
 ) {
   const viewport = { x: 0, y: 0, width, height }
   const portrait = width <= height
   const camera = { ...mapComposition(navigation, portrait ? 'portrait' : 'landscape').camera, ...cameraOverride }
   const root = navigation.level === 'orchestra'
-  const playbackHeight = Math.min(height - 1, playbackTouchTarget + playbackBottomMargin + deviceInsets.bottom)
+  const playbackHeight = Math.min(height - 1, measuredPlaybackHeight ?? (playbackTouchTarget + playbackBottomMargin + deviceInsets.bottom))
   const playback = { x: 0, y: height - playbackHeight, width, height: playbackHeight }
   const landscapeInset = Math.min((width - 1) / 2, Math.max(deviceInsets.left, deviceInsets.right))
   const topInset = Math.min(playback.y - 1, deviceInsets.top)
   const fitViewport = cinematicViewport(width - 2 * landscapeInset, playback.y - topInset)
   const portraitAreas = portrait ? compositionRects(width, playback.y, {
-    settings: compositionDefaults, portrait, reserved: true,
+    settings: compositionDefaults, portrait, reserved: true, ensembleExtent,
     insets: {
       left: Math.min(deviceInsets.left, (width - 1) / 2),
       right: Math.min(deviceInsets.right, (width - 1) / 2),
@@ -38,10 +38,10 @@ export function frameMap(
   const portraitHeight = portraitWidth && portraitWidth / preferredPortraitAspectRatio
   const virtual = available && portraitWidth && portraitHeight ? {
     x: available.x + (available.width - portraitWidth) / 2,
-    y: available.y + (available.height - portraitHeight) / 2,
+    y: measuredPlaybackHeight === undefined ? available.y + (available.height - portraitHeight) / 2 : playback.y - portraitHeight,
     width: portraitWidth, height: portraitHeight,
   } : { ...fitViewport, x: landscapeInset + fitViewport.x,
-    y: topInset + fitViewport.y }
+    y: measuredPlaybackHeight === undefined ? topInset + fitViewport.y : playback.y - fitViewport.height }
   const rects = (frameHeight: number) => {
     if (portrait) return compositionRects(virtual.width, frameHeight, {
       settings: compositionDefaults, portrait, reserved: false,
@@ -52,7 +52,7 @@ export function frameMap(
     const ensembleMinWidth = Math.min(compositionDefaults.ensembleMinWidth, Math.max(60, frameHeight * .22))
     const settings = { ...compositionDefaults, ensembleMinWidth }
     return compositionRects(virtual.width, frameHeight, {
-      settings, portrait, reserved: true,
+      settings, portrait, reserved: true, ensembleExtent,
       insets: { left: 0, right: 0, top: 0, bottom: 0 },
     }, camera)
   }

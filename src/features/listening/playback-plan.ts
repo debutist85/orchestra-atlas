@@ -1,6 +1,4 @@
-import type { OrchestraInstrument } from '../orchestra-map/config'
-import { familyIds, type FamilyId } from '../orchestra-map/utils/navigation'
-import { familyInstrumentIds } from '../../store/catalog'
+import { familyIds, familyInstrumentIds, type FamilyId, type OrchestraInstrument } from '../../domain/orchestra'
 import { leafStemId, type ExcerptDefinition } from './excerpt'
 import type { AudioSelection } from './audio-selection'
 

@@ -7,7 +7,7 @@ type ListeningLockStore = {
 }
 
 // When locked, the full orchestra keeps playing regardless of navigation —
-// see effectiveAudioSelection in audio-selection.ts, which is what actually
+// see effectiveAudioSelection in app/listening-policy.ts, which is what actually
 // applies the override. This store only holds the flag and its setters.
 export const useListeningLockStore = create<ListeningLockStore>(set => ({
   lockFullOrchestra: false,

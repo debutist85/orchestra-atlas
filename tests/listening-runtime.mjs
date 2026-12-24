@@ -49,7 +49,6 @@ try {
   const { createChunkScheduler } = await server.ssrLoadModule('/src/features/listening/chunk-scheduler.ts')
   const { currentExcerpt } = await server.ssrLoadModule('/src/features/listening/excerpt.ts')
   const { createListeningEngine } = await server.ssrLoadModule('/src/features/listening/listening-engine.ts')
-  const { usePlaybackStore } = await server.ssrLoadModule('/src/store/playback-store.ts')
   const { intensityAt, sharedIntensityAt } = await server.ssrLoadModule('/src/features/listening/activity-profile.ts')
   globalThis.fetch = mockFetch
 
@@ -90,17 +89,15 @@ try {
   globalThis.setInterval = callback => { const id = ++timerId; timers.set(id, callback); return id }
   globalThis.clearInterval = id => timers.delete(id)
   globalThis.requestAnimationFrame = () => { throw Error('Audio must not depend on animation frames') }
-  globalThis.window = { setTimeout: () => 0 }
   globalThis.AudioContext = Context
-  usePlaybackStore.setState({ status: 'paused', position: 0, duration: 90, epoch: 0 })
-  const engine = createListeningEngine(), disconnect = engine.connect()
+  const engine = createListeningEngine()
   const wake = async () => { for (const callback of [...timers.values()]) callback(); await flush() }
   await engine.load()
   const context = contexts.at(-1)
   assert.ok(requests.some(url => url.endsWith(currentExcerpt.gainActivityUrl)))
   assert.ok(!requests.some(url => url.endsWith('/beethoven-7th-2nd.json')), 'startup does not fetch detailed analysis')
   assert.equal(timers.size, 0, 'paused audio does not poll')
-  usePlaybackStore.getState().play(); await flush()
+  engine.play(); await flush()
   assert.equal(timers.size, 1)
   for (const time of [1, 14, 16, 29, 31]) { context.currentTime = time; await wake() }
   await wake() // Noncritical lookahead may finish between timer wakeups.
@@ -108,17 +105,17 @@ try {
   engine.applySelection({ selectedInstrumentIds: ['cello'], effectiveListeningMode: 'highlight' }); await flush()
   assert.deepEqual([...engine.diagnostics().stems], ['cello'])
   assert.equal(timers.size, 1, 'selection cannot create a second ticker')
-  usePlaybackStore.getState().seek(45); await flush()
+  engine.seek(45); await flush()
   assert.ok(Math.abs(engine.position() - 44.92) < .001, 'seek retains the shared scheduling lead')
-  usePlaybackStore.getState().pause(); await flush()
+  engine.pause(); await flush()
   assert.equal(timers.size, 0)
   assert.ok(context.sources.every(source => source.stopped))
-  usePlaybackStore.getState().play(); await flush()
+  engine.play(); await flush()
   assert.equal(timers.size, 1)
   context.currentTime = 150; await wake()
   assert.equal(timers.size, 0, 'end of excerpt releases the timer')
-  assert.equal(usePlaybackStore.getState().status, 'paused')
-  disconnect(); engine.dispose()
+  assert.equal(engine.transportSnapshot().status, 'paused')
+  engine.dispose()
   assert.equal(timers.size, 0)
   assert.equal(context.closed, true)
 
@@ -134,6 +131,166 @@ try {
   assert.equal(loadingContext.closed, true)
   assert.equal(timers.size, 0)
   globalThis.fetch = mockFetch
+
+  // Independent sessions, shell policy and the borrowed activity frame.
+  const secondProfile = { ...profile, gates: { cello: [30.5, 39] },
+    onsets: { cello: [{ time: 30.5, strength: 0.75 }] } }
+  let resolveVisual
+  globalThis.fetch = async (url, options) => String(url).endsWith(currentExcerpt.visualActivityUrl)
+    ? new Promise(resolve => { resolveVisual = { resolve, signal: options.signal } }) : mockFetch(url)
+  const left = createListeningEngine(), right = createListeningEngine()
+  const lease = left.load()
+  assert.equal(lease, left.load(), 'simultaneous load calls share the in-flight work')
+  await lease
+  const leftContext = contexts.at(-1)
+  await right.load()
+  const rightContext = contexts.at(-1)
+  assert.notEqual(leftContext, rightContext)
+  assert.equal(left.loadSnapshot().status, 'ready')
+  const isolated = createListeningEngine()
+  assert.equal(isolated.loadSnapshot().status, 'loading')
+  assert.equal(isolated.loadSnapshot().loaded, 0)
+  isolated.dispose()
+
+  let notifications = 0
+  let wakes = 0
+  const unsubscribe = left.subscribeTransport(() => { notifications++ })
+  left.activity.subscribe(() => { wakes++ })
+  const borrowed = left.activity.read()
+  assert.equal(borrowed.profileStatus, 'fallback')
+  const visual = left.activity.load()
+  await flush()
+  assert.equal(left.activity.read(), borrowed)
+  assert.equal(borrowed.profile, left.activityProfile(), 'fallback stays readable while revised data loads')
+  resolveVisual.resolve(Response.json(secondProfile))
+  await visual
+  assert.equal(left.activity.read().profileStatus, 'revised')
+  assert.equal(right.activity.read().profileStatus, 'fallback')
+  left.seek(30.49)
+  assert.equal(left.transportSnapshot().epoch, 1)
+  assert.equal(right.transportSnapshot().epoch, 0)
+  assert.equal(right.position(), 0)
+  assert.ok(notifications > 0)
+
+  let resume
+  leftContext.resume = () => new Promise(resolve => { resume = resolve })
+  leftContext.outputLatency = 0
+  leftContext.baseLatency = 0.1
+  left.play()
+  assert.equal(left.activity.read().status, 'playing')
+  assert.equal(left.activity.read().audibleStarted, false)
+  assert.equal(left.activity.read().position, 30.49, 'pending decode or resume holds the requested position')
+  assert.equal(right.transportSnapshot().status, 'paused')
+  resume(); await flush()
+  leftContext.resume = () => Promise.resolve()
+  leftContext.currentTime = 0.18
+  assert.ok(Math.abs(left.position() - 30.59) < .001)
+  assert.ok(Math.abs(left.activity.read().position - 30.49) < .001, 'base latency is used when output latency is zero')
+  assert.equal(left.activity.read().audibleStarted, true)
+  const sample = { active: false, intensity: 0, onset: null }
+  assert.equal(left.activity.sample('cello', sample), sample)
+  assert.equal(sample.active, false)
+  assert.equal(sample.onset, null)
+  const { sampleBrightnessActivity } = await server.ssrLoadModule('/src/features/liquid-orb/brightness-response.ts')
+  const { liquidOrbConfig } = await server.ssrLoadModule('/src/features/liquid-orb/config.ts')
+  assert.equal(sampleBrightnessActivity(borrowed.profile, 'cello', borrowed.position, true,
+    liquidOrbConfig.brightnessResponse).attack, 0.75, 'map lookahead reaches the onset once')
+  leftContext.currentTime += 0.025
+  left.activity.sample('cello', sample)
+  assert.equal(sample.active, true)
+  assert.deepEqual(sample.onset, { time: 30.5, strength: 0.75 })
+  leftContext.outputLatency = 0.08
+  assert.ok(Math.abs(left.position() - left.activity.read().position - 0.08) < .001, 'output latency takes precedence')
+
+  const { connectListeningEngine } = await server.ssrLoadModule('/src/app/listening-policy.ts')
+  const { mapSelection } = await server.ssrLoadModule('/src/features/orchestra-map/production/selection.ts')
+  const { useListeningLockStore } = await server.ssrLoadModule('/src/store/listening-lock-store.ts')
+  const disconnect = connectListeningEngine(left)
+  const bed = leftContext.sources.find(source => source.buffer.url.includes('/full_orchestra/'))
+  assert.ok(bed)
+  mapSelection.navigate({ level: 'family', familyId: 'strings' })
+  await flush()
+  assert.deepEqual([...left.diagnostics().stems], ['strings'])
+  mapSelection.navigate({ level: 'instrument', familyId: 'strings', instrumentId: 'cello' })
+  await flush()
+  assert.deepEqual([...left.diagnostics().stems], ['cello'])
+  assert.deepEqual([...right.diagnostics().stems], [], 'another session never observes shell policy')
+  useListeningLockStore.getState().setLockFullOrchestra(true)
+  await flush()
+  assert.deepEqual([...left.diagnostics().stems], [])
+  assert.equal(bed.stopped, false, 'focus and lock swaps do not stop the original bed')
+  useListeningLockStore.getState().setLockFullOrchestra(false)
+  await flush()
+  mapSelection.navigate({ level: 'instrument', familyId: 'brass', instrumentId: 'trombone' })
+  await flush()
+  assert.equal(left.diagnostics().focusMode, 'instrument')
+  assert.deepEqual([...left.diagnostics().stems], [], 'missing stem is a focused rest')
+  disconnect()
+  mapSelection.navigate({ level: 'orchestra' })
+  assert.equal(left.diagnostics().focusMode, 'instrument')
+  assert.equal(left.transportSnapshot().status, 'playing', 'policy disconnect does not dispose the session')
+
+  const stoppedPosition = left.position()
+  left.pause()
+  assert.equal(left.position(), stoppedPosition)
+  assert.equal(left.activity.sample('cello', sample).intensity, 0)
+  unsubscribe()
+  const lastNotifications = notifications
+  left.seek(10)
+  assert.equal(notifications, lastNotifications)
+  const beforeDispose = wakes
+  left.dispose()
+  assert.ok(beforeDispose >= 6, 'play, schedule, pause, seek and profile changes wake the consumer')
+  assert.equal(leftContext.closed, true)
+  assert.equal(rightContext.closed, false)
+  assert.equal(right.loadSnapshot().status, 'ready')
+  right.dispose()
+
+  const wrongExcerpt = createListeningEngine()
+  await wrongExcerpt.load()
+  const wrongVisual = wrongExcerpt.activity.load()
+  await flush()
+  resolveVisual.resolve(Response.json({ ...secondProfile, excerptId: 'different' }))
+  await wrongVisual
+  assert.equal(wrongExcerpt.activity.read().profileStatus, 'fallback')
+  wrongExcerpt.dispose()
+  const abortedVisual = createListeningEngine()
+  const abandoned = abortedVisual.activity.load()
+  await flush()
+  abortedVisual.dispose()
+  assert.equal(resolveVisual.signal.aborted, true)
+  resolveVisual.resolve(Response.json(secondProfile))
+  await abandoned
+  assert.equal(abortedVisual.activity.read().profileStatus, 'idle')
+  globalThis.fetch = mockFetch
+
+  const retry = createListeningEngine()
+  await retry.load()
+  const retryContext = contexts.at(-1)
+  let rejectResume
+  retryContext.resume = () => new Promise((_, reject) => { rejectResume = reject })
+  retry.play()
+  const originalError = console.error
+  try {
+    console.error = error => {
+      if (error?.message !== 'Test suspended context') originalError(error)
+    }
+    rejectResume(Error('Test suspended context'))
+    await flush()
+  } finally { console.error = originalError }
+  assert.equal(retry.transportSnapshot().status, 'paused')
+  assert.equal(retry.diagnostics().lastFailure, 'Test suspended context')
+  retryContext.resume = () => Promise.resolve()
+  retry.play()
+  await flush()
+  assert.equal(retry.transportSnapshot().status, 'playing')
+  assert.equal(retry.diagnostics().lastFailure, undefined)
+  retry.dispose()
+  await retry.load()
+  assert.notEqual(contexts.at(-1), retryContext, 'load after teardown starts a new context')
+  retry.dispose()
+  assert.equal(timers.size, 0)
+  console.log('Passed isolated engine sessions, scoped policy and subscriptions, bed continuity, retry, and audible activity synchronization.')
 
   // Lossless gain compaction preserves both scales even near silence.
   const gain = compactGainActivity(profile)

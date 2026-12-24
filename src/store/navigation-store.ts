@@ -1,8 +1,6 @@
 import { create } from 'zustand'
-import { back, familyIds, type FamilyId, type NavigationState } from '../features/orchestra-map/utils/navigation'
+import { back, familyIds, instrumentMetadata, type OrchestraInstrument, type FamilyId, type NavigationState } from '../domain/orchestra'
 import { parseNavigationPath } from '../features/orchestra-map/utils/navigation-path'
-import type { OrchestraInstrument } from '../features/orchestra-map/config'
-import { instrumentCatalog } from './catalog'
 
 type NavigationStore = {
   navigation: NavigationState
@@ -17,7 +15,7 @@ export const useNavigationStore = create<NavigationStore>((set) => ({
     if (familyIds.includes(id)) set({ navigation: { level: 'family', familyId: id } })
   },
   enterInstrument: id => {
-    const instrument = instrumentCatalog.find(group => group.instrument === id)
+    const instrument = instrumentMetadata(id)
     if (instrument) set({ navigation: { level: 'instrument', familyId: instrument.familyId, instrumentId: id } })
   },
   goBack: () => set(state => ({ navigation: back(state.navigation) })),

@@ -1,4 +1,4 @@
-import { usePlaybackStore } from '../../../store/playback-store'
+import { listeningEngine } from '../../listening'
 
 // A technique demonstration and the main orchestral playback must not
 // compete. `epoch` (the store's own "a real reposition happened" counter)
@@ -16,13 +16,12 @@ function stopWatchingForOverride() {
 }
 
 export function pauseMainPlaybackForDemo() {
-  const store = usePlaybackStore
-  if (store.getState().status !== 'playing') return
+  if (listeningEngine.transportSnapshot().status !== 'playing') return
   resumeOnClose = true
-  store.getState().pause()
+  listeningEngine.pause()
   stopWatchingForOverride()
-  unsubscribeUserOverride = store.subscribe((next, previous) => {
-    if (next.status === previous.status) return
+  unsubscribeUserOverride = listeningEngine.subscribeTransport(() => {
+    if (listeningEngine.transportSnapshot().status === 'paused') return
     resumeOnClose = false
     stopWatchingForOverride()
   })
@@ -30,6 +29,6 @@ export function pauseMainPlaybackForDemo() {
 
 export function resumeMainPlaybackAfterDemo() {
   stopWatchingForOverride()
-  if (resumeOnClose) usePlaybackStore.getState().play()
+  if (resumeOnClose) listeningEngine.play()
   resumeOnClose = false
 }

@@ -1,5 +1,4 @@
-import type { OrchestraInstrument } from '../orchestra-map/config'
-import type { FamilyId } from '../orchestra-map/utils/navigation'
+import type { OrchestraInstrument, FamilyId } from '../../domain/orchestra'
 import { mediaUrl } from '../../lib/media-url'
 
 export type ExcerptDefinition = {

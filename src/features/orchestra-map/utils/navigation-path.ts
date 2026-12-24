@@ -1,5 +1,4 @@
-import { instrumentCatalog } from '../catalog'
-import { familyIds, sameNavigation, type NavigationState } from './navigation'
+import { instrumentCatalog, familyIds, sameNavigation, type NavigationState } from '../../../domain/orchestra'
 
 export type ParsedNavigationPath = {
   navigation: NavigationState

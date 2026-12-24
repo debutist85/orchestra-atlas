@@ -1,0 +1,83 @@
+.atlas-ensemble {
+  position: absolute;
+  z-index: 4;
+  box-sizing: border-box;
+  pointer-events: none;
+  min-width: 0;
+  min-height: 0;
+  animation: atlas-zone-in var(--atlas-transition) ease-out both;
+}
+
+.atlas-ensemble {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: clamp(0.4rem, 1cqw, 1.2rem);
+  padding-block-start: clamp(0.5rem, 5cqh, 4rem);
+}
+.atlas-ensemble h2 {
+  margin: 0;
+  color: var(--color-ivory);
+  font-size: clamp(0.59rem, 0.85cqw, 0.72rem);
+  font-weight: normal;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.atlas-ensemble-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0.2rem;
+  overflow: auto;
+  scrollbar-width: thin;
+  list-style: none;
+}
+.atlas-ensemble-list:has(li) { pointer-events: auto; }
+.atlas-ensemble li { flex: none; animation: atlas-zone-in var(--atlas-transition) ease-out both; }
+.atlas-ensemble li[data-exiting='true'] { animation: atlas-zone-out var(--atlas-transition) ease-in both; }
+.atlas-ensemble li[data-muted='true'] { opacity: 0.45; }
+.atlas-ensemble button {
+  display: grid;
+  place-items: center;
+  gap: 0.15rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0.3rem;
+  font: inherit;
+  font-size: clamp(0.63rem, 0.85cqw, 0.76rem);
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--color-ivory);
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+.atlas-ensemble svg { width: 100%; height: clamp(2.4rem, 7cqh, 5rem); }
+
+[data-orientation='portrait'] .atlas-ensemble { padding: 0.35rem max(0.8rem, 4cqw) 0; }
+[data-orientation='portrait'] .atlas-ensemble-list { flex-direction: row; }
+[data-orientation='portrait'] .atlas-ensemble li { width: clamp(3.75rem, 16cqw, 5.6rem); }
+[data-orientation='portrait'] .atlas-ensemble button { padding: 0.1rem; }
+[data-orientation='portrait'] .atlas-ensemble svg { height: clamp(1.5rem, 4cqh, 2.4rem); }
+
+@keyframes atlas-zone-in { from { opacity: 0; } }
+@keyframes atlas-zone-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .atlas-ensemble, .atlas-ensemble li { animation: none; }
+}
+
+[data-orientation='landscape'] .atlas-ensemble h2,
+[data-orientation='landscape'] .atlas-ensemble button { font-size: clamp(0.75rem, 0.85cqw, 0.8rem); }
+
+.atlas-ensemble li:has(.atlas-ensemble-remove) { position: relative; }
+.atlas-ensemble button.atlas-ensemble-remove {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: 44px;
+  min-height: 44px;
+  font-size: 1rem;
+}
+.atlas-ensemble li:has(.atlas-ensemble-remove) > button:first-child { padding-top: 1.65rem; }

@@ -1,13 +1,10 @@
 import { instrumentDescriptions } from "../../orchestra-map/instrument-descriptions";
 import {
-  orchestraSceneConfig,
-  type OrchestraInstrument,
-} from "../../orchestra-map/config";
-import {
-  familyName,
+  familyNames,
+  instrumentCatalog,
   type NavigationState,
-} from "../../orchestra-map/utils/navigation";
-import { instrumentCatalog } from "../../../store/catalog";
+  type OrchestraInstrument,
+} from "../../../domain/orchestra";
 import { mediaUrl, localMediaUrl } from "../../../lib/media-url";
 import type { CameraPreset } from "./anatomy-camera";
 
@@ -292,7 +289,7 @@ const experiences = new Map<OrchestraInstrument, InstrumentExperience>(
       {
         instrumentId: instrument.instrument,
         name: instrument.name,
-        familyName: familyName(orchestraSceneConfig, instrument.familyId),
+        familyName: familyNames[instrument.familyId],
         description: instrumentDescriptions[instrument.instrument],
         modelUrl: record && modelUrl(record),
         modelRotation: model?.rotation ?? noRotation,

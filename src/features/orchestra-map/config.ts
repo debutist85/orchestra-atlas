@@ -1,31 +1,12 @@
+import { familyNames, instrumentMetadata, type OrchestraInstrument } from '../../domain/orchestra'
+export type { OrchestraInstrument } from '../../domain/orchestra'
+
 export type OrchestraFamily =
   | "strings"
   | "woodwinds"
   | "brass"
   | "percussion"
   | "auxiliary";
-export type OrchestraInstrument =
-  | "violin"
-  | "violin1"
-  | "violin2"
-  | "viola"
-  | "cello"
-  | "doubleBass"
-  | "flute"
-  | "oboe"
-  | "clarinet"
-  | "bassoon"
-  | "horn"
-  | "trumpet"
-  | "trombone"
-  | "tuba"
-  | "percussion"
-  | "timpani"
-  | "pitchedPercussion"
-  | "unpitchedPercussion"
-  | "harp"
-  | "piano"
-  | "keyboard";
 export type OrchestraSectionId =
   | "strings"
   | "woodwinds"
@@ -360,77 +341,77 @@ export const orchestraSceneConfig: OrchestraSceneConfig = {
   instrumentGroups: {
     "keyboard-instruments": [{
       instrument: "piano",
-      name: "Piano",
+      name: instrumentMetadata("piano")!.name,
       color: "#2cb2ba",
       nodeIds: ["grid-r4-s1"], // 54, piano.
     }],
     "plucked-instruments": [{
       instrument: "harp",
-      name: "Harp",
+      name: instrumentMetadata("harp")!.name,
       color: "#e65763",
       nodeIds: ["grid-r4-s2"], // 55.
     }],
     percussion: [{
       instrument: "pitchedPercussion",
-      name: "Pitched percussions",
+      name: instrumentMetadata("pitchedPercussion")!.name,
       color: "#78509e",
       nodeIds: ["grid-r4-s4"], // 57, e.g. xylophone.
     }, {
       instrument: "unpitchedPercussion",
-      name: "Unpitched percussions",
+      name: instrumentMetadata("unpitchedPercussion")!.name,
       color: "#a76bbb",
       nodeIds: ["grid-r4-s5"], // 58, e.g. tam-tam.
     }, {
       instrument: "timpani",
-      name: "Timpani",
+      name: instrumentMetadata("timpani")!.name,
       color: "#df9cbc",
       nodeIds: ["grid-r4-s6"], // 59.
     }],
     woodwinds: [{
       instrument: "flute",
-      name: "Flute",
+      name: instrumentMetadata("flute")!.name,
       color: "#2FD8E8",
       nodeIds: ["grid-r1-s5", "grid-r1-s6"], // 19, 20.
     }, {
       instrument: "oboe",
-      name: "Oboe",
+      name: instrumentMetadata("oboe")!.name,
       color: "#4A7FD6",
       nodeIds: ["grid-r1-s7", "grid-r1-s8"], // 21, 22.
     }, {
       instrument: "clarinet",
-      name: "Clarinet",
+      name: instrumentMetadata("clarinet")!.name,
       color: "#376BC9",
       nodeIds: ["grid-r2-s5", "grid-r2-s6"], // 32, 33.
     }, {
       instrument: "bassoon",
-      name: "Bassoon",
+      name: instrumentMetadata("bassoon")!.name,
       color: "#5B45C8",
       nodeIds: ["grid-r2-s7", "grid-r2-s8"], // 34, 35.
     }],
     brass: [{
       instrument: "horn",
-      name: "Horn",
+      name: instrumentMetadata("horn")!.name,
       color: "#F4D941",
       nodeIds: ["grid-r3-s5", "grid-r3-s6", "grid-r3-s7"], // 45–47.
     }, {
       instrument: "trumpet",
-      name: "Trumpet",
+      name: instrumentMetadata("trumpet")!.name,
       color: "#F0AE3B",
       nodeIds: ["grid-r4-s7", "grid-r4-s8"], // 60, 61.
     }, {
       instrument: "trombone",
-      name: "Trombone",
+      name: instrumentMetadata("trombone")!.name,
       color: "#EC8235",
       nodeIds: ["grid-r4-s9", "grid-r4-s10"], // 62, 63.
     }, {
       instrument: "tuba",
-      name: "Tuba",
+      name: instrumentMetadata("tuba")!.name,
       color: "#E06028",
       nodeIds: ["grid-r4-s11"], // 64.
     }],
     strings: [{
       instrument: "violin",
-      name: "Violin",
+      name: instrumentMetadata("violin")!.name,
       color: "#f0772f",
       nodeIds: [
         "grid-r0-s0", "grid-r0-s2", "grid-r0-s4", // 1, 3, 5.
@@ -462,7 +443,7 @@ export const orchestraSceneConfig: OrchestraSceneConfig = {
       ],
     }, {
       instrument: "viola",
-      name: "Viola",
+      name: instrumentMetadata("viola")!.name,
       color: "#F75A71",
       nodeIds: [
         "grid-r0-s6", "grid-r0-s8", // 7, 9.
@@ -471,7 +452,7 @@ export const orchestraSceneConfig: OrchestraSceneConfig = {
       ],
     }, {
       instrument: "cello",
-      name: "Cello",
+      name: instrumentMetadata("cello")!.name,
       color: "#FF0F7B",
       nodeIds: [
         "grid-r0-s10", "grid-r0-s12", // 11, 13.
@@ -480,7 +461,7 @@ export const orchestraSceneConfig: OrchestraSceneConfig = {
       ],
     }, {
       instrument: "doubleBass",
-      name: "Contrabass",
+      name: instrumentMetadata("doubleBass")!.name,
       color: "#C8168F",
       nodeIds: ["grid-r3-s10", "grid-r3-s11", "grid-r3-s12"], // 50–52.
     }],
@@ -568,22 +549,22 @@ export const orchestraSceneConfig: OrchestraSceneConfig = {
   sections: {
     grid: { name: "Polar grid", family: "auxiliary", color: "#bac3cd" },
     strings: {
-      name: "Strings",
+      name: familyNames.strings,
       family: "strings",
       color: "#FC5552",
     },
     woodwinds: {
-      name: "Woodwinds",
+      name: familyNames.woodwinds,
       family: "woodwinds",
       color: "#376BC9",
     },
     brass: {
-      name: "Brass",
+      name: familyNames.brass,
       family: "brass",
       color: "#F0AE3B",
     },
     percussion: {
-      name: "Percussions",
+      name: familyNames.percussion,
       family: "percussion",
       color: "#a887c4",
     },

@@ -265,6 +265,7 @@ export function createChunkScheduler() {
         const decodeStart = performance.now()
         const buffer = await ctx.decodeAudioData(data.slice(0))
         const decodeMs = performance.now() - decodeStart
+        if (loadGeneration !== generation) return undefined
         lastFetchMs = fetchMs
         lastDecodeMs = decodeMs
         const entry = { buffer, fetchMs, decodeMs }
@@ -295,10 +296,10 @@ export function createChunkScheduler() {
       bed = nextBed
     },
     hasBed: () => bedStems().length > 0,
-    async loadManifest(nextExcerpt: ExcerptDefinition) {
+    async loadManifest(nextExcerpt: ExcerptDefinition, signal?: AbortSignal) {
       excerpt = nextExcerpt
       const loadGeneration = generation
-      const loaded = await fetchChunkManifest(nextExcerpt)
+      const loaded = await fetchChunkManifest(nextExcerpt, signal)
       if (loadGeneration !== generation || excerpt !== nextExcerpt) return null
       manifest = loaded
       return manifest

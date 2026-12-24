@@ -1,11 +1,7 @@
-import type { OrchestraInstrument, OrchestraSceneConfig, OrchestraSectionId } from '../config'
+import type { OrchestraSceneConfig, OrchestraSectionId } from '../config'
 
-export const familyIds = ['strings', 'woodwinds', 'brass', 'percussion', 'other'] as const
-export type FamilyId = typeof familyIds[number]
-export type NavigationState =
-  | { level: 'orchestra' }
-  | { level: 'family'; familyId: FamilyId }
-  | { level: 'instrument'; familyId: FamilyId; instrumentId: OrchestraInstrument }
+import { back, familyIds, familyNames, sameNavigation, type FamilyId, type NavigationState } from '../../../domain/orchestra'
+export { back, familyIds, sameNavigation, type FamilyId, type NavigationState } from '../../../domain/orchestra'
 
 // Navigation families may span multiple independently colored rendering sections.
 // Precomputed once: this is read on every ghost/hover/camera check, several
@@ -20,15 +16,12 @@ export function sectionFamily(id: OrchestraSectionId): FamilyId | undefined {
   return familyIds.find(family => familySections(family).includes(id))
 }
 export function familyName(config: OrchestraSceneConfig, id: FamilyId) {
-  return id === 'other' ? 'Other' : config.sections[id].name
+  return id === 'other' ? familyNames.other : config.sections[id].name
 }
 export function familyInstruments(config: OrchestraSceneConfig, id: FamilyId) {
   return familySections(id).flatMap(sectionId => (config.instrumentGroups[sectionId] ?? []).map(group => ({
     ...group, sectionId,
   })))
-}
-export function back(state: NavigationState): NavigationState {
-  return state.level === 'instrument' ? { level: 'family', familyId: state.familyId } : { level: 'orchestra' }
 }
 
 // Which families the idle highlight animation should cycle through at the
@@ -62,12 +55,6 @@ export function acceptCanvasNavigation(input: {
 }) {
   return !input.debug && !input.defaultPrevented && input.targetIsCanvas
     && !input.traveling && input.pointerStartedOnCanvas
-}
-export function sameNavigation(a: NavigationState, b: NavigationState): boolean {
-  if (a.level !== b.level) return false
-  if (a.level === 'orchestra') return true
-  if (a.level === 'family') return b.level === 'family' && a.familyId === b.familyId
-  return b.level === 'instrument' && a.familyId === b.familyId && a.instrumentId === b.instrumentId
 }
 
 // The level a navigation goes forward from, if it does: out of the full

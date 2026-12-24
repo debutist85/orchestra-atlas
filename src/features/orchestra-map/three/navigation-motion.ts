@@ -30,6 +30,7 @@ type Travel = {
   cameraDuration?: number
   departingLabel?: HTMLElement
   handoff?: () => void
+  settled?: () => void
   onTravelProgress?: (progress: number) => void
 }
 
@@ -108,6 +109,7 @@ export class NavigationMotion {
       request.update()
       ui?.settled()
       this.#finish = undefined
+      request.settled?.()
     }
     if (request.reduced) { this.#finish(); return }
     // Tracking can expand beyond the measured slot. Keep resting single-line
@@ -138,7 +140,13 @@ export class NavigationMotion {
           request.onTravelProgress?.(pose.progress)
           request.update(true)
         },
-        onComplete: () => { resolve(); restore(); ui?.settled(); this.#finish = undefined },
+        onComplete: () => {
+          resolve()
+          restore()
+          ui?.settled()
+          this.#finish = undefined
+          request.settled?.()
+        },
       })
       this.#timeline = timeline
       if (ui) {

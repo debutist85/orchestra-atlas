@@ -1,12 +1,11 @@
-import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import type { Vector3 } from 'three'
 import { navigateTo } from '../../../store/navigation-store'
-import { useExperienceStore } from '../../../store/experience-store'
-import { loadEnsemble, saveEnsemble, updateEnsemble } from '../../atlas-composition/ensemble'
-import { canExplore } from '../../instrument-explorer/content/explorable-instruments'
-import { ActionIcon, ActionSurface } from '../../instrument-explorer/viewer/ActionIcon'
+import type { EnsembleController } from '../ensemble/ensemble'
+import type { MapExploration } from './contracts'
+import { ActionIcon, ActionSurface } from '../../../components/ActionIcon'
 import { anchorPoint } from '../art-direction/typography'
 import { contentSizes, contentStyle, fitContentTitle } from './content-sizing'
 import { instrumentCatalog } from '../catalog'
@@ -21,9 +20,11 @@ import './composition-content.css'
 
 type Selection = Exclude<MapFrame['navigation'], { level: 'orchestra' }>
 
-function Content({ selection, frame }: { selection: Selection; frame: MapFrame }) {
+function Content({ selection, frame, ensemble, exploration }: {
+  selection: Selection; frame: MapFrame; ensemble: EnsembleController; exploration?: MapExploration
+}) {
   const titleRef = useRef<HTMLHeadingElement>(null)
-  const [ensemble, setEnsemble] = useState(loadEnsemble)
+  const entries = useSyncExternalStore(ensemble.subscribe, ensemble.getSnapshot)
   const landscape = frame.viewport.width > frame.viewport.height
   const family = familyName(orchestraSceneConfig, selection.familyId)
   const instrument = selection.level === 'instrument' ? instrumentCatalog.find(item => item.instrument === selection.instrumentId) : undefined
@@ -32,7 +33,7 @@ function Content({ selection, frame }: { selection: Selection; frame: MapFrame }
   const displayTitle = multilineTitle ? title.replace(' ', '\n') : title
   const parent = instrument ? family : 'Orchestra'
   const color = instrument?.color ?? orchestraSceneConfig.sections[familySections(selection.familyId)[0]].color
-  const pinned = ensemble.some(({ group }) => sameNavigation(group, selection))
+  const pinned = entries.some(({ group }) => sameNavigation(group, selection))
   const { width, height } = frame.virtual
   const sizes = contentSizes(width, height, landscape, frame.contentArea.width, frame.contentArea.height)
   const touchTarget = Math.max(contentStyle.minimumTouchTarget, sizes.diameter)
@@ -75,27 +76,23 @@ function Content({ selection, frame }: { selection: Selection; frame: MapFrame }
     '--content-parent-tracking': `${contentStyle.breadcrumbLetterSpacingEm}em`,
   } as CSSProperties
   const pin = <button type="button" className="circular-action" aria-pressed={pinned} aria-label={`Pin ${title} to Personal Ensemble`}
-    title={pinned ? `Unpin ${title}` : `Pin ${title}`} onClick={() => {
-      const next = updateEnsemble(ensemble, selection, !pinned)
-      saveEnsemble(next)
-      setEnsemble(next)
-    }}><ActionSurface><ActionIcon media="pin" filled={pinned} /></ActionSurface></button>
+    title={pinned ? `Unpin ${title}` : `Pin ${title}`} onClick={() => ensemble.setPinned(selection, !pinned)}><ActionSurface><ActionIcon media="pin" filled={pinned} /></ActionSurface></button>
   return <section className="map-composition-content" data-level={selection.level} style={style} aria-label={title}>
     <button className="map-content-parent" type="button" onClick={() => navigateTo(back(selection))}><BackArrow />{parent}</button>
     <div className="map-content-heading">
       <h1 ref={titleRef} data-title={displayTitle}><span>{displayTitle}</span></h1>
     </div>
-    <div className="map-content-actions">{pin}{selection.level === 'family' &&
+    <div className="map-content-actions">{pin}
       <button type="button" className="circular-action" aria-label={`Read about ${title}`} disabled>
         <ActionSurface><ActionIcon media="discover" /></ActionSurface>
-      </button>}{canExplore(selection) &&
+      </button>{selection.level === 'instrument' && exploration?.available(selection) &&
       <button type="button" className="circular-action" title={`Explore ${title}`} aria-label={`Explore ${title}`}
-        onClick={() => useExperienceStore.getState().enterExplore()}><ActionSurface><ActionIcon media="inspect" /></ActionSurface></button>}
+        onClick={() => exploration.request(selection)}><ActionSurface><ActionIcon media="inspect" /></ActionSurface></button>}
     </div>
   </section>
 }
 
-export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () => void) {
+export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () => void, ensemble: EnsembleController, exploration?: MapExploration) {
   const root = createRoot(host)
   const departing = new Map<string, {
     element: HTMLDivElement; opacity: number; from: number; tracking: number; fromTracking: number
@@ -156,7 +153,7 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
     rendered = frame
     measured = undefined
     const render = () => root.render(visible
-      ? <Content key={navigation.level === 'family' ? navigation.familyId : navigation.instrumentId} selection={navigation} frame={frame} />
+      ? <Content key={navigation.level === 'family' ? navigation.familyId : navigation.instrumentId} selection={navigation} frame={frame} ensemble={ensemble} exploration={exploration} />
       : null)
     if (synchronous && visible) flushSync(render)
     else render()

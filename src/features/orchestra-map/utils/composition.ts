@@ -25,6 +25,7 @@ export type CompositionFrame = {
   insets: Insets
   portrait: boolean
   reserved: boolean
+  ensembleExtent?: number
   preferredAspect?: number
   screenSizing?: LandscapeSizing
   art?: ResolvedComposition
@@ -42,9 +43,11 @@ export function compositionRects(width: number, height: number, composition: Com
     width: Math.max(1, width - insets.left - insets.right),
     height: Math.max(1, height - insets.top - insets.bottom),
   }
-  const ensembleSize = portrait
+  const defaultEnsembleSize = portrait
     ? clamp(safe.height * settings.ensembleHeight, 66, safe.height * 0.27)
     : clamp(safe.width * settings.landscapeEnsemble, settings.ensembleMinWidth, Math.min(settings.ensembleMaxWidth, safe.width * 0.25))
+  const ensembleSize = Math.max(defaultEnsembleSize,
+    Math.min(composition.ensembleExtent ?? 0, portrait ? safe.height * .27 : safe.width * .25))
   const ensembleZone = portrait
     ? { ...safe, height: ensembleSize }
     : { ...safe, x: safe.x + safe.width - ensembleSize, width: ensembleSize }

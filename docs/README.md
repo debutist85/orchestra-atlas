@@ -8,6 +8,12 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 |---|---|
 | [vision.md](vision.md) | Product purpose, audience, and experience principles |
 | [architecture.md](architecture.md) | Technical foundations and accepted stack decisions |
+| [Modular architecture audit](modular-architecture-audit.md) | Stage 0 findings, state ownership and proposed contracts |
+| [Incremental refactoring roadmap](modular-refactoring-roadmap.md) | Implementation stages, dependencies and regression gates |
+| [Stage 1 implementation](modular-architecture-stage-1.md) | Current domain, shell and module entry points |
+| [Stage 2 implementation](modular-architecture-stage-2.md) | Standalone production map, ensemble controller, and measured panel layout |
+| [Stage 3 implementation](modular-architecture-stage-3.md) | Headless audio sessions, shell listening policy, and audible activity contract |
+| [Stage 4 implementation](modular-architecture-stage-4.md) | Production transport, map activity, framing, and playback validation |
 | [styling.md](styling.md) | Styling ownership, design tokens, and migration rules |
 | [agent-workflow.md](agent-workflow.md) | How humans and agents collaborate |
 | [instrument-model-exports.md](instrument-model-exports.md) | Blender instrument pack export workflow and validation limits |

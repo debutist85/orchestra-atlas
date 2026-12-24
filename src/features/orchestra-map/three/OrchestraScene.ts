@@ -120,6 +120,8 @@ export class OrchestraScene {
   #mapIllustrationIntent?: (navigation?: NavigationState) => void
   #mapPointerId: number | undefined
   #mapFrame?: MapFrame
+  #ensembleExtent?: { portrait: boolean; extent: number }
+  #mapConstraintsPending = false
   #measureMapCaption?: (frame: MapFrame) => MapFrame['captionSize']
   #mapCalibration?: (frame: MapFrame, position: THREE.Vector3) => boolean
   #mapIdleAnimation = true
@@ -847,7 +849,11 @@ export class OrchestraScene {
   }
 
   #resizeRenderTarget(force = false) {
-    const { width, height } = this.#renderer.domElement.getBoundingClientRect()
+    // The standalone canvas fills its host. Its Explore transform is purely
+    // visual and must not feed back into the camera or render-target size.
+    const { width, height } = this.#mapOnly
+      ? { width: this.#resizedWidth, height: this.#resizedHeight }
+      : this.#renderer.domElement.getBoundingClientRect()
     if (!width || !height || (!force && width === this.#renderWidth && height === this.#renderHeight)) return false
     this.#renderWidth = width
     this.#renderHeight = height
@@ -859,7 +865,12 @@ export class OrchestraScene {
 
   #resize(preserveTravel = false, width?: number, height?: number) {
     if (width === undefined || height === undefined) {
-      ({ width, height } = this.#container.getBoundingClientRect())
+      if (this.#mapOnly) {
+        width = this.#container.clientWidth
+        height = this.#container.clientHeight
+      } else {
+        ({ width, height } = this.#container.getBoundingClientRect())
+      }
     }
     if (!width || !height) return
     this.#resizedWidth = width
@@ -1041,6 +1052,7 @@ export class OrchestraScene {
       this.#onHoveredSectionsChange?.([])
     }
     this.#resize()
+    if (active && this.#activitySource) this.refreshActivity()
   }
 
   refreshAnnotationLayout() {
@@ -1054,16 +1066,14 @@ export class OrchestraScene {
     this.#scheduleFrame()
   }
 
-  overviewBounds() {
-    return projectedNodeBounds(this.#positions, { level: 'orchestra' }, {
-      width: this.#resizedWidth,
-      height: this.#resizedHeight,
-    }, this.#camera.fov, this.#config.camera.desktopOccupancy)
+  overviewBounds(viewport: { width: number; height: number }) {
+    return projectedNodeBounds(this.#positions, { level: 'orchestra' }, viewport,
+      this.#camera.fov, this.#config.camera.desktopOccupancy)
   }
 
   // Explore mode is a visual overview only. The semantic navigation and its
   // instrument highlighting stay untouched while the full formation is framed.
-  setExperienceOverview(active: boolean) {
+  setExperienceOverview(active: boolean, instant = false) {
     this.#experienceOverview = active
     // Update even settled sections: changing presentation does not change
     // their semantic emphasis, but the miniature needs brighter context.
@@ -1096,7 +1106,7 @@ export class OrchestraScene {
       this.#scheduleFrame()
     }
     const ghostVisibility = active ? 0 : 1
-    if (this.#motionPreference.matches || this.#debug) {
+    if (instant || this.#motionPreference.matches || this.#debug) {
       this.#ghostOverviewVisibility.value = ghostVisibility
       settle()
       return
@@ -1205,6 +1215,9 @@ export class OrchestraScene {
       planar: this.#mapOnly || Boolean(composition),
       cameraDuration: this.#mapOnly ? compositionDefaults.cameraDuration : composition?.settings.cameraDuration,
       departingLabel,
+      settled: () => {
+        if (this.#mapConstraintsPending) this.refreshMapConstraints()
+      },
       onTravelProgress: progress => { this.#travelProgress = progress },
       handoff: () => {
         this.#labelNavigation = state
@@ -1437,6 +1450,23 @@ export class OrchestraScene {
     this.#measureMapCaption = measure
   }
 
+  setMapEnsembleExtent(portrait: boolean, extent: number) {
+    if (this.#ensembleExtent?.portrait === portrait && Math.abs(this.#ensembleExtent.extent - extent) < .5) return
+    this.#ensembleExtent = { portrait, extent }
+    this.refreshMapConstraints()
+  }
+
+  refreshMapConstraints() {
+    if (this.#disposed || this.#mapCalibration || this.#experienceOverview) return
+    if (this.#motion.traveling) {
+      this.#mapConstraintsPending = true
+      return
+    }
+    this.#mapConstraintsPending = false
+    this.#applyResizedFocus(this.#resizedWidth, this.#resizedHeight)
+    this.#scheduleFrame()
+  }
+
   refreshMapCaptionFrame() {
     if (this.#disposed || this.#mapCalibration || !this.#mapFrame?.protectedFit) return
     this.#motion.finish()
@@ -1536,8 +1566,11 @@ export class OrchestraScene {
         const style = getComputedStyle(this.#container)
         const inset = (edge: string) => parseFloat(style.getPropertyValue(`--map-safe-${edge}`)) || 0
         const safe = { left: inset('left'), right: inset('right'), top: inset('top'), bottom: inset('bottom') }
+        const playbackHeight = parseFloat(style.getPropertyValue('--map-playback-height'))
         const frame = frameMap(width, height, this.#config.camera.fov, this.#config.camera.desktopOccupancy,
-          this.#positions, bounds.nodes, this.#navigation, safe, bounds.glow)
+          this.#positions, bounds.nodes, this.#navigation, safe, bounds.glow, undefined,
+          this.#ensembleExtent?.portrait === (width <= height) ? this.#ensembleExtent.extent : undefined,
+          Number.isFinite(playbackHeight) ? Math.max(0, playbackHeight) : undefined)
         if (this.#navigation.level !== 'orchestra') {
           frame.captionSize = this.#measureMapCaption?.(frame)
           frame.protectedFit = !this.#mapCalibration
@@ -2489,7 +2522,7 @@ export class OrchestraScene {
     if (import.meta.env.DEV && this.#mapCadence) this.#mapCadence('webglSubmissions', this.#renderer.info.render.calls)
     if (this.#mapOnly) {
       if (this.#mapFrame) {
-        this.#mapArtwork?.(this.#mapFrame, this.#camera.position, this.#travelProgress)
+        if (!this.#experienceOverview) this.#mapArtwork?.(this.#mapFrame, this.#camera.position, this.#travelProgress)
         this.#mapDebug?.(this.#mapFrame, this.#camera.position)
         if (import.meta.env.DEV) this.#drawMapHitDebug(this.#mapFrame)
       }

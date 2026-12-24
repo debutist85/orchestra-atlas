@@ -1,8 +1,4 @@
-import type { OrchestraInstrument } from '../orchestra-map/config'
-import type { FamilyId, NavigationState } from '../orchestra-map/utils/navigation'
-import { highlightedInstrumentIds } from '../../store/catalog'
-import { useNavigationStore } from '../../store/navigation-store'
-import { useListeningLockStore } from '../../store/listening-lock-store'
+import { highlightedInstrumentIds, type OrchestraInstrument, type FamilyId, type NavigationState } from '../../domain/orchestra'
 
 export type ListeningMode = 'normal' | 'highlight'
 export type FocusDepth = 'orchestra' | 'family' | 'instrument'
@@ -63,19 +59,6 @@ export function audioSelection(navigation: NavigationState): AudioSelection {
     selectedFamilyId: navigation.level === 'family' ? navigation.familyId : undefined,
     effectiveListeningMode: selectedInstrumentIds.length ? 'highlight' : 'normal',
   }
-}
-
-// What should actually be fed to the listening engine right now: the
-// navigation-derived selection, unless the "always hear the full orchestra"
-// lock is on, in which case it's always the orchestra (nothing highlighted)
-// regardless of where navigation currently is — the map can still be
-// explored visually, but audio stays on the full mix. Centralized here so
-// every call site that applies a selection to the engine (the initial load,
-// and connectListeningEngine's ongoing subscription below) sees the lock
-// consistently, rather than each independently special-casing it.
-export function effectiveAudioSelection(): AudioSelection {
-  if (useListeningLockStore.getState().lockFullOrchestra) return audioSelection({ level: 'orchestra' })
-  return audioSelection(useNavigationStore.getState().navigation)
 }
 
 export function orchestraAverageIntensity(intensities: readonly number[]) {
@@ -168,15 +151,4 @@ export function focusBoostGain(
   const own = soloIntensityGain(selectedIntensity, resolved)
   const shared = soloIntensityGain(ensembleIntensityValue, resolved)
   return shared + (own - shared) * resolved.soloEnsembleBlend
-}
-
-// A future engine receives the current mix immediately and subsequent zoom
-// or lock-toggle updates; its channel implementation and scheduling stay
-// outside React.
-export function connectListeningEngine(engine: { applySelection: (selection: AudioSelection) => void }) {
-  const apply = () => engine.applySelection(effectiveAudioSelection())
-  apply()
-  const stopNavigation = useNavigationStore.subscribe(apply)
-  const stopLock = useListeningLockStore.subscribe(apply)
-  return () => { stopNavigation(); stopLock() }
 }

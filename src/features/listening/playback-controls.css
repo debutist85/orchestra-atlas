@@ -44,3 +44,20 @@
 @media (prefers-reduced-motion: reduce) {
   .playback__toggle--inviting { animation: none; }
 }
+
+.atlas-transport {
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.2rem, 2cqw, 1.3rem);
+  min-height: calc(3.3rem + var(--atlas-safe-bottom));
+  box-sizing: border-box;
+  padding-inline: max(0.5rem, var(--atlas-safe-left)) max(0.5rem, var(--atlas-safe-right));
+  padding-bottom: var(--atlas-safe-bottom);
+}
+.atlas-transport-status { color: var(--color-ivory); font-size: 0.8rem; }
+.atlas-transport .full-orchestra-lock { flex: none; min-height: 44px; }

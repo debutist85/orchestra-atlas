@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Standalone map fixture</title>
+</head>
+<body>
+  <div id="map" style="position: relative; width: 360px; height: 260px"></div>
+  <script type="module">
+    import { createElement, StrictMode } from 'react'
+    import { createRoot } from 'react-dom/client'
+    import ProductionMap from '/src/features/orchestra-map/production/index.ts'
+
+    const root = createRoot(document.querySelector('#map'))
+    const activity = new Map([['violin', { active: true, intensity: 0.6, attack: 0.3 }]])
+    const fixture = window.mapFixture = { root, samples: 0, layouts: [] }
+    root.render(createElement(StrictMode, {}, createElement(ProductionMap, {
+      embedded: true,
+      safeInsets: { top: 24, right: 12, bottom: 8, left: 12 },
+      activitySource: () => {
+        fixture.samples++
+        return { activity, position: 0, playing: false, epoch: 0 }
+      },
+      onLayout: layout => fixture.layouts.push(layout),
+    })))
+  </script>
+</body>
+</html>

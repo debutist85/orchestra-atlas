@@ -1,18 +1,16 @@
-import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react'
 
 import { defaultPlayback, formatPlaybackTime } from './playback'
 import { listeningEngine } from './listening-engine'
-import { useListeningLoadStore } from '../../store/listening-load-store'
-import { usePlaybackStore } from '../../store/playback-store'
+import './playback-controls.css'
 
-export function PlaybackControls() {
-  const status = usePlaybackStore(state => state.status)
-  const hasStarted = usePlaybackStore(state => state.hasStarted)
-  const position = usePlaybackStore(state => state.position)
-  const duration = usePlaybackStore(state => state.duration)
-  const toggle = usePlaybackStore(state => state.toggle)
-  const seek = usePlaybackStore(state => state.seek)
-  const load = useListeningLoadStore()
+type PlaybackEngine = Pick<typeof listeningEngine,
+  'transportSnapshot' | 'subscribeTransport' | 'loadSnapshot' | 'subscribeLoad' | 'play' | 'pause' | 'seek' | 'pulseLevels'>
+
+export function PlaybackControls({ engine = listeningEngine, onRetry }: { engine?: PlaybackEngine; onRetry?: () => void } = {}) {
+  const { status, hasStarted, position, duration } = useSyncExternalStore(engine.subscribeTransport, engine.transportSnapshot)
+  const load = useSyncExternalStore(engine.subscribeLoad, engine.loadSnapshot)
+  const { seek } = engine
   const pulsesRef = useRef<HTMLDivElement>(null)
   const ready = load.status === 'ready'
   const playing = ready && status === 'playing'
@@ -51,7 +49,7 @@ export function PlaybackControls() {
     }
     const draw = () => {
       frame = requestAnimationFrame(draw)
-      const levels = listeningEngine.pulseLevels()
+      const levels = engine.pulseLevels()
       for (let index = 0; index < bars.length; index++) {
         // Tailwind's scale-y-* utility sets the CSS `scale` property, not a
         // `transform: scaleY(...)` function — the two compose independently
@@ -75,7 +73,7 @@ export function PlaybackControls() {
       cancelAnimationFrame(frame)
       reset()
     }
-  }, [playing])
+  }, [engine, playing])
 
   // Rendering the toggle/pulses immediately but the scrubber only once ready
   // shifted the transport layout the moment loading finished. Wait for a
@@ -87,7 +85,11 @@ export function PlaybackControls() {
     <fieldset className="playback box-border w-[min(100%,29rem)] max-w-full [@container_atlas-canvas_(max-width:600px)]:w-full gap-[0.55rem] px-1 [@container_atlas-canvas_(max-width:600px)]:gap-1 [@container_atlas-canvas_(max-width:600px)]:px-0 m-0 grid min-w-0 grid-cols-[48px_max-content_minmax(0,1fr)_max-content_auto] items-center border-0">
       <legend className="sr-only">Playback</legend>
       {load.status === 'error' ? (
-        <output className="col-span-full grid gap-[0.28rem] min-w-[7rem] text-[0.72rem] tracking-[0.04em] text-mist uppercase">Recording unavailable</output>
+        <div className="col-span-full flex min-h-11 items-center gap-3 text-[0.72rem] tracking-[0.04em] text-mist uppercase">
+          <output role="status">Recording unavailable</output>
+          {onRetry && <button type="button" className="pointer-events-auto min-h-11 px-2 focus-visible:outline-focus"
+            onClick={onRetry}>Retry</button>}
+        </div>
       ) : (
         <>
           <button
@@ -96,7 +98,7 @@ export function PlaybackControls() {
               'playback__toggle pointer-events-auto grid size-12 min-h-0 min-w-12 place-items-center box-border rounded-full border-0 bg-transparent p-0 text-control-label tracking-control text-text-control uppercase whitespace-nowrap cursor-pointer transition-colors duration-200 ease-in-out disabled:cursor-default disabled:text-text-secondary enabled:hover:text-white enabled:hover:bg-white/12 focus-visible:outline-none focus-visible:shadow-[0_0_0_var(--focus-ring-width)_var(--color-focus)]',
               !hasStarted && 'playback__toggle--inviting',
             ].filter(Boolean).join(' ')}
-            onClick={toggle}
+            onClick={playing ? engine.pause : engine.play}
             aria-label={playing ? 'Pause' : 'Play'}
           >
             {playing

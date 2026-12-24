@@ -1,22 +1,23 @@
+import { connectListeningEngine } from '../../app/listening-policy'
 import { landscapeSizingDefaults, type LandscapeSizing } from '../orchestra-map/art-direction/landscape-sizing'
 import { useExperienceStore } from '../../store/experience-store'
 import { instrumentExperience } from '../instrument-explorer/content/explorable-instruments'
 import definitionsFile from '../orchestra-map/art-direction/definitions.json'
 import { readDefinitions, resolveComposition, targetKey, type Definitions, type PreviewProfile } from '../orchestra-map/art-direction/model'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { useNavigationStore, navigateTo } from '../../store/navigation-store'
 import { connectNavigationRoute } from '../../store/navigation-route'
 import { useListeningLoadStore } from '../../store/listening-load-store'
 import { FullOrchestraLock } from '../listening/FullOrchestraLock'
 import { PlaybackControls } from '../listening/PlaybackControls'
-import { listeningEngine } from '../listening/listening-engine'
+import { listeningEngine } from '../listening'
 import { OrchestraMap } from '../orchestra-map'
 import { compositionDefaults, compositionRects, type CompositionFrame, type FocusDiagnostics, type Rect } from '../orchestra-map/utils/composition'
 import { back, sameNavigation } from '../orchestra-map/utils/navigation'
 import { CompositionGuides, CompositionTuner } from './CompositionDebug'
 import ExploreScreen from './ExploreScreen'
 import { PersonalEnsemble } from './PersonalEnsemble'
-import { loadEnsemble, saveEnsemble, updateEnsemble, type EnsembleEntry } from './ensemble'
+import { createEnsembleController, type EnsembleEntry } from '../orchestra-map/ensemble/ensemble'
 import { connectMapActivity } from './map-activity'
 import { landscapeFramingDefaults, PORTRAIT_MEDIA_QUERY, type LandscapeFraming } from './cinematic-viewport'
 import '../listening/playback-controls.css'
@@ -51,7 +52,8 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
     wasExploring.current = Boolean(experience)
   }, [experience])
   const loadStatus = useListeningLoadStore(state => state.status)
-  const [ensemble, setEnsemble] = useState(loadEnsemble)
+  const [ensembleController] = useState(createEnsembleController)
+  const ensemble = useSyncExternalStore(ensembleController.subscribe, ensembleController.getSnapshot)
   const [exiting, setExiting] = useState<EnsembleEntry[]>([])
   const [settings, setSettings] = useState(compositionDefaults)
   const [guides, setGuides] = useState(false)
@@ -68,8 +70,7 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
   const pinnedEntry = ensemble.find(entry => sameNavigation(entry.group, navigation))
 
   useLayoutEffect(() => connectNavigationRoute(), [])
-  useEffect(() => listeningEngine.connect(), [])
-  useEffect(() => { saveEnsemble(ensemble) }, [ensemble])
+  useEffect(() => connectListeningEngine(listeningEngine), [])
 
   useLayoutEffect(() => {
     const stageElement = stage.current!
@@ -140,14 +141,14 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
               onTogglePin={navigation.level !== 'orchestra' ? () => {
                 if (pinnedEntry) setExiting(entries => [...entries, pinnedEntry])
                 else setExiting(entries => entries.filter(entry => !sameNavigation(entry.group, navigation)))
-                setEnsemble(entries => updateEnsemble(entries, navigation, !pinnedEntry))
+                ensembleController.setPinned(navigation, !pinnedEntry)
               } : undefined} />
             {import.meta.env.DEV && onPreviewFrame && <div hidden data-editor-layout={JSON.stringify({
               stage: rects.stage, safe: rects.safe, focus: rects.padded, available: rects.available,
               ensemble: rects.ensemble, playback: { x: 0, y: height - playbackHeight, width, height: playbackHeight },
             })} />}
             {ready && (reserved || exiting.length > 0) && <PersonalEnsemble entries={ensemble} exiting={exiting}
-              style={zoneStyle(rects.ensemble)} onExplore={navigateTo} />}
+              style={zoneStyle(rects.ensemble)} onExplore={navigateTo} onRemove={group => ensembleController.setPinned(group, false)} />}
           </div>
           {experience && <ExploreScreen key={experience.instrumentId} experience={experience} />}
         </div>
