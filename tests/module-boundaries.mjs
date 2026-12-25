@@ -18,7 +18,7 @@ function resolveImport(source, specifier) {
     .find(candidate => files.has(candidate))
 }
 
-function checkDependency(source, specifier) {
+function checkDependency(source, specifier, lazyImport = false) {
   const isAudio = source.startsWith('src/modules/audio-engine/')
   if (!specifier.startsWith('.') && !specifier.startsWith('/src/')) {
     if (isAudio) assert.ok(specifier === 'zustand/vanilla', `${source} imports ${specifier}`)
@@ -35,8 +35,15 @@ function checkDependency(source, specifier) {
   if (source.startsWith('src/lib/model-inspector/')) {
     assert.match(resolved, /^src\/(lib|shared)\//, source)
   }
+  if (!source.startsWith('src/dev/') && resolved.startsWith('src/dev/')) {
+    assert.ok(lazyImport && source === 'src/app/App.tsx' && resolved === 'src/dev/DevelopmentApp.tsx',
+      `${source} reaches development implementation ${resolved}`)
+  }
+  if (!source.startsWith('src/dev/') && !source.startsWith('src/modules/orchestra-map/legacy/')) {
+    assert.ok(!resolved.startsWith('src/modules/orchestra-map/legacy/'),
+      `${source} reaches the legacy Map development preview ${resolved}`)
+  }
   if (source.startsWith('src/modules/')) {
-    assert.ok(!resolved.startsWith('src/dev/'), `${source} reaches development UI`)
     if (resolved.startsWith('src/app/')) {
       assert.ok(moduleAppCompatibility.has(resolved), `${source} imports shell implementation ${resolved}`)
     }
@@ -55,8 +62,18 @@ for (const source of sources) {
       binding.slice(1, binding.lastIndexOf('}')).split(',').filter(name => name.trim()).every(name => name.trim().startsWith('type ')))
     if (target && !typeOnly && /\.tsx?$/.test(target)) edges.push(target)
   }
-  for (const [, , specifier] of content.matchAll(lazyImports)) checkDependency(source, specifier)
+  for (const [, , specifier] of content.matchAll(lazyImports)) checkDependency(source, specifier, true)
+  if (source === 'src/app/App.tsx') {
+    assert.match(content, /import\.meta\.env\.DEV\s*\?\s*lazy\(\(\)\s*=>\s*import\(['"]\.\.\/dev\/DevelopmentApp['"]\)\)\s*:\s*null/)
+  }
   valueEdges.set(source, edges)
+}
+
+for (const file of files) {
+  if (!file.endsWith('.css')) continue
+  for (const [, specifier] of readFileSync(file, 'utf8').matchAll(/@import\s+["']([^"']+)["']/g)) {
+    checkDependency(file, specifier)
+  }
 }
 
 const visiting = new Set()

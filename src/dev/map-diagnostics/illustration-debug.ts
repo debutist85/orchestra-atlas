@@ -1,4 +1,4 @@
-import type { bindIllustrations } from '../illustrations/illustrations'
+import type { bindIllustrations } from '../../modules/orchestra-map/illustrations/illustrations'
 import './illustration-debug.css'
 
 const sizes = (bytes: number) => `${(bytes / 1024 ** 2).toFixed(1)} MiB`

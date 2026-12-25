@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 
-import type { OrchestraInstrument } from '../../../domain/orchestra'
-import type { CameraReadout, DebugBridge } from './debug-bridge'
+import type { OrchestraInstrument } from '../../domain/orchestra'
+import type { CameraReadout, InspectorDiagnosticBridge } from '../../modules/instrument-inspector/diagnostic-attachment'
 import { LightingControls } from './LightingControls'
 import { ModelPoseControls } from './ModelPoseControls'
 
-type Props = { instrumentId: OrchestraInstrument; rotation: readonly [number, number, number]; bridge: DebugBridge }
+type Props = { instrumentId: OrchestraInstrument; rotation: readonly [number, number, number]; bridge: InspectorDiagnosticBridge }
 
 const fixed = (values: readonly number[]) => values.map(n => n.toFixed(4)).join(', ')
 const degrees = (radians: number) => THREE.MathUtils.radToDeg(radians).toFixed(1)

@@ -1,9 +1,9 @@
 import { createStore } from 'zustand/vanilla'
 
-import type { OrchestraInstrument } from '../../../domain/orchestra'
-import type { Vec3 } from './anatomy-camera'
-import { configuredHotspots, nextHotspotId, parseHotspotConfig, serializeHotspots, type Hotspot } from './hotspots'
-import { modelAssetPath } from './explorable-instruments'
+import type { OrchestraInstrument } from '../../domain/orchestra'
+import type { Vec3 } from '../../modules/instrument-inspector/content/anatomy-camera'
+import { configuredHotspots, nextHotspotId, parseHotspotConfig, serializeHotspots, type Hotspot } from '../../modules/instrument-inspector/content/hotspots'
+import { modelAssetPath } from '../../modules/instrument-inspector/content/explorable-instruments'
 
 // The hotspots of whichever instrument the explorer is showing — read by
 // InstrumentModel.tsx (markers, camera focus, and the focused note's title and

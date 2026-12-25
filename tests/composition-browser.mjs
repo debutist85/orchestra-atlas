@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 let child, directory, browser, page, targetId
+const productionIsolation = process.argv.includes('--production-isolation')
 const stage45DevRoutes = process.argv.includes('--stage-45-dev-routes')
 const captionChoreography = process.argv.includes('--caption-choreography')
 const captionFailure = process.argv.includes('--caption-load-failure')
@@ -81,7 +82,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -106,7 +107,7 @@ try {
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 
   const until = async (expression, message) => {
-    for (let attempt = 0; attempt < (stage65Inspector || inspectorHotkeys || captionTween || captionChoreography || inspectorSymmetry || inspectorPosition || simplifiedHotspots || hotspotComposition || unifiedCalibration || hotspotEditorSmoke ? 250 : 75); attempt++) {
+    for (let attempt = 0; attempt < (stage65Inspector || inspectorHotkeys || captionTween || captionChoreography || inspectorSymmetry || inspectorPosition || simplifiedHotspots || hotspotComposition || unifiedCalibration || hotspotEditorSmoke || productionIsolation ? 250 : 75); attempt++) {
       const value = await evaluate(expression).catch(error => {
         if (stage65Inspector && /context|navigat/i.test(error.message)) return undefined
         throw error
@@ -721,7 +722,7 @@ try {
 
     const inwardZoom = await evaluate(`(async () => {
       const { frameMap } = await import('/src/modules/orchestra-map/composition/framing.ts');
-      const { calibrationExport, calibrationPose } = await import('/src/modules/orchestra-map/diagnostics/camera-calibration.ts');
+      const { calibrationExport, calibrationPose } = await import('/src/dev/map-diagnostics/camera-calibration.ts');
       const { createOrchestraPositions } = await import('/src/modules/orchestra-map/rendering/seating.ts');
       const { orchestraSceneConfig } = await import('/src/modules/orchestra-map/config.ts');
       const { groupBounds } = await import('/src/modules/orchestra-map/composition/composition.ts');
@@ -763,7 +764,96 @@ try {
       }
     }
     console.log('Passed the two-line percussion captions in landscape and portrait.')
+  } else if (productionIsolation) {
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4177'
+    const switching = process.env.ATLAS_SWITCH_BUILD === '1'
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['*.m4a*', '*.mp3*', '*.opus*', '*.wav*', '*.ogg*'] })
+    await installAudioFixture()
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const keys = {
+        'orchestra-atlas.camera-calibration.v1': { orchestra: { landscape: { camera: { x: .23, y: .61, zoom: .8 } } }, families: {}, instruments: {} },
+        'atlas.inspector-composition-editor.v1': { draft: { timpani: { landscape: { model: { rotation: [8, 24, 0], scale: .2 } } } } },
+        'atlas.hotspot-composition-editor.v1': { version: 1, draft: { timpani: { 'hotspot-1': { landscape: { position: [-.8, .8] } } } } },
+        'atlas.composition-editor.v1': {},
+        'orchestra-atlas:hotspot-draft:timpani:3d/timpani/timpani.glb': { hotspots: [] }
+      };
+      const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
+      const remove = Storage.prototype.removeItem;
+      if (!sessionStorage.isolationSeeded) {
+        for (const [key, value] of Object.entries(keys)) set.call(localStorage, key, JSON.stringify(value));
+        sessionStorage.isolationSeeded = '1';
+      }
+      window.calibrationAccess = [];
+      window.checkDraftBytes = () => Object.entries(keys).every(([key, value]) => get.call(localStorage, key) === JSON.stringify(value));
+      for (const [name, method] of [['getItem', get], ['setItem', set], ['removeItem', remove]]) {
+        Storage.prototype[name] = function (key, ...args) {
+          if (Object.hasOwn(keys, key)) window.calibrationAccess.push([name, key]);
+          return method.call(this, key, ...args);
+        };
+      }
+      window.keyListeners = 0;
+      const listen = EventTarget.prototype.addEventListener;
+      EventTarget.prototype.addEventListener = function (type, ...args) {
+        if (type === 'keydown') window.keyListeners++;
+        return listen.call(this, type, ...args);
+      };
+    ` })
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+    const key = value => evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${value}', bubbles: true }))`)
+    const noEditor = () => evaluate("!document.querySelector('[data-calibration-layer], .map-camera-calibration, .inspector-calibration, .instrument-explore__debug, .map-debug-ui')")
+    await page.send('Page.navigate', { url: origin + (process.env.ATLAS_STARTUP_ONLY ? '/' : '/dev/activity-review?composition-editor&audio-engine&standalone-map&instrument-inspector&style-preview&debug=true&forceQuality=2') })
+    await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production fallback did not mount')
+    const startup = await evaluate(`({
+      scripts: performance.getEntriesByType('resource').filter(entry => /\\.js(?:\\?|$)/.test(entry.name)).length,
+      styles: performance.getEntriesByType('resource').filter(entry => /\\.css(?:\\?|$)/.test(entry.name)).length,
+      keyListeners: window.keyListeners
+    })`)
+    console.log('Production startup request sample', JSON.stringify(startup))
+    if (!process.env.ATLAS_STARTUP_ONLY) {
+      for (const shortcut of ['c', 'p', 'd', 'h', 'i', 'm', 'u', 'r', 'e']) await key(shortcut)
+      assert.equal(await noEditor(), true)
+      await goTo('/percussion')
+      await until("document.querySelector('.map-composition-content h1')?.textContent === 'Percussions'", 'Production family navigation failed')
+      await goTo('/percussion/timpani')
+      const pin = "document.querySelector('button[aria-label^=\"Pin Timpani\"]')"
+      await until(`Boolean(${pin})`, 'Instrument pin did not appear')
+      await evaluate(`(${pin}).click()`)
+      await until("Boolean(document.querySelector('.atlas-ensemble [aria-label=\"Explore Timpani\"]'))", 'Pinned instrument did not appear')
+      await page.send('Page.reload')
+      await until("Boolean(document.querySelector('.atlas-ensemble [aria-label=\"Explore Timpani\"]'))", 'Pinned instrument did not survive reload')
+      const inspect = "document.querySelector('.map-composition-content [aria-label=\"Explore Timpani\"]')"
+      await until(`Boolean(${inspect}) && !${inspect}.closest('[inert]')`, 'Production Inspect action unavailable')
+      await evaluate(`(${inspect}).click()`)
+      await until("Boolean(document.querySelector('.atlas-miniature-return') && document.querySelector('.instrument-anchor[aria-label=Pedal]'))", 'Production model did not settle')
+      await key('c')
+      await evaluate("document.querySelector('.instrument-anchor[aria-label=Pedal]').click()")
+      await until("document.querySelector('.instrument-anatomy-label h3')?.textContent === 'Pedal'", 'Production hotspot unavailable')
+      assert.equal(await noEditor(), true)
+      assert.deepEqual(await evaluate('window.calibrationAccess'), [])
+      assert.equal(await evaluate('window.checkDraftBytes()'), true)
+      await key('Escape')
+      await until("Boolean(document.querySelector('.atlas-miniature-return:not([inert])'))", 'Production hotspot did not dismiss')
+      await evaluate("document.querySelector('.atlas-miniature-return').click()")
+      await until("location.pathname === '/percussion/timpani' && Boolean(document.querySelector('button[aria-label^=\"Pin Timpani\"][aria-pressed=true]'))", 'Production Map return failed')
+      await evaluate(`(${pin}).click()`)
+      await until("!document.querySelector('.atlas-ensemble [aria-label=\"Explore Timpani\"]')", 'Production ensemble removal failed')
+      assert.equal(await evaluate("performance.getEntriesByType('resource').some(entry => /\\/(?:src\\/dev|dev\\/).*\\.(?:js|css|tsx?)/.test(new URL(entry.name).pathname))"), false)
+      assert.deepEqual(await evaluate('window.calibrationAccess'), [])
+      if (switching) {
+        await evaluate("fetch('/__atlas_switch?target=dev')")
+        await page.send('Page.navigate', { url: origin + '/' })
+        await until("Boolean(document.querySelector('.map-camera-calibration'))", 'Development calibration did not load at the same origin')
+        await key('c')
+        await until("document.querySelector('[data-camera-readout]')?.textContent.includes('x 0.230')", 'Development did not restore the seeded Map draft')
+        assert.equal(await evaluate('window.checkDraftBytes()'), true)
+        assert.ok(await evaluate("window.calibrationAccess.some(([operation, key]) => operation === 'getItem' && key === 'orchestra-atlas.camera-calibration.v1')"))
+      }
+      console.log('Verified production routes, disabled shortcuts, untouched drafts, ensemble persistence, hotspot and return.')
+    }
   } else if (stage45DevRoutes) {
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['*.m4a*', '*.opus*', '*.mp3*', '*.wav*', '*.ogg*'] })
     for (const [path, heading] of [
       ['/?style-preview', 'Style foundations'],
       ['/dev/liquid-orb', 'Liquid light · Filled nodes'],
@@ -773,7 +863,18 @@ try {
       await until(`document.querySelector('h1')?.textContent === ${JSON.stringify(heading)}`, `Development route did not mount: ${path}`)
       assert.equal(await evaluate("Boolean(document.querySelector('.production-orchestra-map'))"), false)
     }
+    for (const [path, ready] of [
+      ['/?composition-editor', "document.querySelector('.composition-workspace') && document.querySelector('iframe')"],
+      ['/?standalone-map', "document.querySelector('.production-orchestra-map canvas')"],
+      ['/?audio-engine', "document.querySelector('h1')?.textContent === 'Audio Engine'"],
+      ['/?instrument-inspector&debug=true', "document.querySelector('select')"],
+      ['/examples/model-inspector/', "document.querySelector('#viewer') && document.querySelector('#load')"],
+    ]) {
+      await page.send('Page.navigate', { url: 'http://127.0.0.1:4174' + path })
+      await until(`Boolean(${ready})`, `Development tool did not mount: ${path}`)
+    }
     console.log('Relocated style preview, Liquid Orb study and activity review mounted at their existing URLs.')
+    console.log('Illustration workspace, standalone Map, Audio Lab, Inspector Lab and generic model example mounted.')
   } else if (captionFailure) {
     const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
     await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
@@ -1515,8 +1616,9 @@ try {
     await activateHotspot()
     assert.deepEqual(await evaluate(`${hot}.landscape.camera`), target)
     await page.send('Page.reload')
-    await until("Boolean(document.querySelector('.instrument-anchor[aria-label=Pedal]'))", 'Reload did not restore Inspector')
+    await until("Boolean(document.querySelector('.instrument-anchor[aria-label=Pedal]:not([inert])') && document.querySelector('.atlas-miniature-return'))", 'Reload did not restore Inspector')
     await key('c')
+    await context('inspector')
     await activateHotspot()
     assert.deepEqual(await evaluate(`${hot}.landscape.camera`), target)
     await until(`document.querySelector('.instrument-explore__spotlight').style.background === ${JSON.stringify(savedSpotlight)}`,
@@ -2024,10 +2126,10 @@ try {
       await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
       await until(`(() => {
         const canvas = window.savedCanvas.getBoundingClientRect();
-        const guide = document.querySelectorAll('.production-orchestra-map__guides rect')[1];
-        const frameBottom = Number(guide.getAttribute('y')) + Number(guide.getAttribute('height'));
+        const path = document.querySelector('[data-playback-outline]').getAttribute('d');
+        const playbackTop = Number(path?.split(' ')[1]?.split('H')[0] ?? NaN);
         return canvas.width === ${width} && canvas.height === ${height} &&
-          Math.abs(frameBottom - ${footer}.getBoundingClientRect().top) < 1;
+          Math.abs(playbackTop - ${footer}.getBoundingClientRect().top) < 1;
       })()`, 'Playback reservation did not align after resize')
     }
     assert.equal(await evaluate(`${footer} === window.savedFooter && ${toggle} === window.savedToggle`), true)

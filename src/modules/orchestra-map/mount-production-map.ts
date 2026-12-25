@@ -1,11 +1,9 @@
 import { navigateTo } from './navigation/navigation-store'
 import { orchestraSceneConfig } from './config'
-import { back } from './navigation/navigation'
-import { navigationPath } from './navigation/navigation-path'
 import type { Rect } from './composition/composition'
 import type { OrchestraScene } from './rendering/OrchestraScene'
 import { bindCompositionContent } from './CompositionContent'
-import { bindFramingGuides, bindUIPlaceholders } from './diagnostics/debug-overlay'
+import { attachMapDiagnostics } from './diagnostic-attachment'
 import { bindIllustrations } from './illustrations/illustrations'
 import { bindExploreTransition } from './explore-transition'
 import { anchorPoint } from './art-direction/typography'
@@ -43,14 +41,8 @@ export function mountProductionMap({
   const dispose = () => {
     for (const release of resources.splice(0).reverse()) release()
   }
-  void import('./rendering/OrchestraScene').then(async ({ OrchestraScene }) => {
-    const [tools, hitDebugTools, illustrationDebugTools, performanceTools] = import.meta.env.DEV && calibration
-      ? await Promise.all([import('./diagnostics/camera-calibration'), import('./diagnostics/hit-region-debug'), import('./diagnostics/illustration-debug'), import('./diagnostics/navigation-performance')]) : []
+  void import('./rendering/OrchestraScene').then(({ OrchestraScene }) => {
     if (cancelled) return
-    const session = tools && calibration ? tools.createCalibrationSession(message => {
-      calibration?.querySelector('[data-camera-persistence]')?.replaceChildren(message)
-    }) : undefined
-    if (session) resources.push(() => session.dispose())
     const scene = new OrchestraScene(host, config, false, undefined, navigateTo,
       undefined, undefined, undefined, undefined, undefined, true)
     resources.push(() => scene.dispose())
@@ -58,25 +50,16 @@ export function mountProductionMap({
     resources.push(() => mounted(null))
     const illustrations = bindIllustrations(artwork)
     resources.push(() => illustrations.dispose())
-    const monitor = import.meta.env.DEV && artwork?.parentElement
-      ? performanceTools?.bindNavigationPerformance(artwork.parentElement, settings => {
-        const map = artwork?.parentElement
-        if (!map) return
-        map.dataset.auditIllustrations = settings.illustrations
-        map.toggleAttribute('data-audit-no-masks', !settings.masks)
-        map.toggleAttribute('data-audit-no-tint', !settings.tint)
-        map.toggleAttribute('data-audit-no-captions', !settings.captions)
-        illustrations.setIsolation(settings)
-        scene.setMapRenderIsolation(settings.bloom, settings.idle)
-      }, illustrations.setObserver, listener => {
-        scene.setMapCadenceObserver(listener)
-        illustrations.setCadenceObserver(listener)
-      }, illustrations.setExperiment) : undefined
-    if (monitor) resources.push(() => monitor.dispose())
     scene.setMapIllustrationIntent(illustrations.intent)
     const block = bindCompositionContent(content, () => scene.refreshMapCaptionFrame(), ensemble, exploration, onCaption)
     resources.push(() => block.dispose())
     scene.setMapCaptionMeasurement(block.measure)
+    let exploring = false
+    const diagnostics = import.meta.env.DEV ? attachMapDiagnostics({
+      root, host, content, calibration, guides, placeholders, scene, illustrations,
+      isExploring: () => exploring, invalidateCaption: block.invalidate, registerCalibration,
+    }) : undefined
+    if (import.meta.env.DEV && diagnostics) resources.push(() => diagnostics.dispose())
     const heading = title
     let opacity = heading.hidden ? 0 : 1
     let fromOpacity = opacity
@@ -147,13 +130,8 @@ export function mountProductionMap({
         heading.style.opacity = String(opacity)
         heading.hidden = opacity === 0
       }
-      if (import.meta.env.DEV && monitor?.enabled) {
-        const start = performance.now()
-        illustrations.draw(frame, position, travelProgress)
-        const captionStart = performance.now()
-        block.draw(frame, position, travelProgress)
-        const end = performance.now()
-        monitor.record(navigationPath(frame.navigation), travelProgress, end, captionStart - start, end - captionStart)
+      if (import.meta.env.DEV && diagnostics) {
+        diagnostics.draw(frame, position, travelProgress, illustrations.draw, block.draw)
       } else {
         illustrations.draw(frame, position, travelProgress)
         block.draw(frame, position, travelProgress)
@@ -161,7 +139,6 @@ export function mountProductionMap({
     })
     const transition = bindExploreTransition(root, host, captions, explorer, ensembleHost, scene)
     resources.push(() => transition.dispose())
-    let exploring = false
     let handoff = 0
     let focusFrame = 0
     resources.push(() => cancelAnimationFrame(focusFrame))
@@ -201,13 +178,9 @@ export function mountProductionMap({
         transition.transition(false, instant, onSettled)
       }
     }
-    let controls: ReturnType<NonNullable<typeof tools>['bindCameraCalibration']> | undefined
     const view: ProductionRouteView = {
       beforeSelection(navigation, previous) {
-        if (import.meta.env.DEV && monitor) {
-          monitor.navigate(navigationPath(previous), navigationPath(navigation), monitor.recording ? illustrations.readiness(navigation) : null)
-        }
-        controls?.beforeNavigation()
+        if (import.meta.env.DEV) diagnostics?.beforeSelection(navigation, previous)
       },
       selection: navigation => scene.setNavigation(navigation),
       experience: showExperience,
@@ -221,61 +194,7 @@ export function mountProductionMap({
         view.selection(next)
       }))
     }
-    let onKey: ((event: KeyboardEvent) => void) | undefined
-    let showCalibrationGuides: ((active: boolean) => void) | undefined
-    const hitDebug = import.meta.env.DEV ? hitDebugTools?.bindHitRegionDebug(host, scene, config) : undefined
-    const illustrationDebug = import.meta.env.DEV && artwork?.parentElement
-      ? illustrationDebugTools?.bindIllustrationDebug(artwork.parentElement, illustrations) : undefined
-    if (hitDebug) resources.push(() => hitDebug.dispose())
-    if (illustrationDebug) resources.push(() => illustrationDebug.dispose())
-    if (import.meta.env.DEV && guides && placeholders) {
-      const overlay = guides
-      const ui = placeholders
-      const draw = bindFramingGuides(overlay)
-      const drawUI = bindUIPlaceholders(ui)
-      let guidesOn = false
-      let calibrating = false
-      const updateDebug = () => {
-        const showGuides = guidesOn || calibrating
-        const showUI = !ui.hasAttribute('data-hidden')
-        overlay.toggleAttribute('data-hidden', !showGuides)
-        scene.setMapDebug(showGuides || showUI ? (frame, position) => {
-          if (showGuides) draw(frame, position)
-          if (showUI) drawUI(frame)
-        } : undefined)
-      }
-      showCalibrationGuides = active => { calibrating = active; updateDebug() }
-      onKey = event => {
-        if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return
-        if (event.key === 'Escape' && !event.defaultPrevented && !exploring) navigateTo(back(mapSelection.getSnapshot()))
-        const key = event.key.toLowerCase()
-        if ((key === 'h' || key === 'i' || key === 'm') && !event.defaultPrevented && !exploring) {
-          if (!(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) {
-            if (key === 'h') hitDebug?.toggle()
-            else if (key === 'i') illustrationDebug?.toggle()
-            else monitor?.toggle()
-          }
-          return
-        }
-        if (event.defaultPrevented || (key !== 'd' && key !== 'u')) return
-        if (key === 'd') guidesOn = !guidesOn
-        else ui.toggleAttribute('data-hidden')
-        updateDebug()
-      }
-      window.addEventListener('keydown', onKey)
-      const listener = onKey
-      resources.push(() => window.removeEventListener('keydown', listener))
-    }
-    if (tools && session && calibration) {
-      controls = tools.bindCameraCalibration(scene, host, calibration, session, content, block.invalidate, showCalibrationGuides, Boolean(registerCalibration))
-    }
-    if (controls) {
-      registerCalibration?.(controls)
-      resources.push(() => {
-        registerCalibration?.(null)
-        controls?.dispose()
-      })
-    }
+
   }).catch(() => {
     dispose()
     if (!cancelled) failed()

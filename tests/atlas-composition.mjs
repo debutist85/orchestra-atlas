@@ -241,7 +241,7 @@ try {
     }
   }
   const { calibrationPose, calibrationExport } =
-    await server.ssrLoadModule('/src/modules/orchestra-map/diagnostics/camera-calibration.ts')
+    await server.ssrLoadModule('/src/dev/map-diagnostics/camera-calibration.ts')
   const calibrationTarget = { level: 'instrument', familyId: 'brass', instrumentId: 'horn' }
   const hornNodes = nodesForTarget(nodes, calibrationTarget)
   const hornBounds = groupBounds(hornNodes)
@@ -258,7 +258,7 @@ try {
     applied.position.forEach((value, i) => assert.ok(Math.abs(value - [preview.x, preview.y, preview.z][i]) < 1e-8))
     assert.equal(calibrationExport(frame, { ...adjustment, x: -1 }), undefined)
   }
-  const { mergeCameraOverrides } = await server.ssrLoadModule('/src/modules/orchestra-map/diagnostics/calibration-session.ts')
+  const { mergeCameraOverrides } = await server.ssrLoadModule('/src/dev/map-diagnostics/calibration-session.ts')
   const { originalMapCompositions } = await server.ssrLoadModule('/src/modules/orchestra-map/composition/compositions.ts')
   const original = structuredClone(originalMapCompositions())
   const effective = mergeCameraOverrides({ orchestra: {}, families: {}, instruments: {

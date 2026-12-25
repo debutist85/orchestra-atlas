@@ -2,14 +2,15 @@ import { createContext, useContext, useState } from 'react'
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 
+import type { Hotspot } from './content/hotspots'
 import { createAnatomyStore } from './anatomy/anatomy-store'
-import { createHotspotStore } from './content/hotspot-store'
 import type { InspectorGeometry, InspectorHandle, InspectorLayout, InspectorMediaIntent } from './inspector-contract'
 
 export function createInspectorSession(
   layout: InspectorLayout,
   presented: boolean,
   exiting: boolean,
+  hotspots: readonly Hotspot[] = [],
 ) {
   type GeometryReader = () => Omit<InspectorGeometry, 'selectedPartId'>
   let focusProgress = 0
@@ -22,10 +23,12 @@ export function createInspectorSession(
   let hotspotInteraction: HotspotInteraction = {}
   let emitMedia: ((intent: InspectorMediaIntent) => void) | undefined
   return {
-    setHotspotInteraction(next: HotspotInteraction) { hotspotInteraction = next },
-    getHotspotInteraction: () => hotspotInteraction,
+    hotspots,
+    ...(import.meta.env.DEV && {
+      setHotspotInteraction(next: HotspotInteraction) { hotspotInteraction = next },
+      getHotspotInteraction: () => hotspotInteraction,
+    }),
     anatomyStore: createAnatomyStore(),
-    hotspotStore: createHotspotStore(),
     layoutStore: createStore(() => ({ ...layout, exploreSettled: presented, exiting })),
     setSettledListener(listener: typeof onViewSettled) { onViewSettled = listener },
     setOverviewListener(listener: typeof onOverviewSettled) { onOverviewSettled = listener },
@@ -59,10 +62,6 @@ export function useInspectorSession() {
 
 export function useAnatomyStore<T>(selector: (state: ReturnType<ReturnType<typeof createAnatomyStore>['getState']>) => T) {
   return useStore(useInspectorSession().anatomyStore, selector)
-}
-
-export function useHotspotStore<T>(selector: (state: ReturnType<ReturnType<typeof createHotspotStore>['getState']>) => T) {
-  return useStore(useInspectorSession().hotspotStore, selector)
 }
 
 export function createMediaActivity(kind: InspectorMediaIntent['kind'], emit: (intent: InspectorMediaIntent) => void) {

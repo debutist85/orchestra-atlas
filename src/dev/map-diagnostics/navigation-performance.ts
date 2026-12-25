@@ -1,7 +1,8 @@
+import type { MapCadenceObserver } from '../../modules/orchestra-map/diagnostic-attachment'
 import './navigation-performance.css'
 import { gsap } from 'gsap'
-import type { ArtworkMode, bindIllustrations, IllustrationExperiment, IllustrationIsolation } from '../illustrations/illustrations'
-import type { IllustrationPreparationEvent } from '../illustrations/illustration-assets'
+import type { ArtworkMode, bindIllustrations, IllustrationExperiment, IllustrationIsolation } from '../../modules/orchestra-map/illustrations/illustrations'
+import type { IllustrationPreparationEvent } from '../../modules/orchestra-map/illustrations/illustration-assets'
 
 type Readiness = ReturnType<ReturnType<typeof bindIllustrations>['readiness']>
 type Isolation = IllustrationIsolation & {
@@ -26,7 +27,7 @@ const switches: [Exclude<keyof Isolation, 'illustrations' | 'artworkMode'>, stri
 
 const cadenceKinds = ['cameraPoseChanges', 'sceneRenders', 'webglSubmissions', 'illustrationTransforms'] as const
 type CadenceKind = typeof cadenceKinds[number]
-export type MapCadenceObserver = (kind: CadenceKind, drawCalls?: number) => void
+
 type CadenceEvent = { kind: CadenceKind; timeMs: number; drawCalls?: number }
 const timerToleranceMs = 1
 

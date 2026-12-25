@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 
 export async function verifyHotspots(server) {
   const { parseHotspotConfig, serializeHotspots, hotspotCameraPreset, hotspotIdError, nextHotspotId, roundVec3, configuredHotspots } = await server.ssrLoadModule('/src/modules/instrument-inspector/content/hotspots.ts')
-  const { createHotspotStore } = await server.ssrLoadModule('/src/modules/instrument-inspector/content/hotspot-store.ts')
+  const { createHotspotStore } = await server.ssrLoadModule('/src/dev/inspector-diagnostics/hotspot-store.ts')
   const useHotspotStore = createHotspotStore()
 
   const landscape = { target: [0, 0.1, 0], position: [0, 0.1, 0.4] }

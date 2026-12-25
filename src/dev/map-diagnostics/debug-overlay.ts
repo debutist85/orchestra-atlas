@@ -1,9 +1,9 @@
 import type { Vector3 } from 'three'
-import type { MapFrame } from '../composition/framing'
-import type { Rect } from '../composition/composition'
-import { rectUnion } from '../art-direction/typography'
-import { fitProtectedComposition, inside, overlaps, protectedRects } from '../composition/protected-framing'
-import { mapComposition } from '../composition/compositions'
+import type { MapFrame } from '../../modules/orchestra-map/composition/framing'
+import type { Rect } from '../../modules/orchestra-map/composition/composition'
+import { rectUnion } from '../../modules/orchestra-map/art-direction/typography'
+import { fitProtectedComposition, inside, overlaps, protectedRects } from '../../modules/orchestra-map/composition/protected-framing'
+import { mapComposition } from '../../modules/orchestra-map/composition/compositions'
 
 export function bindFramingGuides(svg: SVGSVGElement) {
   const [viewport, virtual, safe, selection, ensemble, mirror] = svg.querySelectorAll('rect')

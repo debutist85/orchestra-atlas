@@ -38,13 +38,13 @@ export const excerptCatalog: Record<string, ExcerptDefinition> = {
   'beethoven-7th-2nd': {
     id: 'beethoven-7th-2nd',
     title: 'Beethoven 7 II',
-    stemDirectory: 'public/audio/beethoven-7th-2nd/stems/raw',
-    opusDirectory: 'public/audio/beethoven-7th-2nd/stems/opus',
+    stemDirectory: import.meta.env?.PROD ? '' : 'public/audio/beethoven-7th-2nd/stems/raw',
+    opusDirectory: import.meta.env?.PROD ? undefined : 'public/audio/beethoven-7th-2nd/stems/opus',
     chunkDirectory: 'public/audio/beethoven-7th-2nd/stems/chunks',
     fullOrchestraFile: 'full_orchestra.wav',
     activityUrl: 'audio/beethoven-7th-2nd/activity/beethoven-7th-2nd.json',
     activityOutput: 'public/audio/beethoven-7th-2nd/activity/beethoven-7th-2nd.json',
-    localActivityUrl: 'audio/beethoven-7th-2nd/activity/beethoven-7th-2nd_legacy.json',
+    localActivityUrl: import.meta.env?.PROD ? undefined : 'audio/beethoven-7th-2nd/activity/beethoven-7th-2nd_legacy.json',
     gainActivityUrl: 'audio/beethoven-7th-2nd/activity/beethoven-7th-2nd.gain.runtime.json',
     visualActivityUrl: 'audio/beethoven-7th-2nd/activity/beethoven-7th-2nd.runtime.json',
     stems: {

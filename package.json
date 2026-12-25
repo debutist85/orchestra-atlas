@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build",
     "build:pre-tinted": "tsc -b && vite build --mode pre-tinted --outDir reports/assets/tinted-illustrations/build",
     "lint": "oxlint",
-    "test": "node tests/listening-runtime.mjs && node tests/listening-state.mjs",
+    "test": "npm run test:isolation && node tests/listening-runtime.mjs && node tests/listening-state.mjs",
     "test:composition": "node tests/atlas-composition.mjs",
     "test:composition:browser": "node tests/composition-browser.mjs",
     "test:map:gpu": "node tests/node-layering-browser.mjs",
@@ -29,7 +29,8 @@
     "audio:chunks": "node scripts/chunk-opus.mjs",
     "images:resize": "node scripts/resize-instrument-art.mjs",
     "preview": "vite preview",
-    "images:optimize": "node scripts/optimize-illustrations.mjs"
+    "images:optimize": "node scripts/optimize-illustrations.mjs",
+    "test:isolation": "node tests/module-boundaries.mjs && node tests/production-isolation.mjs"
   },
   "dependencies": {
     "gsap": "^3.15.0",

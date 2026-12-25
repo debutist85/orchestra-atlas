@@ -1,11 +1,11 @@
-import { calibrationKey } from '../../../shared/utilities/calibration-key'
-import { mapComposition } from '../composition/compositions'
-import { contentProjection } from '../composition/protected-framing'
+import { calibrationKey } from '../../shared/utilities/calibration-key'
+import { mapComposition } from '../../modules/orchestra-map/composition/compositions'
+import { contentProjection } from '../../modules/orchestra-map/composition/protected-framing'
 import './camera-calibration.css'
 import type { Vector3 } from 'three'
-import type { OrchestraScene } from '../rendering/OrchestraScene'
-import type { MapFrame } from '../composition/framing'
-import { navigationPath } from '../navigation/navigation-path'
+import type { OrchestraScene } from '../../modules/orchestra-map/rendering/OrchestraScene'
+import type { MapFrame } from '../../modules/orchestra-map/composition/framing'
+import { navigationPath } from '../../modules/orchestra-map/navigation/navigation-path'
 
 import { createCalibrationSession, type Adjustment } from './calibration-session'
 

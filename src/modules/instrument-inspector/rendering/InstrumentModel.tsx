@@ -1,19 +1,18 @@
 import { hotspotCompositionFor, type HotspotComposition } from '../composition/hotspot-compositions'
 import { placeHotspotDescription } from '../composition/hotspot-placement'
 import { inspectorFrame, inspectorModelFrame } from '../composition/frame'
-import { useAnatomyStore, useHotspotStore, useInspectorSession } from '../inspector-session'
+import { useAnatomyStore, useInspectorSession } from '../inspector-session'
 import { createObjectBounds } from '../../../lib/spatial-layout'
 import { createOrbitEnvelope } from '../../../lib/spatial-layout/orbit-envelope'
 import { useEffect, useId, useRef, useState } from 'react'
 import * as THREE from 'three'
 
 import { anatomyCameraPreset, type CameraPreset } from '../content/anatomy-camera'
-import { hotspotCameraPreset, roundVec3 } from '../content/hotspots'
+import { hotspotCameraPreset } from '../content/hotspots'
 import { anatomyDescription, anatomyLabel } from '../content/instrument-anatomy'
 import type { OrchestraInstrument } from '../../../domain/orchestra'
 import { instrumentExplorerConfig, explorerLayout } from '../config'
-import { createDebugBridge, explorerDebugEnabled } from '../diagnostics/debug-bridge'
-import { InstrumentDebugPanel } from '../diagnostics/InstrumentDebugPanel'
+import { inspectorDiagnostics } from '../diagnostic-attachment'
 import type { InstrumentViewSignal } from '../instrument-view'
 import { createCanvasGestures, pickModelPoint } from '../scene/canvas-gestures'
 import { createInstrumentStage } from '../scene/instrument-stage'
@@ -90,7 +89,7 @@ function RotateRingArrow({ path, gradient }: { path: string; gradient: string })
 
 export function InstrumentModel({ instrumentId, name, url, rotation, initialCamera, view, onEmptyCanvasClick, onReady, onError, allowZoom }: Props) {
   const session = useInspectorSession()
-  const { anatomyStore, hotspotStore, layoutStore } = session
+  const { anatomyStore, layoutStore, hotspots } = session
   const hostRef = useRef<HTMLDivElement>(null)
   const modelOutline = useRef<SVGRectElement>(null)
   const modelCenter = useRef<SVGPathElement>(null)
@@ -128,19 +127,18 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
   // where it passes behind; placed, shown and hidden with the rest.
   const rotateHintBackRef = useRef<HTMLDivElement>(null)
   const selectAnatomyPart = useAnatomyStore(state => state.selectAnatomyPart)
-  const [debug] = useState(explorerDebugEnabled)
-  const [debugBridge] = useState(createDebugBridge)
-  const editingHotspotId = useHotspotStore(state => state.editingId)
-  useEffect(() => {
-    hotspotStore.getState().load(instrumentId)
-  }, [hotspotStore, instrumentId])
+  const diagnostics = import.meta.env.DEV ? inspectorDiagnostics() : undefined
+  const [debugBridge] = useState(() => import.meta.env.DEV && diagnostics
+    && new URLSearchParams(location.search).get('debug') === 'true' ? diagnostics.createBridge() : undefined)
+  const debug = import.meta.env.DEV && Boolean(debugBridge)
+  const DebugPanel = diagnostics?.Panel
 
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
     const inspectorRoot = host.closest<HTMLElement>('.instrument-explore') ?? host
     function partNote(partId: string) {
-      const hotspot = hotspotStore.getState().hotspots.find(item => item.id === partId)
+      const hotspot = hotspots.find(item => item.id === partId)
       if (hotspot) return { title: hotspot.title || hotspot.id, description: hotspot.description }
       return { title: anatomyLabel(partId) ?? '', description: anatomyDescription(partId) ?? '' }
     }
@@ -247,7 +245,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         return inspectorModelFrame(width, height, readSafeArea(), footerInset)
       },
       compositionFor: (marker, orientation) => {
-        const hotspot = marker.hotspot ? hotspotStore.getState().hotspots.find(candidate => candidate.id === marker.id) : undefined
+        const hotspot = marker.hotspot ? hotspots.find(candidate => candidate.id === marker.id) : undefined
         const legacy = hotspot ? hotspotCameraPreset(hotspot, orientation) : anatomyCameraPreset(marker.id, orientation)
         const exact = hotspot ? hotspot.view?.[orientation] : anatomyCameraPreset(marker.id, orientation, false)
         const layout = layoutStore.getState()
@@ -351,7 +349,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         view.setZoomed(descriptionZoomed(view.getZoomed(), camera.position.distanceTo(controls.target) / framedDistance))
       }
       view.set(controls.getAzimuthalAngle(), controls.getPolarAngle())
-      if (debug) {
+      if (import.meta.env.DEV && debugBridge) {
         debugBridge.publishCamera({
           target: controls.target.toArray(),
           position: camera.position.toArray(),
@@ -476,7 +474,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       if (focus.focusedPartId()) controls.enabled = Boolean(orbitCommit) || debug
     }
     if (import.meta.env.DEV) {
-      session.setHotspotInteraction({
+      session.setHotspotInteraction?.({
         setHotspotOrbit,
         refreshHotspotPreview() {
           focus.reframe(true)
@@ -812,7 +810,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     })
     const syncHotspots = () => {
       if (!model) return
-      markers.syncHotspots(hotspotStore.getState().hotspots)
+      markers.syncHotspots(hotspots)
       // A focused hotspot that was deleted (or renamed) in the editor has
       // nothing left to focus on.
       const focusedPartId = focus.focusedPartId()
@@ -821,27 +819,8 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         .map(({ id, label, hotspot }) => ({ id, label, hotspot })))
       stage.requestRender()
     }
-    const unsubscribeHotspots = hotspotStore.subscribe((state, previous) => {
-      if (state.hotspots !== previous.hotspots) syncHotspots()
-    })
-
     const disposeGestures = createCanvasGestures(renderer.domElement, {
-      // Debug-mode hotspot placement / reposition.
-      onTap: event => {
-        const { placement, editingId, add, update, setPlacement } = hotspotStore.getState()
-        if (!debug || placement === 'off' || !model) return false
-        const hit = pickModelPoint(event, renderer.domElement, camera, model)
-        if (!hit) return false
-        // Stored relative to the model root, so the runtime rotation and
-        // re-centering applied at load don't leak into the saved data.
-        const position = roundVec3(model.worldToLocal(hit.clone()).toArray())
-        if (placement === 'add') add(position)
-        else if (editingId) {
-          update(editingId, { position })
-          setPlacement('off')
-        }
-        return true
-      },
+      onTap: () => false,
       onClick: event => {
         if (focus.focusedPartId() !== null) {
           anatomyStore.getState().returnToInstrument()
@@ -856,7 +835,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       },
     })
 
-    const detachDebug = debugBridge.attach({
+    const detachDebug = import.meta.env.DEV ? debugBridge?.attach({
       applyLighting: stage.setLighting,
       setModelRotation: pose => {
         if (!model) return
@@ -869,15 +848,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         }
         framing.reframe()
       },
-      // Re-applies focus even when this part is already selected (the store
-      // wouldn't change, so its subscription wouldn't fire) — e.g. to check
-      // a hotspot view that was just re-captured.
-      previewPart: id => {
-        const anatomy = anatomyStore.getState()
-        if (anatomy.selectedPartId === id) focus.apply(id, false)
-        else anatomy.selectAnatomyPart(id)
-      },
-    })
+    }) : undefined
 
     // Re-frame when the typography recomposes the stage (label size,
     // orientation, model aspect) — unless a focused part owns the camera.
@@ -967,7 +938,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     return () => {
       disposed = true
       unregisterGeometry()
-      if (import.meta.env.DEV) session.setHotspotInteraction({})
+      if (import.meta.env.DEV) session.setHotspotInteraction?.({})
       session.setOverviewReset(undefined)
       if (hiddenAnchors) hiddenAnchors.hidden = false
       hiddenAnchors = null
@@ -989,16 +960,15 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       unsubscribeSettle()
       noteObserver.disconnect()
       unsubscribeAnatomy()
-      unsubscribeHotspots()
       unsubscribeView()
-      detachDebug()
+      if (import.meta.env.DEV) detachDebug?.()
       disposeGestures()
       modelPositionDrag?.dispose()
       focus.dispose()
       model?.removeFromParent()
       stage.dispose()
     }
-  }, [allowZoom, anatomyStore, debug, debugBridge, hotspotStore, initialCamera, instrumentId, layoutStore, onEmptyCanvasClick, onError, onReady, rotation, session, url, view])
+  }, [allowZoom, anatomyStore, debug, debugBridge, hotspots, initialCamera, instrumentId, layoutStore, onEmptyCanvasClick, onError, onReady, rotation, session, url, view])
 
   return <div ref={hostRef} className="instrument-explore__model-canvas relative isolate block size-full">
     {import.meta.env.DEV && <svg className="pointer-events-none absolute inset-0 z-[3] size-full" aria-hidden="true">
@@ -1025,11 +995,9 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
             className={[
               'instrument-anchor pointer-events-auto invisible absolute top-0 left-0 m-0 flex size-[44px] items-center justify-center border-0 bg-transparent p-0 opacity-100 cursor-pointer focus-visible:rounded-full focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-[3px]',
               anchor.id === selectedPartId && 'instrument-anchor--selected',
-              debug && anchor.hotspot && anchor.id === editingHotspotId && 'instrument-anchor--editing',
             ].filter(Boolean).join(' ')}
             aria-label={anchor.label}
             onClick={() => {
-              if (debug && anchor.hotspot) hotspotStore.getState().setEditing(anchor.id)
               selectAnatomyPart(anchor.id)
             }}
           >
@@ -1062,6 +1030,6 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       <button ref={anatomyReturn} type="button" className="instrument-anatomy-return sr-only focus-visible:not-sr-only"
         onClick={() => anatomyStore.getState().returnToInstrument()}>Return to instrument overview</button>
     </div>
-    {debug && <InstrumentDebugPanel instrumentId={instrumentId} rotation={rotation} bridge={debugBridge} />}
+    {import.meta.env.DEV && debugBridge && DebugPanel && <DebugPanel instrumentId={instrumentId} rotation={rotation} bridge={debugBridge} />}
   </div>
 }

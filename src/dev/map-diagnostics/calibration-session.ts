@@ -1,5 +1,5 @@
-import type { NavigationState } from '../navigation/navigation'
-import { originalMapCompositions, setDevelopmentCameraResolver, type CompositionVariant, type ContentPosition } from '../composition/compositions'
+import type { NavigationState } from '../../modules/orchestra-map/navigation/navigation'
+import { originalMapCompositions, setDevelopmentCameraResolver, type CompositionVariant, type ContentPosition } from '../../modules/orchestra-map/composition/compositions'
 
 export type Adjustment = { x: number; y: number; zoom: number }
 type Variants = Partial<Record<CompositionVariant, { camera?: Adjustment; content?: ContentPosition }>>

@@ -8,7 +8,7 @@ import { anchorPoint, rectUnion, textElements, type CompositionElement, type Tex
 import { localArtwork, suppressionEllipses } from '../art-direction/render'
 import { compositionDefaults, actionButtonDiameter, minimumActionTarget, compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type Rect } from '../composition/composition'
 import * as THREE from 'three'
-import type { MapCadenceObserver } from '../diagnostics/navigation-performance'
+import type { MapCadenceObserver } from '../diagnostic-attachment'
 import { gsap } from 'gsap'
 import { labelCornerFor, layoutEntities, pickEntityNearMarks, union, type EntityLayout } from '../utils/entity-layout'
 import { layoutOrchestraFamilyLabels } from '../utils/orchestra-family-label-layout'
@@ -232,10 +232,10 @@ export class OrchestraScene {
   // See ADAPTIVE_* constants above. #qualityStep only ever increases within a
   // session (reset on reload) — forceQuality lets any device preview a step
   // without a real struggling machine to measure on.
-  #qualityStep: 0 | 1 | 2 = (() => {
+  #qualityStep: 0 | 1 | 2 = import.meta.env.DEV ? (() => {
     const forced = Number(new URLSearchParams(window.location.search).get('forceQuality'))
     return forced === 1 || forced === 2 ? forced : 0
-  })()
+  })() : 0
   #adaptiveFrameMs = 0
   #adaptiveFrameCount = 0
   readonly #pointerClient = new THREE.Vector2()
@@ -329,7 +329,7 @@ export class OrchestraScene {
     this.#composition = composition
     this.#container = container
     this.#config = config
-    this.#debug = debug
+    this.#debug = import.meta.env.DEV && debug
     this.#onHoveredSectionsChange = onHoveredSectionsChange
     this.#onNavigate = onNavigate
     this.#onLabelPosition = onLabelPosition
@@ -408,7 +408,7 @@ export class OrchestraScene {
 
   update(config: OrchestraSceneConfig, debug: boolean) {
     this.#config = config
-    this.#debug = debug
+    this.#debug = import.meta.env.DEV && debug
     this.#rebuild()
     this.#resize()
   }
@@ -635,12 +635,12 @@ export class OrchestraScene {
       this.#floor.setVisible(!this.#experienceOverview)
       this.#group.add(this.#floor.group)
     }
-    if (config.showNodeNumbers) {
+    if (import.meta.env.DEV && config.showNodeNumbers) {
       // Number in stable polar-grid order, independent of camera position or preset scale.
       positions.forEach((node, index) => {
         if (node.visible === false) return
         const element = document.createElement('span')
-        element.className = 'absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none select-none text-[11px] leading-none font-semibold text-white tabular-nums [text-shadow:0_1px_2px_#000,0_0_3px_#000]'
+        element.className = 'map-node-debug-label map-node-debug-label--number'
         element.textContent = String(index + 1)
         element.dataset.nodeId = node.id
         element.setAttribute('aria-label', `Node ${index + 1}: ${node.sectionName}, ${node.id}`)
@@ -724,7 +724,7 @@ export class OrchestraScene {
         marker.frustumCulled = false
         this.#orbBloomGroup.add(marker)
       }
-      if (this.#debug) {
+      if (import.meta.env.DEV && this.#debug) {
         const bounds = new THREE.Box3()
         nodes.forEach((node) => {
           const center = new THREE.Vector3(...node.position)
@@ -733,7 +733,7 @@ export class OrchestraScene {
         })
         this.#group.add(new THREE.Box3Helper(bounds, new THREE.Color(color)))
         const element = document.createElement('span')
-        element.className = 'absolute -translate-x-1/2 -translate-y-1/2 pointer-events-none whitespace-nowrap text-[clamp(8px,1.1cqw,12px)] tracking-[0.16em] text-[#c5c6c9] uppercase'
+        element.className = 'map-node-debug-label map-node-debug-label--section'
         element.textContent = nodes[0].sectionName
         this.#container.append(element)
         const position = bounds.getCenter(new THREE.Vector3())
@@ -741,7 +741,7 @@ export class OrchestraScene {
         this.#labels.push({ element, position })
       }
     }
-    if (this.#debug) {
+    if (import.meta.env.DEV && this.#debug) {
       if (config.polarGrid.showGuides) {
         const grid = config.polarGrid
         const outer = grid.innerRadius + (grid.ringCount - 1) * grid.radialSpacing
@@ -784,7 +784,7 @@ export class OrchestraScene {
     this.#camera.position.copy(target).add(new THREE.Vector3(...config.camera.position))
     this.#camera.up.set(0, 1, 0)
     this.#camera.lookAt(target)
-    if (this.#debug) {
+    if (import.meta.env.DEV && this.#debug) {
       this.#controls = new OrbitControls(this.#camera, this.#renderer.domElement)
       this.#controls.target.copy(target)
       this.#controls.enableDamping = false
@@ -1469,7 +1469,7 @@ export class OrchestraScene {
   }
 
   refreshMapConstraints() {
-    if (this.#disposed || this.#mapCalibration || this.#experienceOverview) return
+    if (this.#disposed || (import.meta.env.DEV && this.#mapCalibration) || this.#experienceOverview) return
     if (this.#motion.traveling) {
       this.#mapConstraintsPending = true
       return
@@ -1480,7 +1480,7 @@ export class OrchestraScene {
   }
 
   refreshMapCaptionFrame() {
-    if (this.#disposed || this.#mapCalibration || !this.#mapFrame?.protectedFit) return
+    if (this.#disposed || (import.meta.env.DEV && this.#mapCalibration) || !this.#mapFrame?.protectedFit) return
     this.#motion.finish()
     this.#applyResizedFocus(this.#resizedWidth, this.#resizedHeight)
     this.#scheduleFrame()
@@ -1532,6 +1532,7 @@ export class OrchestraScene {
   }
 
   setMapDebug(draw?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void) {
+    if (!import.meta.env.DEV) return
     this.#mapDebug = draw
     if (draw && this.#mapFrame) draw(this.#mapFrame, this.#camera.position)
   }
@@ -1589,7 +1590,7 @@ export class OrchestraScene {
           Number.isFinite(playbackHeight) ? Math.max(0, playbackHeight) : undefined)
         if (this.#navigation.level !== 'orchestra') {
           frame.captionSize = this.#measureMapCaption?.(frame)
-          frame.protectedFit = !this.#mapCalibration
+          frame.protectedFit = !import.meta.env.DEV || !this.#mapCalibration
           if (frame.protectedFit) fitProtectedComposition(frame)
         }
         this.#mapFrame = frame
@@ -2540,7 +2541,7 @@ export class OrchestraScene {
     if (this.#mapOnly) {
       if (this.#mapFrame) {
         if (!this.#experienceOverview) this.#mapArtwork?.(this.#mapFrame, this.#camera.position, this.#travelProgress)
-        this.#mapDebug?.(this.#mapFrame, this.#camera.position)
+        if (import.meta.env.DEV) this.#mapDebug?.(this.#mapFrame, this.#camera.position)
         if (import.meta.env.DEV) this.#drawMapHitDebug(this.#mapFrame)
       }
     } else this.#layoutAnnotations()
@@ -2681,7 +2682,7 @@ export class OrchestraScene {
       this.#onLabelPosition?.(entity.id, entity.label.x + dx, entity.label.y + dy)
     }
     if (layoutChanged && this.#overlays.size) this.#placeOverlays(projectNode, this.#overlayLayout(origin, safeTop, safeBottom, width))
-    for (const label of this.#labels) {
+    if (import.meta.env.DEV) for (const label of this.#labels) {
       const point = this.#projectScratch.copy(label.position).project(this.#camera)
       label.element.style.left = `${(point.x + 1) * width / 2}px`
       label.element.style.top = `${(1 - point.y) * height / 2}px`

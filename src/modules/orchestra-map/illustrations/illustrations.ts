@@ -1,4 +1,4 @@
-import type { MapCadenceObserver } from '../diagnostics/navigation-performance'
+import type { MapCadenceObserver } from '../diagnostic-attachment'
 import type { Vector3 } from 'three'
 import { usesPublishedIllustrations } from '../../../shared/utilities/media-url'
 import { intrinsicArtworkStyle, tintMatrix } from '../art-direction/render'

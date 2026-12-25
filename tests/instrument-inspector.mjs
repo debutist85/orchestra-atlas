@@ -19,10 +19,7 @@ try {
   const left = createInspectorSession({ width: 800 }, true)
   const right = createInspectorSession({ width: 320 }, false)
   left.anatomyStore.getState().selectAnatomyPart('Anchor_Bow')
-  left.hotspotStore.getState().load('violin')
-  left.hotspotStore.getState().setPlacement('add')
   assert.equal(right.anatomyStore.getState().selectedPartId, null)
-  assert.equal(right.hotspotStore.getState().placement, 'off')
   assert.equal(right.layoutStore.getState().width, 320)
   assert.equal(right.layoutStore.getState().exploreSettled, false)
 

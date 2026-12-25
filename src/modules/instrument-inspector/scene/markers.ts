@@ -47,7 +47,7 @@ export function createMarkers(camera: THREE.Camera) {
       })
       visibility.setPoints(all())
     },
-    syncHotspots(hotspots: Hotspot[]) {
+    syncHotspots(hotspots: readonly Hotspot[]) {
       const root = model
       if (!root) return
       const ids = new Set(hotspots.map(hotspot => hotspot.id))

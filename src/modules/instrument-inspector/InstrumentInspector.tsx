@@ -2,6 +2,7 @@ import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, u
 
 import { InstrumentExplore } from './InstrumentExplore'
 import { anatomyDescription, anatomyLabel } from './content/instrument-anatomy'
+import { configuredHotspots } from './content/hotspots'
 import { instrumentExperienceFor } from './content/explorable-instruments'
 import type { InstrumentInspectorProps } from './inspector-contract'
 import { createInspectorSession, InspectorSessionContext } from './inspector-session'
@@ -14,8 +15,8 @@ function InstrumentSession({
 }: InstrumentInspectorProps & { retry: () => void }) {
   const experience = instrumentExperienceFor(instrumentId)
   const callbacks = useRef({ onStatus, onFirstFrame, onSelection, onMediaIntent })
-  const [session] = useState(() => createInspectorSession(layout, presented, exiting))
-  const { anatomyStore, layoutStore } = session
+  const [session] = useState(() => createInspectorSession(layout, presented, exiting, configuredHotspots(instrumentId)))
+  const { anatomyStore, layoutStore, hotspots } = session
   useLayoutEffect(() => {
     callbacks.current = { onStatus, onFirstFrame, onSelection, onMediaIntent }
     session.setFocusListener(onFocusProgress)
@@ -64,21 +65,21 @@ function InstrumentSession({
     getPartInformation() {
       const id = anatomyStore.getState().selectedPartId
       if (!id) return
-      const hotspot = session.hotspotStore.getState().hotspots.find(item => item.id === id)
+      const hotspot = hotspots.find(item => item.id === id)
       const title = hotspot?.title || anatomyLabel(id)
       if (title) return { title, description: hotspot?.description ?? anatomyDescription(id) ?? '' }
     },
     ...(import.meta.env.DEV && {
-      setHotspotOrbit: handler => session.getHotspotInteraction().setHotspotOrbit?.(handler),
-      refreshHotspotPreview: () => session.getHotspotInteraction().refreshHotspotPreview?.(),
-      offsetHotspotTarget: (pose, dx, dy) => session.getHotspotInteraction().offsetHotspotTarget?.(pose, dx, dy) ?? pose,
+      setHotspotOrbit: handler => session.getHotspotInteraction?.().setHotspotOrbit?.(handler),
+      refreshHotspotPreview: () => session.getHotspotInteraction?.().refreshHotspotPreview?.(),
+      offsetHotspotTarget: (pose, dx, dy) => session.getHotspotInteraction?.().offsetHotspotTarget?.(pose, dx, dy) ?? pose,
     }),
     getGeometry: () => ({
       ...session.getGeometry(),
       instrumentId,
       selectedPartId: anatomyStore.getState().selectedPartId,
     }),
-  }), [anatomyStore, experience, instrumentId, retry, session])
+  }), [anatomyStore, experience, hotspots, instrumentId, retry, session])
 
   return experience && <InspectorSessionContext.Provider value={session}>
     <InstrumentExplore experience={experience} layout={layout} allowZoom={allowZoom} externalPresentation={externalPresentation} onEmptyCanvasClick={onEmptyCanvasClick} onModelReady={ready} onModelError={fail} />

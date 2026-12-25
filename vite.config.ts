@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig, loadEnv } from 'vite'
@@ -31,7 +32,37 @@ export default defineConfig(({ mode, command }) => {
     // Only public URL settings and the local model switch belong in browser code.
     envPrefix: ['VITE_MEDIA_URL', 'VITE_ILLUSTRATION_URL', 'VITE_LOCAL_MODELS'],
     define: { __ATLAS_PACKAGED_TINTED_ARTWORK__: JSON.stringify(tintedArtwork) },
-    plugins: [react(), tailwindcss(), stageTint && {
+    plugins: [command === 'build' && {
+      name: 'isolate-production-assets',
+      enforce: 'pre',
+      transform(css, id) {
+        if (!id.endsWith('/src/shared/styles/global.css')) return
+        // Tailwind normally discovers templates throughout the checkout.
+        // Restrict production discovery to runtime source, excluding the old lab.
+        return css.replace('@import "tailwindcss";', [
+          '@import "tailwindcss" source(none);',
+          '@source "../../";',
+          '@source not "../../dev";',
+          '@source not "../../modules/orchestra-map/legacy";',
+        ].join('\n'))
+      },
+      writeBundle({ dir }) {
+        if (!dir) return
+        const publicSource = resolve('public')
+        if (resolve(dir) === publicSource || resolve(dir).startsWith(publicSource + '/')) return
+        // Public is also the local asset workspace. Only strip known authoring
+        // inputs and directory placeholders from the copied distribution.
+        for (const file of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+          if (file.isFile() && (file.name === '.gitkeep' || (file.name === 'beethoven-7th-2nd_legacy.json' && file.parentPath === join(dir, 'audio/beethoven-7th-2nd/activity')))) {
+            rmSync(join(file.parentPath, file.name))
+          }
+        }
+        const audio = resolve(dir, 'audio')
+        for (const entry of existsSync(audio) ? readdirSync(audio, { withFileTypes: true }) : []) {
+          if (entry.isDirectory()) rmSync(join(audio, entry.name, 'stems/raw'), { recursive: true, force: true })
+        }
+      },
+    }, react(), tailwindcss(), stageTint && {
       name: 'stage-pre-tinted-artwork',
       generateBundle() {
         for (const file of tintFiles) {
