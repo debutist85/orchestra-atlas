@@ -1,3 +1,5 @@
+import type { HotspotComposition } from './composition/hotspot-compositions'
+import type { CameraPreset } from './content/anatomy-camera'
 import type { InspectorComposition, InspectorProfile, ModelPosition } from './composition/definitions'
 import type { CssPixelRect, OrchestraInstrument } from '../../domain/orchestra'
 import type { Ref } from 'react'
@@ -12,6 +14,10 @@ export type InspectorLayout = {
   /** Development editor override. Production uses the authoritative definitions. */
   compositionPreview?: { profile: InspectorProfile; composition: InspectorComposition; reset: number; showModelOutline?: boolean; onOrbitCommit?: (model: InspectorComposition['model']) => void
     moveModel?: boolean; onModelPositionCommit?: (position: ModelPosition) => void }
+  /** In-memory composition override for the selected hotspot and profile. */
+  hotspotPreview?: { id: string; profile: InspectorProfile; composition: HotspotComposition }
+  /** Resolve development draft fields before entering the active hotspot. */
+  readHotspotDraft?: (instrumentId: OrchestraInstrument, id: string, profile: InspectorProfile) => HotspotComposition | undefined
   /** Settled miniature map rectangle in viewport (client) CSS pixels. */
   contextualMap?: CssPixelRect | null
   /** Overlay exclusion in Inspector stage CSS pixels. */
@@ -33,7 +39,27 @@ export type InspectorOverview = {
   fitMs?: number
 }
 
+type PixelPoint = { x: number; y: number }
+type Placement = { preferred: PixelPoint; resolved: PixelPoint }
+
+export type InspectorHotspotGeometry = {
+  ready: boolean
+  id: string
+  profile: InspectorProfile
+  viewport: { width: number; height: number }
+  frame: CssPixelRect
+  composition: HotspotComposition
+  offset: Placement
+  runtimeCamera: CameraPreset
+  canonicalCamera: CameraPreset
+  projectedAnchor?: PixelPoint
+  spotlight?: PixelPoint & { radius: number }
+  description?: { placement?: Placement; bounds: CssPixelRect; frame: CssPixelRect }
+}
+
 export type InspectorGeometry = {
+  instrumentId?: OrchestraInstrument
+  hotspot?: InspectorHotspotGeometry
   overview?: InspectorOverview
   /** Initial geometry and hotspot visibility are settled, independently of later orbit. */
   overviewReady?: boolean
@@ -74,6 +100,10 @@ export type InspectorHandle = {
   openPerformance(): void
   getPartInformation(): { title: string; description: string } | undefined
   getGeometry(): InspectorGeometry
+  /** Development attachment to the live camera. */
+  setHotspotOrbit?(onCommit?: (camera: CameraPreset) => void): void
+  refreshHotspotPreview?(): void
+  offsetHotspotTarget?(start: CameraPreset, dx: number, dy: number): CameraPreset
 }
 
 export type InstrumentInspectorProps = {
@@ -93,6 +123,7 @@ export type InstrumentInspectorProps = {
   onStatus?: (status: InspectorStatus) => void
   onEmptyCanvasClick?: () => void
   onFirstFrame?: () => void
+  onFocusProgress?: (progress: number) => void
   onSelection?: (partId: string | null) => void
   onMediaIntent?: (intent: InspectorMediaIntent) => void
 }

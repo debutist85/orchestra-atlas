@@ -3,6 +3,7 @@ import type { CameraPreset } from '../content/anatomy-camera'
 import type { InspectorLayout, InspectorOverview } from '../inspector-contract'
 import type { InstrumentStage } from '../scene/instrument-stage'
 import { fitOverview, framingFill, overviewVertices, resolveModelPosition } from './overview-fit'
+import { rotateCameraPose } from './hotspot-placement'
 import { inspectorModelFrame } from './frame'
 import { inspectorCompositionFor, type InspectorProfile, type ModelPosition } from './definitions'
 import type { OrchestraInstrument } from '../../../domain/orchestra'
@@ -110,13 +111,11 @@ export function createInspectorOverview(stage: InstrumentStage, model: Object3D,
       }
       return { ...current.composition.model, rotation: [degrees(angles.x), degrees(angles.y), degrees(angles.z)] as const, scale }
     },
-    transformPreset(preset: CameraPreset | undefined): CameraPreset | undefined {
-      if (!preset) return
-      return {
-        ...preset,
-        position: new Vector3(...preset.position).applyQuaternion(delta).toArray(),
-        target: new Vector3(...preset.target).applyQuaternion(delta).toArray(),
-      }
+    toRuntimeCamera(pose: CameraPreset) {
+      return rotateCameraPose(pose, delta)
+    },
+    toCanonicalCamera(pose: CameraPreset) {
+      return rotateCameraPose(pose, delta.clone().invert())
     },
   }
 }

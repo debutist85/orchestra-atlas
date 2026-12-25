@@ -14,8 +14,6 @@
   touch-action: none;
 }
 
-[data-calibration-target="caption"] button { pointer-events: none; }
-
 [data-calibration-target="caption"]:active { cursor: grabbing; }
 
 .inspector-calibration__status {
@@ -37,11 +35,10 @@
   outline: 1px solid #f4a8c6;
 }
 
-.inspector-calibration__tools {
-  display: flex;
-  gap: .65rem;
-  margin-bottom: .15rem;
+[data-hotspot-calibrating] .instrument-anatomy-label {
   pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
 }
-.inspector-calibration__tools button { min-width: 44px; min-height: 44px; }
-.inspector-calibration__tools [aria-pressed='true'] { text-decoration: underline; }
+[data-hotspot-guides] .instrument-anatomy-label { outline: 1px solid #f4a8c6; }
+[data-hotspot-calibrating] .instrument-anatomy-label:active { cursor: grabbing; }

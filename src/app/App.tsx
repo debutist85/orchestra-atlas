@@ -4,6 +4,9 @@ import { isActivityReview, isLiquidOrbPreview, isStylePreview } from './entry-mo
 
 const ProductionExperience = lazy(() => import('./ProductionExperience').then(module => ({ default: module.ProductionExperience })))
 
+const CalibrationExperience = import.meta.env.DEV
+  ? lazy(() => import('../dev/composition-editor/CalibrationExperience')) : null
+
 const InspectorLab = import.meta.env.DEV ? lazy(() => import('../dev/instrument-inspector/InspectorLab')) : null
 
 const AudioLab = import.meta.env.DEV ? lazy(() => import('../dev/audio-lab/AudioLab')) : null
@@ -44,5 +47,6 @@ export function App() {
   if (isStylePreview() && StylePreview) {
     return <Suspense fallback={<p role="status">Loading style preview</p>}><StylePreview /></Suspense>
   }
+  if (import.meta.env.DEV && CalibrationExperience) return <Suspense fallback={null}><CalibrationExperience /></Suspense>
   return <Suspense fallback={null}><ProductionExperience /></Suspense>
 }

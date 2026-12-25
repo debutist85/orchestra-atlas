@@ -10,7 +10,7 @@ import './production-map.css'
 
 export type ProductionMapHandle = { refreshActivity: () => void }
 
-export default function ProductionMap({ connectRoute, exploration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, embedded, ensemble: suppliedEnsemble, ensembleVisible = true, ref }: MapMountOptions & {
+export default function ProductionMap({ connectRoute, exploration, registerCalibration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, embedded, ensemble: suppliedEnsemble, ensembleVisible = true, ref }: MapMountOptions & {
   embedded?: boolean
   ensemble?: EnsembleController
   ensembleVisible?: boolean
@@ -52,14 +52,14 @@ export default function ProductionMap({ connectRoute, exploration, activitySourc
     calibration: calibration.current, content: content.current!, title: title.current!,
     artwork: artwork.current!, host: host.current!, placeholders: placeholders.current, guides: guides.current,
   }, {
-    connectRoute, exploration, ensemble, setExperience, onCaption,
+    connectRoute, exploration, registerCalibration, ensemble, setExperience, onCaption,
     onLayout: layout => inputs.current.onLayout?.(layout),
     mounted: next => {
       scene.current = next
       next?.setActivitySource(inputs.current.activitySource ?? null)
     },
     failed: () => setFailed(true),
-  }), [connectRoute, exploration, ensemble, onCaption])
+  }), [connectRoute, exploration, registerCalibration, ensemble, onCaption])
 
   const style = {
     ...safeInsets && Object.fromEntries(Object.entries(safeInsets)

@@ -16,6 +16,10 @@ const captionTween = process.argv.includes('--inspector-caption-tween')
 const inspectorCanvasBack = process.argv.includes('--inspector-canvas-back')
 const inspectorHotkeys = process.argv.includes('--inspector-hotkeys')
 const inspectorPosition = process.argv.includes('--inspector-model-position')
+const hotspotEditorSmoke = process.argv.includes('--hotspot-editor-smoke')
+const unifiedCalibration = process.argv.includes('--unified-calibration')
+const hotspotComposition = process.argv.includes('--hotspot-composition')
+const simplifiedHotspots = process.argv.includes('--simplified-hotspots')
 const inspectorSymmetry = process.argv.includes('--inspector-symmetry')
 const stage65Inspector = process.argv.includes('--stage-65-inspector')
 const stageFiveInspector = process.argv.includes('--stage-five-inspector')
@@ -77,7 +81,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -102,7 +106,7 @@ try {
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 
   const until = async (expression, message) => {
-    for (let attempt = 0; attempt < (stage65Inspector || inspectorHotkeys || captionTween || captionChoreography || inspectorSymmetry || inspectorPosition ? 250 : 75); attempt++) {
+    for (let attempt = 0; attempt < (stage65Inspector || inspectorHotkeys || captionTween || captionChoreography || inspectorSymmetry || inspectorPosition || simplifiedHotspots || hotspotComposition || unifiedCalibration || hotspotEditorSmoke ? 250 : 75); attempt++) {
       const value = await evaluate(expression).catch(error => {
         if (stage65Inspector && /context|navigat/i.test(error.message)) return undefined
         throw error
@@ -113,7 +117,9 @@ try {
     throw Error(message)
   }
 
-  const installAudioFixture = (failManifest = false) => page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+  const installAudioFixture = (failManifest = false, route = null) => page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      (() => {
+      if (${JSON.stringify(route)} !== null && location.pathname !== ${JSON.stringify(route)}) return
       window.fixtureClock = 0
       window.fixtureSources = []
       window.fixtureContexts = []
@@ -158,6 +164,7 @@ try {
         if (path.endsWith('.m4a')) return Promise.resolve(new Response(path, { headers: { 'content-type': 'audio/mp4' } }))
         return fetchNative(input, options)
       }
+      })()
     ` })
 
   const goTo = path => evaluate(`history.pushState(null, '', '${path}'); window.dispatchEvent(new PopStateEvent('popstate'))`)
@@ -1330,11 +1337,11 @@ try {
 
     await evaluate(`Array.from(document.querySelectorAll('.instrument-anchor')).find(marker =>
       getComputedStyle(marker).visibility === 'visible').click()`)
-    await until("Boolean(document.querySelector('.instrument-anchors--focused'))", 'A translated hotspot did not open anatomy focus')
+    await until("Boolean(document.querySelector('.production-experience[data-anatomy-focus]'))", 'A translated hotspot did not open anatomy focus')
     await key('Escape')
-    await until(`!document.querySelector('.instrument-anchors--focused') &&
+    await until(`!document.querySelector('.production-experience[data-anatomy-focus]') &&
       Math.abs(${outline}?.getBoundingClientRect().top - ${after.model.top}) < .1`, 'Anatomy Back did not restore the authored model position')
-    await evaluate("[...document.querySelectorAll('.inspector-calibration__tools button')].find(button => button.textContent === 'Move').click()")
+    await key('m')
     await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 })
     const touch = await choosePoint()
     assert.ok(touch)
@@ -1349,13 +1356,433 @@ try {
     assert.deepEqual(await evaluate(`(${draft}).portrait.model.position`), moved)
     await key('c')
     await until(`Boolean(${outline})`, 'Model guide unavailable after reload')
-    await until("Boolean(document.querySelector('.inspector-calibration__tools button'))", 'Calibration tools unavailable after reload')
-    await evaluate("[...document.querySelectorAll('.inspector-calibration__tools button')].find(button => button.textContent === 'Center model').click()")
+    await evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'M', shiftKey: true, bubbles: true }))")
     await until(`(${draft}).portrait.model.position?.every(value => value === 0)`, 'Center model did not clear the position')
     const centered = await geometry()
     assert.deepEqual(centered.draft.portrait, { ...before.draft.portrait, model: { ...before.draft.portrait.model, position: [0, 0] } })
     assert.deepEqual(centered.draft.landscape, before.draft.landscape)
     console.log('Passed independent live mouse and touch translation, fixed caption and model size, persistence, and Center model.')
+  } else if (unifiedCalibration) {
+    const { mkdir, writeFile } = await import('node:fs/promises')
+    const output = process.env.ATLAS_CALIBRATION_CAPTURE
+    if (output) await mkdir(output, { recursive: true })
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['*.m4a*', '*.mp3*', '*.opus*', '*.wav*', '*.ogg*'] })
+    await installAudioFixture()
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      window.downloaded = {};
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: async text => { window.copiedComposition = JSON.parse(text); }
+      } });
+      const click = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () {
+        if (this.download && this.href.startsWith('blob:')) {
+          const name = this.download;
+          fetch(this.href).then(response => response.json()).then(data => { window.downloaded[name] = data; });
+        } else click.call(this);
+      };
+      if (!sessionStorage.calibrationOpened) {
+        sessionStorage.calibrationOpened = 'true';
+        localStorage.setItem('atlas.inspector-composition-editor.v1', JSON.stringify({
+          draft: { timpani: { landscape: { model: { rotation: [8, 12, 0], scale: .86 }, caption: { position: [.68, .25] } } } }
+        }));
+      }`
+    })
+    const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+    const key = value => evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${value}', shiftKey: '${value}' === 'E', bubbles: true }))`)
+    const mouse = (type, x, y, modifiers = 0, properties = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, modifiers, ...properties })
+    const drag = async (x, y, dx, dy, modifiers = 0) => {
+      await mouse('mousePressed', x, y, modifiers, { button: 'left', clickCount: 1 })
+      await mouse('mouseMoved', x + dx / 2, y + dy / 2, modifiers, { buttons: 1 })
+      await mouse('mouseMoved', x + dx, y + dy, modifiers, { buttons: 1 })
+      await mouse('mouseReleased', x + dx, y + dy, modifiers, { button: 'left', clickCount: 1 })
+    }
+    const capture = async name => {
+      if (!output) return
+      const result = await page.send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(join(output, name + '.png'), Buffer.from(result.result.data, 'base64'))
+    }
+    const context = value => until(`document.querySelector('.production-experience')?.dataset.calibrationLayer === '${value}'`, `${value} calibration did not activate`)
+    const mapReadout = "document.querySelector('[data-camera-readout]')"
+    const mapDraft = "JSON.parse(localStorage.getItem('orchestra-atlas.camera-calibration.v1') ?? '{}')"
+    const inspectorDraft = "JSON.parse(localStorage.getItem('atlas.inspector-composition-editor.v1')).draft.timpani.landscape"
+    const hot = "JSON.parse(localStorage.getItem('atlas.hotspot-composition-editor.v1') ?? '{}').draft?.timpani?.['hotspot-1']"
+    const note = "document.querySelector('.instrument-anatomy-label')"
+    const activateHotspot = async () => {
+      await until("Boolean(document.querySelector('.instrument-anchor[aria-label=Pedal]'))", 'Timpani pedal missing')
+      await evaluate("document.querySelector('.instrument-anchor[aria-label=Pedal]').click()")
+      await context('hotspot')
+      await until("Boolean(document.querySelector('[data-hotspot-calibrating]'))", 'Hotspot gestures did not attach')
+    }
+    await size(1440, 900)
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' })
+    await until(`Boolean(${mapReadout}) && Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))`, 'Map did not load')
+    await until("Boolean(document.querySelector('.full-orchestra-lock'))", 'Synthetic recording did not load')
+    await evaluate(`document.querySelector('.full-orchestra-lock').click()
+      window.savedTransport = document.querySelector('.atlas-transport')
+      window.savedTransport.querySelector('.playback__toggle').click()`)
+    await until("window.fixtureSources.some(source => source.buffer.id.includes('/full_orchestra/'))", 'Synthetic orchestra bed did not start')
+    await evaluate("window.bed = window.fixtureSources.find(source => source.buffer.id.includes('/full_orchestra/')); window.fixtureClock = 3")
+    await key('c')
+    await context('map')
+    await until(`${mapReadout}.textContent.includes('Full orchestra')`, 'Map calibration did not settle')
+    await drag(560, 480, 36, 24)
+    await until(`${mapDraft}.orchestra?.landscape?.camera`, 'Orchestra draft did not persist')
+    await capture('map-calibration')
+    await goTo('/percussion')
+    await until(`${mapReadout}.textContent.includes('/percussion ·')`, 'Family calibration did not follow navigation')
+    await drag(560, 480, -28, 21)
+    await until(`${mapDraft}.families?.percussion?.landscape?.camera`, 'Family draft did not persist')
+    await goTo('/percussion/timpani')
+    await until(`${mapReadout}.textContent.includes('/percussion/timpani')`, 'Instrument calibration did not follow navigation')
+    await drag(560, 480, 20, -16)
+    await until(`${mapDraft}.instruments?.timpani?.landscape?.camera`, 'Map instrument draft did not persist')
+    const inspect = "document.querySelector('.production-map-caption-slot button[aria-label=\"Explore Timpani\"]')"
+    await until(`Boolean(${inspect}) && !${inspect}.closest('[inert]')`, 'Explore Timpani action did not settle')
+    await evaluate(`(${inspect}).click()`)
+    await context('inspector')
+    await until("Boolean(document.querySelector('[data-inspector-model-outline][width]'))", 'Overview calibration did not survive navigation')
+    await drag(710, 425, 42, 0)
+    await until(`${inspectorDraft}.model.rotation[1] !== 12`, 'Overview rotation was not captured')
+    await mouse('mouseWheel', 710, 425, 0, { deltaX: 0, deltaY: 210 })
+    await until(`${inspectorDraft}.model.scale !== .86`, 'Overview scale was not captured')
+    await drag(710, 425, 48, 16, 8)
+    await until(`${inspectorDraft}.model.position?.[0] !== undefined`, 'Overview shift was not captured')
+    const captionPoint = await until(`(() => {
+      const title = document.querySelector('[data-calibration-target=caption] h1');
+      if (!title) return;
+      const rect = title.getBoundingClientRect();
+      const x = rect.left + rect.width * .5, y = rect.top + rect.height * .5;
+      if (title.contains(document.elementFromPoint(x,y))) return { x, y };
+    })()`, 'Overview caption does not receive pointer input')
+    await drag(captionPoint.x, captionPoint.y, -40, 35)
+    await until(`${inspectorDraft}.caption.position[0] !== .68`, 'Overview caption was not captured')
+    await capture('inspector-calibration')
+    await activateHotspot()
+    assert.equal(await evaluate(`${hot}`), undefined)
+    await drag(710, 425, 30, 12)
+    await until(`${hot}?.landscape?.camera`, 'Hotspot orbit did not persist')
+    const orbit = await evaluate(`${hot}.landscape.camera`)
+    await mouse('mouseWheel', 710, 425, 0, { deltaX: 0, deltaY: 180 })
+    await until(`JSON.stringify(${hot}.landscape.camera.position) !== ${JSON.stringify(JSON.stringify(orbit.position))}`, 'Hotspot zoom did not persist')
+    const zoom = await evaluate(`${hot}.landscape.camera`)
+    const direction = camera => camera.position.map((v, i) => v - camera.target[i])
+    const normalized = v => { const length = Math.hypot(...v); return v.map(item => item / length) }
+    const a = normalized(direction(orbit)), b = normalized(direction(zoom))
+    assert.ok(a.every((v, i) => Math.abs(v - b[i]) < 1e-8), 'Zoom changed camera direction')
+    await drag(710, 425, 25, -12, 1)
+    await until(`JSON.stringify(${hot}.landscape.camera.target) !== ${JSON.stringify(JSON.stringify(zoom.target))}`, 'Hotspot target did not persist')
+    const target = await evaluate(`${hot}.landscape.camera`)
+    assert.ok(target.position.every((v, i) => Math.abs(v - zoom.position[i]) < 1e-8), 'Target drag moved camera eye')
+    await drag(710, 425, 50, 20, 8)
+    await until(`${hot}.landscape.position`, 'Hotspot offset did not persist')
+    assert.deepEqual(await evaluate(`${hot}.landscape.camera`), target, 'Shift drag changed the canonical camera')
+    const box = await evaluate(`${note}.getBoundingClientRect().toJSON()`)
+    await drag(box.left + 30, box.top + 10, 90, -70)
+    await until(`${hot}.landscape.description?.position`, 'Description drag did not persist')
+    assert.deepEqual(await evaluate(`${hot}.landscape.camera`), target, 'Description drag changed the canonical camera')
+    const savedSpotlight = await evaluate("document.querySelector('.instrument-explore__spotlight').style.background")
+    await key('e')
+    await until("window.copiedComposition?.timpani?.['hotspot-1']?.landscape?.camera", 'Copy did not emit the current composition')
+    assert.deepEqual(await evaluate("window.copiedComposition.timpani['hotspot-1'].landscape.camera"), target)
+    await capture('hotspot-landscape-calibration')
+    await key('p')
+    await until("!document.querySelector('[data-hotspot-calibrating]') && !document.querySelector('.inspector-calibration__status')", 'Preview did not suspend hotspot editing')
+    await key('p')
+    await until("Boolean(document.querySelector('[data-hotspot-calibrating]'))", 'Returning from preview did not restore editing')
+    await size(390, 844)
+    await until("document.querySelector('.inspector-calibration__status')?.textContent.includes('portrait') && Boolean(document.querySelector('[data-hotspot-calibrating]'))", 'Portrait hotspot context did not settle')
+    const portraitNote = await evaluate(`${note}.getBoundingClientRect().toJSON()`)
+    await drag(portraitNote.left + 10, portraitNote.top + 8, 0, -55)
+    await until(`${hot}.portrait?.description`, 'Portrait description did not persist')
+    assert.equal(await evaluate(`${hot}.portrait.camera`), undefined)
+    await capture('hotspot-portrait-calibration')
+    await key('E')
+    await until("window.downloaded['hotspot-compositions.json']?.timpani?.['hotspot-1']?.portrait", 'Export did not include both edited orientations')
+    assert.deepEqual(await evaluate("window.downloaded['hotspot-compositions.json'].timpani['hotspot-1'].landscape.camera"), target)
+    await key('r')
+    assert.equal(await evaluate(`${hot}.portrait`), undefined)
+    assert.deepEqual(await evaluate(`${hot}.landscape.camera`), target)
+    await evaluate("window.fixtureClock = 5")
+    await until("Number(window.savedTransport.querySelector('input[type=range]').value) >= 4", 'Editing and exporting interrupted the transport')
+    assert.ok(await evaluate(`window.savedTransport === document.querySelector('.atlas-transport') &&
+      !window.bed.stopped && window.fixtureContexts.length === 1 &&
+      window.savedTransport.querySelector('.full-orchestra-lock').getAttribute('aria-pressed') === 'true'`))
+    await size(1440, 900)
+    await key('Escape')
+    await context('inspector')
+    await until("!document.querySelector('[data-hotspot-calibrating]') && Boolean(document.querySelector('[data-inspector-model-outline][width]'))", 'Overview guides did not return')
+    await activateHotspot()
+    assert.deepEqual(await evaluate(`${hot}.landscape.camera`), target)
+    await page.send('Page.reload')
+    await until("Boolean(document.querySelector('.instrument-anchor[aria-label=Pedal]'))", 'Reload did not restore Inspector')
+    await key('c')
+    await activateHotspot()
+    assert.deepEqual(await evaluate(`${hot}.landscape.camera`), target)
+    await until(`document.querySelector('.instrument-explore__spotlight').style.background === ${JSON.stringify(savedSpotlight)}`,
+      'Reload did not restore the projected landmark for the canonical draft')
+    await key('Escape')
+    await context('inspector')
+    await until("!document.querySelector('.atlas-miniature-return')?.inert", 'Miniature did not return')
+    await evaluate("document.querySelector('.atlas-miniature-return').click()")
+    await context('map')
+    await until(`${mapReadout}.textContent.includes('/percussion/timpani') && !${mapReadout}.parentElement.hidden`, 'Map calibration did not survive the return')
+    await key('c')
+    await until("!document.querySelector('[data-calibration-layer]')", 'C did not deactivate the unified session')
+    console.log('Passed single-session Map → Inspector → hotspot workflow, gestures, profile separation, copyable export, reset and reload.')
+  } else if (hotspotEditorSmoke) {
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['*.m4a*', '*.mp3*', '*.opus*', '*.wav*', '*.ogg*'] })
+    const key = value => evaluate(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '${value}', bubbles: true }))`)
+    const cases = [
+      ['percussion/timpani', 'timpani', 'Head', 'hotspot-2', 1920, 1080],
+      ['strings/violin', 'violin', 'Bow', 'hotspot-3', 1024, 768],
+      ['strings/viola', 'viola', 'Bow', 'hotspot-3', 1440, 900],
+      ['brass/horn', 'horn', 'Bell', 'hotspot-1', 844, 390],
+      ['woodwinds/clarinet', 'clarinet', 'Keys', 'hotspot-2', 390, 740],
+      ['brass/trombone', 'trombone', 'Mouthpiece', 'hotspot-2', 375, 667],
+      ['strings/cello', 'cello', 'Bridge', 'hotspot-2', 430, 932],
+      ['percussion/pitched-percussion', 'pitchedPercussion', 'Tone bars', 'hotspot-1', 768, 1024],
+    ]
+    let violinDraft
+    for (const [index, [path, id, label, part, width, height]] of cases.entries()) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      if (index === 0) await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' + path + '/explore' })
+      else await goTo('/' + path + '/explore')
+      const marker = `[...document.querySelectorAll('.instrument-anchor')].find(button => button.getAttribute('aria-label') === ${JSON.stringify(label)})`
+      await until(`Boolean(${marker}) && Boolean(document.querySelector('.atlas-miniature-return'))`, `${path} marker not ready`)
+      if (index === 0) await key('c')
+      await evaluate(`(${marker}).click()`)
+      await until("Boolean(document.querySelector('[data-hotspot-calibrating]'))", `${path} did not attach editor gestures`)
+      const { x, y } = await until(`(() => {
+        for (const [a,b] of [[.52,.44],[.64,.52],[.43,.34]]) {
+          const x = innerWidth * a, y = innerHeight * b;
+          if (document.elementFromPoint(x,y)?.matches('.instrument-explore__model-canvas canvas')) return { x, y };
+        }
+      })()`, `${path} canvas did not receive input`)
+      const pointer = (type, options = {}) => page.send('Input.dispatchMouseEvent', { type, x, y, modifiers: 8, ...options })
+      await pointer('mousePressed', { button: 'left', clickCount: 1 })
+      await pointer('mouseMoved', { x: x + 24, y: y + 16, buttons: 1 })
+      await pointer('mouseReleased', { x: x + 24, y: y + 16, button: 'left', clickCount: 1 })
+      const profile = width < height ? 'portrait' : 'landscape'
+      const storage = "JSON.parse(localStorage.getItem('atlas.hotspot-composition-editor.v1') ?? '{}').draft"
+      await until(`${storage}?.[${JSON.stringify(id)}]?.[${JSON.stringify(part)}]?.${profile}?.position`,
+        `${path} position was not persisted (${await evaluate("document.querySelector('.inspector-calibration__status')?.textContent")})`)
+      if (id === 'viola') assert.equal(await evaluate(`JSON.stringify(${storage}.violin)`), violinDraft,
+        'Viola edited the Violin draft for the shared model')
+      if (id === 'violin') {
+        violinDraft = await evaluate(`JSON.stringify(${storage}.violin)`)
+        const before = await evaluate(`JSON.stringify(${storage})`)
+        await pointer('mousePressed', { button: 'left', clickCount: 1 })
+        await pointer('mouseMoved', { x: x + 60, y: y + 40, buttons: 1 })
+        await evaluate("document.querySelector('.production-experience').dispatchEvent(new PointerEvent('pointercancel', {pointerId: 1, bubbles: true}))")
+        await pointer('mouseReleased', { x: x + 60, y: y + 40, button: 'left', clickCount: 1 })
+        assert.equal(await evaluate(`JSON.stringify(${storage})`), before)
+      }
+      await key('Escape')
+      await until("document.querySelector('.production-experience').dataset.calibrationLayer === 'inspector' && !document.querySelector('.atlas-miniature-return')?.inert", `${path} did not return to overview calibration`)
+      console.log(`Passed ${path} ${label} at ${width} × ${height}.`)
+    }
+  } else if (hotspotComposition) {
+    const { mkdir, writeFile } = await import('node:fs/promises')
+    const output = process.env.ATLAS_HOTSPOT_CAPTURE
+    if (output) await mkdir(output, { recursive: true })
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['*.m4a*', '*.mp3*', '*.opus*', '*.wav*', '*.ogg*'] })
+    const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+    await size(1280, 800)
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/instrument-inspector.html?published=timpani' })
+    const fixture = 'window.inspectorFixture'
+    const geometry = `${fixture}?.stage?.getGeometry()`
+    const focus = `${geometry}?.hotspot`
+    const marker = "document.querySelector('.instrument-anchor[aria-label=Pedal]')"
+    await until(`${geometry}?.overviewReady && Boolean(${marker})`, 'Published Timpani did not settle')
+    const overview = await evaluate(geometry)
+    await evaluate(`(${marker}).click()`)
+    await until(`${focus}?.spotlight && ${geometry}.settled`, 'Timpani pedal did not settle')
+    const original = await evaluate(geometry)
+    const closeup = original.hotspot
+    const near = (a, b, message) => assert.ok(Math.abs(a - b) < 1e-6, message ?? `${a} vs ${b}`)
+    const samePose = (a, b) => ['position', 'target'].forEach(key => a[key].forEach((value, i) => near(value, b[key][i])))
+    const preview = async (composition, profile = 'landscape') => {
+      const hotspotPreview = { id: closeup.id, profile, composition }
+      await evaluate(`${fixture}.render('timpani', { hotspotPreview: ${JSON.stringify(hotspotPreview)} })`)
+      await until(`JSON.stringify(${focus}?.composition) === ${JSON.stringify(JSON.stringify(composition))} && ${geometry}.settled`, 'Preview did not settle')
+      return evaluate(geometry)
+    }
+    const capture = async name => {
+      if (!output) return
+      const image = await page.send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(join(output, name + '.png'), Buffer.from(image.result.data, 'base64'))
+    }
+    const composition = { camera: closeup.composition.camera, position: [.1, -.08], description: { position: [.56, .64] } }
+    const shifted = await preview(composition)
+    samePose(shifted.hotspot.runtimeCamera, closeup.runtimeCamera)
+    near(shifted.modelBounds.width, original.modelBounds.width, 'Projected model width changed with shift')
+    near(shifted.modelBounds.height, original.modelBounds.height, 'Projected model height changed with shift')
+    near(shifted.hotspot.spotlight.x - closeup.spotlight.x, shifted.hotspot.offset.resolved.x)
+    near(shifted.hotspot.spotlight.y - closeup.spotlight.y, shifted.hotspot.offset.resolved.y)
+    await capture('temporary-landscape-offset')
+    const movedNote = await preview({ ...composition, description: { position: [.08, .10] } })
+    assert.deepEqual(movedNote.hotspot.spotlight, shifted.hotspot.spotlight)
+    assert.deepEqual(movedNote.modelBounds, shifted.modelBounds)
+    assert.notEqual(movedNote.hotspot.description.bounds.top, shifted.hotspot.description.bounds.top)
+    await capture('temporary-landscape-description')
+    const camera = composition.camera
+    const direction = camera.position.map((value, i) => value - camera.target[i])
+    const distance = Math.hypot(...direction)
+    const angle = .18
+    const turned = [direction[0] * Math.cos(angle) + direction[2] * Math.sin(angle), direction[1],
+      direction[2] * Math.cos(angle) - direction[0] * Math.sin(angle)]
+    const angleOnly = { ...camera, position: camera.target.map((value, i) => value + turned[i]) }
+    const angleResult = (await preview({ ...composition, camera: angleOnly })).hotspot
+    near(Math.hypot(...angleResult.canonicalCamera.position.map((value, i) => value - angleResult.canonicalCamera.target[i])), distance)
+    const zoomOnly = { ...camera, position: camera.target.map((value, i) => value + direction[i] * 1.15) }
+    const zoomResult = (await preview({ ...composition, camera: zoomOnly })).hotspot
+    near(Math.hypot(...zoomResult.canonicalCamera.position.map((value, i) => value - zoomResult.canonicalCamera.target[i])), distance * 1.15)
+    near(zoomResult.spotlight.radius, angleResult.spotlight.radius)
+    const targetOnly = { ...camera, target: camera.target.map((value, i) => value + (i === 0 ? distance * .04 : 0)) }
+    const targetResult = (await preview({ ...composition, camera: targetOnly })).hotspot
+    samePose(targetResult.canonicalCamera, targetOnly)
+    assert.deepEqual(targetResult.description.bounds, shifted.hotspot.description.bounds)
+    await size(430, 932)
+    await until(`${focus}?.profile === 'portrait'`, 'Hotspot did not switch profiles')
+    await preview({ camera: zoomOnly, position: [-.06, .12], description: { position: [.07, .83] } }, 'portrait')
+    await capture('temporary-portrait')
+    await size(1280, 800)
+    await until(`${focus}?.profile === 'landscape'`, 'Hotspot did not restore its landscape profile')
+    await until(`${geometry}.settled`, 'Renderer did not settle')
+    assert.deepEqual((await evaluate(focus)).spotlight, closeup.spotlight)
+    // Browser-driven idle verification after the last requested frame.
+    await wait(250)
+    const draws = await evaluate(`${fixture}.draws`)
+    await wait(300)
+    assert.equal(await evaluate(`${fixture}.draws`), draws)
+    await evaluate(`${fixture}.stage.back()`)
+    await until(`${geometry}?.overviewReady && !${focus} && ${geometry}.settled`, 'Overview did not recover')
+    const restored = await evaluate(geometry)
+    for (const key of ['left', 'top', 'width', 'height']) near(restored.modelBounds[key], overview.modelBounds[key])
+    assert.deepEqual(await evaluate(`${fixture}.firstFrames`), ['timpani'])
+    console.log('Passed published-model offset, description, camera controls, profile switches, idle drawing and overview restoration.')
+  } else if (simplifiedHotspots) {
+    const { mkdir, writeFile } = await import('node:fs/promises')
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    const output = process.env.ATLAS_HOTSPOT_CAPTURE
+    const baseline = process.env.ATLAS_HOTSPOT_BASELINE === '1'
+    if (output) await mkdir(output, { recursive: true })
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['*.m4a*', '*.mp3*', '*.opus*', '*.wav*', '*.ogg*'] })
+    if (!baseline) {
+      await installAudioFixture(false, '/strings/cello/explore')
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    }
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      window.hotspotRequests = [];
+      new PerformanceObserver(list => { for (const entry of list.getEntries()) hotspotRequests.push(entry.name); })
+        .observe({ type: 'resource', buffered: true });
+    ` })
+    const screenshotCases = [
+      ['timpani-pedal','percussion/timpani','Pedal',1440,900],
+      ['timpani-head','percussion/timpani','Head',390,844],
+      ['violin-bow','strings/violin','Bow',1024,768],
+    ]
+    const additionalCases = [
+      ['horn','brass/horn','Bell',1920,1080],
+      ['clarinet','woodwinds/clarinet','Keys',844,390],
+      ['trombone','brass/trombone','Mouthpiece',375,667],
+      ['cello','strings/cello','Bridge',430,932],
+      ['pitched-percussions','percussion/pitched-percussion','Tone bars',768,1024],
+      ['contrabass','strings/contrabass','Bridge',1280,800],
+      ['bassoon','woodwinds/bassoon','Bocal',640,480],
+      ['flute','woodwinds/flute','Keys',820,1180],
+      ['oboe','woodwinds/oboe','Reed',390,740],
+      ['trumpet','brass/trumpet','Valves',360,640],
+    ]
+    const cases = baseline ? screenshotCases : [...screenshotCases, ...additionalCases]
+    const requested = process.env.ATLAS_HOTSPOT_CASE
+    const selectedCases = requested ? cases.filter(([name]) => requested.split(',').includes(name)) : cases
+    assert.ok(selectedCases.length, `Unknown hotspot case ${requested}`)
+    for (const [fixture, path, title, width, height] of selectedCases) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await page.send('Page.navigate', { url: origin + '/' + path + '/explore' })
+      const marker = `[...document.querySelectorAll('.instrument-anchor')].find(button => button.getAttribute('aria-label')?.toLowerCase().includes('${title.toLowerCase()}'))`
+      await until(`Boolean(document.querySelector('.atlas-miniature-return') && ${marker})`, `Inspector hotspot did not load for ${fixture}`)
+      const transport = "document.querySelector('.atlas-transport')"
+      if (fixture === 'cello') {
+        await until(`Boolean(${transport}.querySelector('.full-orchestra-lock'))`, 'Fixture recording did not load')
+        await evaluate(`window.savedTransport = ${transport}; ${transport}.querySelector('.full-orchestra-lock').click(); ${transport}.querySelector('.playback__toggle').click()`)
+        await until("window.fixtureSources.some(source => source.buffer.id.includes('/full_orchestra/'))", 'Fixture recording did not start')
+        await evaluate("window.bed = window.fixtureSources.find(source => source.buffer.id.includes('/full_orchestra/')); window.fixtureClock = 3")
+      }
+      await evaluate(`window.focusRequestStart = window.hotspotRequests.length; (${marker}).click()`)
+      await until(`document.querySelector('.instrument-anatomy-label h3')?.textContent.toLowerCase().includes('${title.toLowerCase()}') &&
+        Number(getComputedStyle(document.querySelector('.instrument-explore__spotlight')).opacity) > .99`, `Anatomy close-up did not settle for ${fixture}`)
+      if (output && screenshotCases.some(([name]) => name === fixture)) {
+        const image = await page.send('Page.captureScreenshot', { format: 'png' })
+        await writeFile(join(output, fixture + '.png'), Buffer.from(image.result.data, 'base64'))
+      }
+      if (!baseline) {
+        if (process.env.ATLAS_ASSERT_NO_EDITOR) {
+          await evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', bubbles: true }))")
+          assert.equal(await evaluate("Boolean(document.querySelector('[data-calibration-layer], [data-hotspot-calibrating], .inspector-calibration__status'))"), false)
+        }
+        assert.equal(await evaluate("Boolean(document.querySelector('.instrument-actions, .instrument-action, .instrument-anatomy-label__icon'))"), false)
+        assert.ok(await evaluate("document.querySelector('.atlas-transport')?.getBoundingClientRect().height > 0"))
+        assert.ok(await evaluate("document.querySelector('.atlas-miniature-return').inert"))
+        assert.ok(await evaluate(`(() => {
+          const caption = document.querySelector('.production-map-caption-slot .map-composition-content');
+          const note = document.querySelector('.instrument-anatomy-label').getBoundingClientRect();
+          return caption.inert && Number(getComputedStyle(caption).opacity) === 0 &&
+            note.left >= 0 && note.top >= 0 && note.right <= innerWidth &&
+            note.bottom <= document.querySelector('.atlas-transport').getBoundingClientRect().top;
+        })()`))
+        assert.deepEqual(await evaluate(`window.hotspotRequests.slice(window.focusRequestStart).filter(url => /\\.(mp3|wav|ogg|m4a|opus|aac|flac)(?:$|\\?)/i.test(url))`), [])
+        const spotlight = "document.querySelector('.instrument-explore__spotlight')"
+        const radius = `Number(${spotlight}.style.background.match(/radial-gradient\\((?:circle )?([\\d.]+)px/)?.[1])`
+        assert.ok(Math.abs(await evaluate(radius) - Math.min(width, height) * .62) < 1, await evaluate(`${spotlight}.style.background`))
+        if (fixture === 'timpani-pedal') {
+          await page.send('Emulation.setDeviceMetricsOverride', { width: 430, height: 932, deviceScaleFactor: 1, mobile: false })
+          await until(`Math.abs((${radius}) - 430 * .62) < 1`, 'Spotlight did not resize with the viewport')
+          await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+          await until(`Math.abs((${radius}) - ${height} * .62) < 1`, 'Spotlight did not return to landscape')
+        }
+        if (fixture === 'cello') {
+          assert.equal(await evaluate(`${transport} === window.savedTransport && !window.bed.stopped && window.fixtureContexts.length === 1`), true)
+          await evaluate("window.fixtureClock = 5")
+        }
+        if (fixture === 'timpani-head') {
+          const touch = { x: width / 2, y: height / 2 }
+          await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] })
+          await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+        } else if (fixture === 'violin-bow') {
+          await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+          await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+        } else if (fixture !== 'timpani-pedal') {
+          await evaluate("document.querySelector('.instrument-anatomy-return').click()")
+        } else {
+          const center = { x: width / 2, y: height / 2 }
+          await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...center, button: 'left', clickCount: 1 })
+          await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...center, button: 'left', clickCount: 1 })
+        }
+        await until("!document.querySelector('.atlas-miniature-return')?.inert && Number(getComputedStyle(document.querySelector('.instrument-explore__spotlight')).opacity) === 0", 'The overview did not return')
+        assert.equal(await evaluate('location.pathname'), '/' + path + '/explore')
+        if (fixture === 'cello') {
+          assert.equal(await evaluate(`${transport} === window.savedTransport && !window.bed.stopped && window.fixtureContexts.length === 1 && ${transport}.querySelector('.full-orchestra-lock').getAttribute('aria-pressed') === 'true'`), true)
+          await until(`Number(${transport}.querySelector('input[type=range]').value) >= 4`, 'Playback position did not continue')
+        }
+        if (fixture === 'violin-bow') assert.equal(await evaluate(`document.activeElement === (${marker})`), true)
+        if (fixture === 'pitched-percussions') {
+          await evaluate(`(${marker}).click()`)
+          await until(`Number(getComputedStyle(${spotlight}).opacity) > 0`, 'Repeat focus did not start')
+          await evaluate("document.querySelector('.instrument-anatomy-return').click()")
+          await until("!document.querySelector('.atlas-miniature-return')?.inert", 'Interrupted focus did not restore the overview')
+          await evaluate("document.querySelector('.atlas-miniature-return').click()")
+          await until(`location.pathname === '/${path}'`, 'Miniature did not return to the map from the restored overview')
+        }
+        console.log(`Passed ${fixture} at ${width} × ${height}.`)
+      }
+    }
+    if (output) console.log('Captured Timpani pedal, Timpani head and Violin bow.')
   } else if (inspectorSymmetry) {
     const { writeFile, mkdir } = await import('node:fs/promises')
     const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
@@ -1476,8 +1903,23 @@ try {
     })()`)
     await evaluate(`document.querySelector('.instrument-anchor[aria-label=Bow]').click()`)
     await until(`${geometry}?.selectedPartId === 'Anchor_Bow'`, 'Hotspot focus was not selected')
+    await until(`${geometry}.hotspot?.ready`, 'Named-anchor camera did not settle')
+    await evaluate(`${fixture}.stage.setHotspotOrbit(camera => { window.namedAnchorCamera = camera })`)
+    const surface = await evaluate("document.querySelector('.instrument-explore canvas').getBoundingClientRect().toJSON()")
+    const point = { x: surface.left + surface.width / 2, y: surface.top + surface.height / 2 }
+    const spotlightPosition = "document.querySelector('.instrument-explore__spotlight').style.background"
+    await page.send('Input.dispatchMouseEvent', { ...point, type: 'mousePressed', button: 'left', clickCount: 1 })
+    for (const [dx, dy] of [[16, 7], [32, 15], [48, 22]]) {
+      const previousSpotlight = await evaluate(spotlightPosition)
+      await page.send('Input.dispatchMouseEvent', { x: point.x + dx, y: point.y + dy, type: 'mouseMoved', buttons: 1 })
+      await until(`${spotlightPosition} !== ${JSON.stringify(previousSpotlight)}`, 'Hotspot spotlight did not redraw during a held orbit drag')
+      assert.equal(await evaluate('Boolean(window.namedAnchorCamera)'), false, 'Orbit pose was captured before release')
+    }
+    await page.send('Input.dispatchMouseEvent', { x: point.x + 48, y: point.y + 22, type: 'mouseReleased', button: 'left', clickCount: 1 })
+    await until("Boolean(window.namedAnchorCamera?.position.length === 3)", 'Legacy named-anchor orbit was not captured')
     assert.equal(await evaluate(`${fixture}.stage.back()`), true)
     assert.deepEqual(await evaluate(`${fixture}.selections`), ['Anchor_Bow', null])
+    await until(`!document.querySelector('.instrument-anchors').inert && ${geometry}.settled`, 'Overview did not recover from interrupted focus')
     assert.equal(await evaluate(`${fixture}.stage.back()`), false)
     await evaluate(`window.firstInspectorCanvas = document.querySelector('canvas'); window.firstModelBounds = ${geometry}.modelBounds`)
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: false })

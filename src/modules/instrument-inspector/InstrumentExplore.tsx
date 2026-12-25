@@ -3,7 +3,6 @@ import { Component, type CSSProperties, type ReactNode, lazy, Suspense, useId, u
 
 import type { InspectorLayout } from './inspector-contract'
 import type { InstrumentExperience } from './content/explorable-instruments'
-import { DemonstrationStage } from './media/DemonstrationStage'
 import { PerformanceStage } from './media/PerformanceStage'
 import { createInstrumentViewSignal } from './instrument-view'
 import { SpatialTypography } from './typography/SpatialTypography'
@@ -29,7 +28,7 @@ type Props = {
 
 export function InstrumentExplore({ experience, layout, allowZoom, externalPresentation, onEmptyCanvasClick, onModelError, onModelReady }: Props) {
   const [InstrumentModel] = useState(() => lazy(() => import('./rendering/InstrumentModel').then(module => ({ default: module.InstrumentModel }))))
-  const panelOpen = useAnatomyStore(state => state.demonstrationOpen || state.performanceOpen)
+  const focused = useAnatomyStore(state => state.selectedPartId !== null)
   const performanceOpen = useAnatomyStore(state => state.performanceOpen)
   // Camera angle shared by the model (writer) and the typography (reader).
   const performanceId = useId()
@@ -45,7 +44,7 @@ export function InstrumentExplore({ experience, layout, allowZoom, externalPrese
     '--inspector-safe-left': layout.safeArea && `${layout.safeArea.left}px`,
   } as CSSProperties
 
-  return <section style={style} className="instrument-explore absolute inset-0 col-start-1 row-[1/4] z-[1] overflow-hidden bg-(--stage-background)" aria-label={`${experience.name} exploration`} data-demo-open={panelOpen} data-performance-open={performanceOpen}>
+  return <section style={style} className="instrument-explore absolute inset-0 col-start-1 row-[1/4] z-[1] overflow-hidden bg-(--stage-background)" aria-label={`${experience.name} exploration`} data-demo-open={performanceOpen} data-performance-open={performanceOpen}>
     <div className="instrument-explore__main absolute inset-0">
       <div className="instrument-explore__model absolute inset-0 origin-center opacity-0 will-change-[transform,opacity]">
         {experience.modelUrl
@@ -65,7 +64,7 @@ export function InstrumentExplore({ experience, layout, allowZoom, externalPrese
             </Suspense></ModelBoundary>
           : !experience.modelUrl && <p className="instrument-explore__status absolute top-1/2 left-1/2 m-0 text-[#aaa9a3] text-[0.72rem] tracking-[0.08em] uppercase [transform:translate(-50%,-50%)]">3D model coming soon</p>}
       </div>
-      <div data-external-presentation={externalPresentation || undefined} inert={externalPresentation} aria-hidden={externalPresentation || undefined} className="instrument-explore__chrome pointer-events-none absolute inset-0 z-[2] opacity-0">
+      <div data-external-presentation={externalPresentation || undefined} inert={externalPresentation || focused} aria-hidden={externalPresentation || focused || undefined} className="instrument-explore__chrome pointer-events-none absolute inset-0 z-[2] opacity-0">
         <SpatialTypography
           instrumentId={experience.instrumentId}
           familyName={experience.familyName}
@@ -77,7 +76,6 @@ export function InstrumentExplore({ experience, layout, allowZoom, externalPrese
         />
       </div>
     </div>
-    <DemonstrationStage instrumentId={experience.instrumentId} />
     {experience.performance && <PerformanceStage id={performanceId} performance={experience.performance} instrumentName={experience.name} />}
   </section>
 }

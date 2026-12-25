@@ -1,9 +1,8 @@
 import { inspectorCompositionFor, type InspectorProfile } from '../modules/instrument-inspector/composition/definitions'
-import { loadInspectorWorkspace } from '../dev/composition-editor/inspector-workspace'
 import type { CaptionPhase } from '../components/instrument-caption/caption-motion'
 import type { CaptionCalibrationFrame } from './layout/useCaptionPlacement'
 import type { InspectorLayout } from '../modules/instrument-inspector'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type Ref, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import ProductionMap, { createMapActivitySource, type MapCaptionSlot, type MapExploration, type ProductionMapHandle } from '../modules/orchestra-map'
 import { listeningEngine } from '../modules/audio-engine'
@@ -21,8 +20,28 @@ import { useCaptionPlacement } from './layout/useCaptionPlacement'
 import { ExplorePresentation } from './transitions/explore-presentation'
 import './layout/production-transport.css'
 
-const InspectorCalibration = import.meta.env.DEV
-  ? lazy(() => import('../dev/composition-editor/InspectorCalibration')) : null
+import type { OrchestraInstrument } from '../domain/orchestra'
+import type { MapCalibrationControls } from '../modules/orchestra-map/contracts'
+
+export type ExperienceCalibrationProps = {
+  shell: RefObject<HTMLDivElement | null>
+  inspector: RefObject<InspectorHandle | null>
+  caption: RefObject<HTMLElement | null>
+  mode: 'map' | 'explore'
+  part: string | null
+  hotspotTransition: boolean
+  inspectorPresented: boolean
+  revision: number
+  frame?: CaptionCalibrationFrame
+  setPreview: (value: InspectorLayout['compositionPreview']) => void
+}
+
+export type ExperienceCalibration = {
+  Attachment: ComponentType<ExperienceCalibrationProps>
+  registerMap: (controls: MapCalibrationControls | null) => void
+  readOverview: (id: OrchestraInstrument, profile: InspectorProfile) => NonNullable<InspectorLayout['compositionPreview']>['composition'] | undefined
+  readHotspot: (id: OrchestraInstrument, part: string, profile: InspectorProfile) => ReturnType<NonNullable<InspectorLayout['readHotspotDraft']>>
+}
 
 const ExploreScreen = lazy(() => import('./transitions/ExploreScreen'))
 
@@ -47,16 +66,28 @@ function ProductionTransport({ footer }: { footer: Ref<HTMLElement> }) {
   </footer>
 }
 
-export function ProductionExperience({ compositionPreview, onCalibrationFrame, showInspectorCaptionOutline }: {
+export function ProductionExperience({ compositionPreview, onCalibrationFrame, showInspectorCaptionOutline, editor }: {
+  editor?: ExperienceCalibration
   compositionPreview?: InspectorLayout['compositionPreview']
   showInspectorCaptionOutline?: boolean
   onCalibrationFrame?: (frame: CaptionCalibrationFrame) => void
 } = {}) {
+  const shell = useRef<HTMLDivElement>(null)
+  const [focusActive, setFocusActive] = useState(false)
+  const focusActiveRef = useRef(false)
+  const onFocusProgress = useCallback((progress: number) => {
+    shell.current?.style.setProperty('--anatomy-focus', String(progress))
+    const active = progress > 0
+    if (focusActiveRef.current === active) return
+    focusActiveRef.current = active
+    setFocusActive(active)
+  }, [])
   const map = useRef<ProductionMapHandle>(null)
   const footer = useRef<HTMLElement>(null)
   const [playbackHeight, setPlaybackHeight] = useState<number>()
   const [activitySource] = useState(() => createMapActivitySource(listeningEngine.activity.read))
   const mode = useExperienceStore(state => state.experienceMode)
+  const inspectorPresented = useExperienceStore(state => state.exploreSettled)
   const captionReady = useExperienceStore(state => state.exploreCaptionReady)
   const [captionSlot, setCaptionSlot] = useState<MapCaptionSlot>()
   const caption = useRef<HTMLElement>(null)
@@ -64,9 +95,12 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   const inspector = useRef<InspectorHandle>(null)
   const [informationKey, setInformationKey] = useState<string>()
   const [anatomyPart, setAnatomyPart] = useState<{ title: string; description: string }>()
+  const [selectedPart, setSelectedPart] = useState<string | null>(null)
+  const [editorRevision, setEditorRevision] = useState(0)
   const onSelection = useCallback((part: string | null) => {
+    if (import.meta.env.DEV && editor) setSelectedPart(part)
     setAnatomyPart(part ? inspector.current?.getPartInformation() : undefined)
-  }, [])
+  }, [editor])
   const experience = captionSlot && instrumentExperience(captionSlot.selection)
   const ownerKey = experience && `${mode}:${experience.instrumentId}`
   const informationOpen = Boolean(ownerKey && informationKey === ownerKey)
@@ -76,25 +110,30 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
     : mode === 'explore' ? captionReady ? 'explore' : 'preparing' : 'map'
   const [calibration, setCalibration] = useState<InspectorLayout['compositionPreview']>()
   const [calibrationFrame, setCalibrationFrame] = useState<CaptionCalibrationFrame>()
-  const liveCalibration = import.meta.env.DEV && !onCalibrationFrame && mode === 'explore'
+  const liveCalibration = import.meta.env.DEV && editor && !onCalibrationFrame && mode === 'explore'
   const instrumentId = experience?.instrumentId
   // Apply a saved opening pose before the optional inline editor bundle loads.
   const initialCalibration = useMemo<InspectorLayout['compositionPreview']>(() => {
     if (!liveCalibration || !instrumentId) return undefined
     const profile = innerWidth < innerHeight ? 'portrait' : 'landscape'
-    const composition = loadInspectorWorkspace().draft[instrumentId]?.[profile]
+    const composition = editor?.readOverview(instrumentId, profile)
     return composition && { profile, composition, reset: 0 }
-  }, [liveCalibration, instrumentId])
+  }, [editor, liveCalibration, instrumentId])
   const activePreview = compositionPreview ?? (liveCalibration ? calibration ?? initialCalibration : undefined)
   const captionAnchor = useCallback((profile: InspectorProfile) => {
     if (activePreview?.profile === profile) return activePreview.composition.caption?.position
     if (!experience) return
     const id = experience.instrumentId
-    const draft = import.meta.env.DEV && !onCalibrationFrame ? loadInspectorWorkspace().draft[id]?.[profile] : undefined
+    const draft = import.meta.env.DEV ? editor?.readOverview(id, profile) : undefined
     return (draft ?? inspectorCompositionFor(id, profile)).caption?.position
-  }, [activePreview, experience, onCalibrationFrame])
+  }, [activePreview, editor, experience])
   const { captureMapPosition, onLayout, onViewSettled, onOverviewSettled, exclusion } = useCaptionPlacement(captionSlot, captionPhase === 'explore', inspector, caption, captionAnchor,
     onCalibrationFrame ?? (liveCalibration && calibration ? setCalibrationFrame : undefined))
+  const readHotspotDraft = import.meta.env.DEV ? editor?.readHotspot : undefined
+  const notifyViewSettled = useCallback(() => {
+    onViewSettled()
+    if (import.meta.env.DEV && editor) setEditorRevision(value => value + 1)
+  }, [editor, onViewSettled])
   const mapExploration = useMemo(() => ({
     ...exploration,
     placeCaption() {
@@ -159,12 +198,12 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   }, [closeInformation, informationOpen, mode])
 
   const style = playbackHeight === undefined ? undefined : { '--atlas-playback-height': `${playbackHeight}px` } as CSSProperties
-  return <div className="production-experience" style={style} data-inspector-caption-outline={showInspectorCaptionOutline || undefined}>
-    <ExplorePresentation.Provider value={{ inspector, exclusion, onSelection, onViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview }}>
-      <ProductionMap ref={map} connectRoute={connectProductionRoute} exploration={mapExploration}
+  return <div ref={shell} className="production-experience" data-anatomy-focus={focusActive || undefined} style={style} data-inspector-caption-outline={showInspectorCaptionOutline || undefined}>
+    <ExplorePresentation.Provider value={{ inspector, exclusion, onSelection, onFocusProgress, onViewSettled: notifyViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview, readHotspotDraft }}>
+      <ProductionMap ref={map} registerCalibration={import.meta.env.DEV ? editor?.registerMap : undefined} connectRoute={connectProductionRoute} exploration={mapExploration}
         onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight} />
     </ExplorePresentation.Provider>
-    {captionSlot && createPortal(<InstrumentCaption view={captionSlot.view} phase={captionPhase} preview={captionPreview && previewPhase !== 'map'}
+    {captionSlot && createPortal(<InstrumentCaption view={captionSlot.view} phase={captionPhase} suspended={focusActive || !!anatomyPart} preview={captionPreview && previewPhase !== 'map'}
       onBack={useExperienceStore.getState().exitExplore} elementRef={caption} informationRef={informationButton} informationOpen={informationOpen}
       information={experience && (experience.description || experience.modelAttribution)
         ? () => setInformationKey(ownerKey) : undefined}
@@ -173,10 +212,9 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
       part={mode === 'explore' ? anatomyPart : undefined}
       credits={experience.modelAttribution && <ModelCredits attribution={experience.modelAttribution} />}
       onClose={closeInformation} />}
-    {liveCalibration && InspectorCalibration && experience && <Suspense fallback={null}>
-      <InspectorCalibration key={experience.instrumentId} instrumentId={experience.instrumentId}
-        frame={calibrationFrame} captionElement={caption} setPreview={setCalibration} />
-    </Suspense>}
+    {import.meta.env.DEV && editor && <editor.Attachment shell={shell} inspector={inspector} caption={caption}
+      mode={mode} part={selectedPart} hotspotTransition={focusActive} inspectorPresented={inspectorPresented}
+      revision={editorRevision} frame={calibrationFrame} setPreview={setCalibration} />}
     {captionPreview && experience && mode === 'map' && <nav aria-label="Caption transition preview"
       style={{ position: 'absolute', top: 12, right: 12, zIndex: 8, display: 'flex', gap: 12, padding: 8, background: 'var(--color-canvas)' }}>
       <button type="button" aria-pressed={previewPhase === 'map'} onClick={() => setPreviewPhase('map')}>Navigation</button>

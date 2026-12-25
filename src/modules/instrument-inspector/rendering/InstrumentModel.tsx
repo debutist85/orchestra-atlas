@@ -1,4 +1,7 @@
-import { createMediaActivity, useAnatomyStore, useHotspotStore, useInspectorSession } from '../inspector-session'
+import { hotspotCompositionFor, type HotspotComposition } from '../composition/hotspot-compositions'
+import { placeHotspotDescription } from '../composition/hotspot-placement'
+import { inspectorFrame, inspectorModelFrame } from '../composition/frame'
+import { useAnatomyStore, useHotspotStore, useInspectorSession } from '../inspector-session'
 import { createObjectBounds } from '../../../lib/spatial-layout'
 import { createOrbitEnvelope } from '../../../lib/spatial-layout/orbit-envelope'
 import { useEffect, useId, useRef, useState } from 'react'
@@ -7,7 +10,6 @@ import * as THREE from 'three'
 import { anatomyCameraPreset, type CameraPreset } from '../content/anatomy-camera'
 import { hotspotCameraPreset, roundVec3 } from '../content/hotspots'
 import { anatomyDescription, anatomyLabel } from '../content/instrument-anatomy'
-import { demonstrationsFor, partAction, radialPartActions } from '../content/technique'
 import type { OrchestraInstrument } from '../../../domain/orchestra'
 import { instrumentExplorerConfig, explorerLayout } from '../config'
 import { createDebugBridge, explorerDebugEnabled } from '../diagnostics/debug-bridge'
@@ -30,8 +32,6 @@ import { createPartFocus } from '../scene/part-focus'
 import { descriptionZoomed } from '../typography/instrument-description'
 import type { CameraRig } from '../typography/label-travel'
 import { ActionIcon, ActionSurface } from './ActionIcon'
-import { createOverlayMeasurements, writeFocusOverlay } from './focus-overlay'
-import { createNodeAudio, type NodeAudioState } from './node-audio'
 
 type Props = {
   instrumentId: OrchestraInstrument
@@ -90,23 +90,22 @@ function RotateRingArrow({ path, gradient }: { path: string; gradient: string })
 
 export function InstrumentModel({ instrumentId, name, url, rotation, initialCamera, view, onEmptyCanvasClick, onReady, onError, allowZoom }: Props) {
   const session = useInspectorSession()
-  const { anatomyStore, hotspotStore, layoutStore, emitMedia } = session
+  const { anatomyStore, hotspotStore, layoutStore } = session
   const hostRef = useRef<HTMLDivElement>(null)
   const modelOutline = useRef<SVGRectElement>(null)
   const modelCenter = useRef<SVGPathElement>(null)
   const safeAreaRef = useRef<HTMLDivElement>(null)
   const gradientId = useId()
   const spotlightRef = useRef<HTMLDivElement>(null)
-  const anatomyLabelRef = useRef<HTMLDivElement>(null)
+  const noteRef = useRef<HTMLDivElement>(null)
+  const anatomyReturn = useRef<HTMLButtonElement>(null)
   // Retain the last note while CSS reverses its entry on deselection.
-  const [notePartId, setNotePartId] = useState<string | null>(null)
   const [noteContent, setNoteContent] = useState({ title: '', description: '' })
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   // The hotspots, listed once when the model loads. Their positions and
   // visibility change every frame of a drag, so the render loop writes those
   // straight to the buttons (anchorElements) instead of through React state.
   const [anchorItems, setAnchorItems] = useState<AnchorItem[]>([])
-  const actionElements = useRef(new Map<string, HTMLButtonElement>())
   const anchorElements = useRef(new Map<string, HTMLButtonElement>())
   const anchorsRef = useRef<HTMLDivElement>(null)
   // Set by the scene effect: asks the render loop for a frame (e.g. once a
@@ -115,12 +114,12 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
   // Selection is shared domain state; projection and transient entry motion
   // remain local to this renderer. The original dot fades during focus.
   const selectedPartId = useAnatomyStore(state => state.selectedPartId)
-  const selectedActionId = useAnatomyStore(state => state.selectedActionId)
-  const selectedMedia = useAnatomyStore(state => state.selectedMedia)
-  const activeAudioAction = selectedPartId && selectedActionId && selectedMedia === 'audio'
-    ? partAction(instrumentId, selectedPartId, selectedActionId) : undefined
-  const activeAudio = demonstrationsFor(instrumentId, activeAudioAction).find(demo => demo.type === 'audio')
-  const [audioState, setAudioState] = useState<NodeAudioState>({ id: null, playing: false, error: null })
+  const returnFocus = useRef<string | null>(null)
+  useEffect(() => {
+    if (selectedPartId) {
+      anatomyReturn.current?.focus({ preventScroll: true })
+    }
+  }, [selectedPartId])
   // The "Drag to rotate" hint: shown while the rotation affordance is active
   // (scene/idle-orbit.ts); positioned per rendered frame, under the model.
   const [rotateHint, setRotateHint] = useState(false)
@@ -128,45 +127,18 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
   // The ring's far arrow, under the WebGL canvas so the instrument hides it
   // where it passes behind; placed, shown and hidden with the rest.
   const rotateHintBackRef = useRef<HTMLDivElement>(null)
-  const nodeAudioRef = useRef<ReturnType<typeof createNodeAudio> | null>(null)
-  useEffect(() => {
-    const player = createNodeAudio({
-      activity: createMediaActivity('technique-audio', emitMedia),
-      onState: setAudioState,
-      onProgress: (id, progress) => {
-        const element = actionElements.current.get(id)
-        const ring = element?.querySelector<SVGSVGElement>('.instrument-action__progress')
-        const circle = ring?.querySelector('circle')
-        // Write directly to the SVG: visibility and stroke length update
-        // together rather than depending on inherited custom properties.
-        if (ring) ring.style.opacity = progress > 0 ? '1' : '0'
-        if (circle) circle.style.strokeDashoffset = String(2 * Math.PI * 23 * (1 - progress))
-        element?.setAttribute('aria-description', `Playback ${Math.round(progress * 100)}%`)
-      },
-    })
-    nodeAudioRef.current = player
-    const unsubscribe = anatomyStore.subscribe((state, previous) => {
-      if (state.selectedPartId !== previous.selectedPartId || state.selectedActionId !== previous.selectedActionId || state.selectedMedia !== previous.selectedMedia) player.stop()
-    })
-    return () => { unsubscribe(); player.stop(); nodeAudioRef.current = null }
-  }, [anatomyStore, emitMedia, instrumentId])
-  const actions = notePartId ? radialPartActions(instrumentId, notePartId) : []
-  // An enlarged copy of the selected radial node's icon heads the note:
-  // Discover (the part's own description) or the selected technique's
-  // medium. Its media icon, not the node's transient Pause.
-  const noteIcon = actions.length ? (selectedActionId && selectedMedia ? selectedMedia : 'discover') : undefined
   const selectAnatomyPart = useAnatomyStore(state => state.selectAnatomyPart)
   const [debug] = useState(explorerDebugEnabled)
   const [debugBridge] = useState(createDebugBridge)
   const editingHotspotId = useHotspotStore(state => state.editingId)
   useEffect(() => {
-    hotspotStore.getState().load(instrumentId, { persistDraft: debug })
-  }, [debug, hotspotStore, instrumentId])
+    hotspotStore.getState().load(instrumentId)
+  }, [hotspotStore, instrumentId])
 
   useEffect(() => {
     const host = hostRef.current
     if (!host) return
-    const inspectorRoot = host.closest('.instrument-explore') ?? host
+    const inspectorRoot = host.closest<HTMLElement>('.instrument-explore') ?? host
     function partNote(partId: string) {
       const hotspot = hotspotStore.getState().hotspots.find(item => item.id === partId)
       if (hotspot) return { title: hotspot.title || hotspot.id, description: hotspot.description }
@@ -221,29 +193,47 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       view.setModelBounds(next.result.bounds)
       stage.requestRender()
     }
-    const focusPoint = new THREE.Vector3()
-    // Resize-stable layout reads for the per-frame overlay writers; dropped on
-    // resize (see resize below).
-    let overlayMeasurements = createOverlayMeasurements()
     const writeOverlays = () => {
       const viewport = stage.size()
-      if (!viewport.width || !viewport.height) return
-      const focused = markers.find(focus.focusedPartId())
-      focused?.object.getWorldPosition(focusPoint)
-      writeFocusOverlay({
-        host,
-        viewport,
-        measurements: overlayMeasurements,
-        label: anatomyLabelRef.current,
-        actionLayer: host.querySelector<HTMLElement>('.instrument-actions'),
-        actionElements: actionElements.current,
-        actionIds: focused ? radialPartActions(instrumentId, focused.id).map(action => action.id) : [],
-        focusPoint: focused && focusPoint,
-        noteCamera: focus.noteCamera(),
-        contextualMap: layoutStore.getState().contextualMap ?? undefined,
-      })
-      markers.write(anchorElements.current, viewport, layoutStore.getState().interactionExclusion)
+      if (viewport.width && viewport.height) markers.write(anchorElements.current, viewport, layoutStore.getState().interactionExclusion)
     }
+    const note = noteRef.current!
+    let description: HotspotComposition['description']
+    let descriptionPlacement: ReturnType<typeof placeHotspotDescription> | undefined
+    let noteFrame: ReturnType<typeof inspectorFrame> | undefined
+    let noteSize = { width: note.offsetWidth, height: note.offsetHeight }
+    const descriptionFrame = () => {
+      if (noteFrame) return noteFrame
+      const { width, height } = stage.size()
+      const safe = readSafeArea()
+      const margin = 16
+      return noteFrame = inspectorFrame(width, height, {
+        left: Math.max(margin, safe.left),
+        right: Math.max(margin, safe.right),
+        top: Math.max(margin, safe.top),
+        bottom: safe.bottom + margin,
+      }, footerInset + margin)
+    }
+    const layoutDescription = () => {
+      if (!description) {
+        note.style.removeProperty('--anatomy-x')
+        note.style.removeProperty('--anatomy-y')
+        descriptionPlacement = undefined
+        return
+      }
+      descriptionPlacement = placeHotspotDescription(descriptionFrame(), noteSize, description.position)
+      note.style.setProperty('--anatomy-x', `${descriptionPlacement.resolved.x}px`)
+      note.style.setProperty('--anatomy-y', `${descriptionPlacement.resolved.y}px`)
+    }
+    function setDescription(next: HotspotComposition['description']) {
+      description = next
+      layoutDescription()
+    }
+    const noteObserver = new ResizeObserver(() => {
+      noteSize = { width: note.offsetWidth, height: note.offsetHeight }
+      if (description) layoutDescription()
+    })
+    noteObserver.observe(note)
     const focus = createPartFocus({
       stage,
       framing,
@@ -251,18 +241,43 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       rig,
       spotlight: spotlightRef.current,
       orbitWhileFocused: debug,
-      cameraPreset: (marker, orientation) => {
-        const hotspot = marker.hotspot ? hotspotStore.getState().hotspots.find(candidate => candidate.id === marker.id) : undefined
-        const preset = marker.hotspot ? hotspot && hotspotCameraPreset(hotspot, orientation) : anatomyCameraPreset(marker.id, orientation)
-        return overview ? overview.transformPreset(preset) : preset
+      orientation: () => overview?.profileFor(layoutStore.getState()) ?? stage.orientation(),
+      referenceFrame: () => {
+        const { width, height } = stage.size()
+        return inspectorModelFrame(width, height, readSafeArea(), footerInset)
       },
+      compositionFor: (marker, orientation) => {
+        const hotspot = marker.hotspot ? hotspotStore.getState().hotspots.find(candidate => candidate.id === marker.id) : undefined
+        const legacy = hotspot ? hotspotCameraPreset(hotspot, orientation) : anatomyCameraPreset(marker.id, orientation)
+        const exact = hotspot ? hotspot.view?.[orientation] : anatomyCameraPreset(marker.id, orientation, false)
+        const layout = layoutStore.getState()
+        const preview = layout.hotspotPreview
+        const local = import.meta.env.DEV ? layout.readHotspotDraft?.(instrumentId, marker.id, orientation) : undefined
+        const composition = hotspotCompositionFor(instrumentId, marker.id, orientation, () => ({ exact, fallback: legacy }),
+          preview?.id === marker.id && preview.profile === orientation ? preview.composition : local)
+        return composition
+      },
+      toRuntimeCamera: pose => overview?.toRuntimeCamera(pose) ?? pose,
+      toCanonicalCamera: pose => overview?.toCanonicalCamera(pose) ?? pose,
+      placeDescription: setDescription,
       overviewDestination: () => destination,
-      onOverviewReturn: () => overview ? resetOverview() : framing.flushPendingReframe(),
+      onOverviewReturn: () => {
+        if (overview) resetOverview()
+        else framing.flushPendingReframe()
+        if (returnFocus.current && (document.activeElement === document.body || document.activeElement === anatomyReturn.current)) {
+          anchorElements.current.get(returnFocus.current)?.focus({ preventScroll: true })
+        }
+        returnFocus.current = null
+      },
       onFocusStart: partId => {
-        setNotePartId(partId)
+        returnFocus.current = partId
         setNoteContent(partNote(partId))
       },
-      onDestinationChange: writeOverlays,
+      onPresentation: progress => {
+        inspectorRoot.style.setProperty('--anatomy-focus', String(progress))
+        if (anchorsRef.current) anchorsRef.current.inert = progress > 0 || anatomyStore.getState().selectedPartId !== null
+        session.notifyFocus(progress)
+      },
     })
 
     const notifySettled = () => {
@@ -421,7 +436,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       const anatomy = anatomyStore.getState()
       return !disposed && modelReady && !debug && !rotationDiscovered() && !dragging
         && layoutStore.getState().exploreSettled
-        && anatomy.selectedPartId === null && !anatomy.demonstrationOpen && !anatomy.performanceOpen
+        && anatomy.selectedPartId === null && !anatomy.performanceOpen
         && !focus.ownsCamera()
     }
     const updateAffordance = () => {
@@ -449,8 +464,49 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     // over from what is on screen, but keeps the hint: a click that turns
     // nothing should not blink it out. Moving hides it; only an actual turn
     // counts as discovery.
+    const normalControls = { damping: controls.enableDamping, pan: controls.enablePan, zoom: controls.enableZoom }
+    let orbitCommit: ((pose: CameraPreset) => void) | undefined
+    let orbitStart: { id: string; profile: string; pose: CameraPreset } | undefined
+    const setHotspotOrbit = (commit?: typeof orbitCommit) => {
+      orbitStart = undefined
+      orbitCommit = focus.focusedPartId() ? commit : undefined
+      controls.enableDamping = orbitCommit ? false : normalControls.damping
+      controls.enablePan = orbitCommit ? false : normalControls.pan
+      controls.enableZoom = orbitCommit ? true : normalControls.zoom
+      if (focus.focusedPartId()) controls.enabled = Boolean(orbitCommit) || debug
+    }
+    if (import.meta.env.DEV) {
+      session.setHotspotInteraction({
+        setHotspotOrbit,
+        refreshHotspotPreview() {
+          focus.reframe(true)
+        },
+        offsetHotspotTarget(start, dx, dy) {
+          const eye = new THREE.Vector3(...start.position)
+          const target = new THREE.Vector3(...start.target)
+          const direction = eye.clone().sub(target)
+          const units = 2 * direction.length() * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)
+            / (stage.size().height * camera.zoom)
+          direction.normalize()
+          const right = camera.up.clone().cross(direction).normalize()
+          const up = direction.cross(right)
+          target.addScaledVector(right, dx * units).addScaledVector(up, -dy * units)
+          const pose = { ...start, target: target.toArray() }
+          return overview?.toCanonicalCamera(pose) ?? pose
+        },
+      })
+    }
     let dragDistance = 0
+    let overviewOrbit: { profile: string; reset: number } | undefined
     const onControlsStart = () => {
+      if (import.meta.env.DEV) {
+        const preview = layoutStore.getState().compositionPreview
+        overviewOrbit = preview?.onOrbitCommit ? { profile: preview.profile, reset: preview.reset } : undefined
+      }
+      if (import.meta.env.DEV && orbitCommit) {
+        const part = focus.geometry()
+        if (part) orbitStart = { id: part.id, profile: part.profile, pose: part.canonicalCamera }
+      }
       pressing = true
       dragging = false
       dragDistance = controls.getDistance()
@@ -482,10 +538,25 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     type CameraModel = NonNullable<InspectorGeometry['overview']>['composition']['model']
     const pendingCameraModels: CameraModel[] = []
     const onControlsEnd = () => {
+      if (import.meta.env.DEV && orbitCommit && orbitStart) {
+        const start = orbitStart
+        orbitStart = undefined
+        const part = focus.geometry()
+        if (part?.id === start.id && part.profile === start.profile && part.profile === stage.orientation()
+          && !layoutStore.getState().exiting
+          && (part.canonicalCamera.position.some((value, i) => Math.abs(value - start.pose.position[i]) > 1e-10)
+            || part.canonicalCamera.target.some((value, i) => Math.abs(value - start.pose.target[i]) > 1e-10))) {
+          const duration = part.composition.camera?.duration
+          orbitCommit({ ...part.canonicalCamera, ...(duration !== undefined && { duration }) })
+        }
+      }
       if (import.meta.env.DEV && overview && destination && !focus.ownsCamera()) {
         const zoomed = Math.abs(controls.getDistance() - dragDistance) > dragDistance * .001
-        const commit = layoutStore.getState().compositionPreview?.onOrbitCommit
-        if (commit && (dragging || zoomed)) {
+        const layout = layoutStore.getState()
+        const preview = layout.compositionPreview
+        const commit = preview?.onOrbitCommit
+        if (commit && !layout.exiting && overviewOrbit?.profile === preview?.profile
+          && overviewOrbit?.reset === preview?.reset && (dragging || zoomed)) {
           const model = overview.modelFromOrbit(destination.result, zoomed)
           pendingCameraModels.push(model)
           if (pendingCameraModels.length > 32) pendingCameraModels.shift()
@@ -548,7 +619,11 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       }
       // The editor can clear its preview while the map is fading this canvas out.
       if (layout.exiting) return
-      if (import.meta.env.DEV && layout.compositionPreview !== previous.compositionPreview) {
+      if (import.meta.env.DEV && layout.compositionPreview !== previous.compositionPreview && focus.focusedPartId()) {
+        // The overview draft is still useful on return. A viewport/profile
+        // change during close-up must resolve the hotspot instead of closing it.
+        if (layout.compositionPreview?.profile !== previous.compositionPreview?.profile) focus.reframe()
+      } else if (import.meta.env.DEV && layout.compositionPreview !== previous.compositionPreview) {
         const next = layout.compositionPreview
         const current = previous.compositionPreview
         if (next?.moveModel !== current?.moveModel || !next?.onModelPositionCommit
@@ -586,16 +661,15 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
           if (!fromCamera && overviewHotspots) session.notifyOverview()
         } else {
           pendingCameraModels.length = 0
-          if (anatomyStore.getState().selectedPartId) anatomyStore.getState().returnToInstrument()
-          else resetOverview()
+          resetOverview()
         }
       }
       if (layout.safeArea !== previous.safeArea || layout.playbackHeight !== previous.playbackHeight) resize()
+      if (layout.hotspotPreview !== previous.hotspotPreview) focus.reframe(true)
       if (layout.interactionExclusion !== previous.interactionExclusion) stage.requestRender()
       if (layout.exploreSettled !== previous.exploreSettled) updateAffordance()
       if (layout.contextualMap === previous.contextualMap && layout.safeArea === previous.safeArea
         && layout.playbackHeight === previous.playbackHeight && layout.headerHeight === previous.headerHeight) return
-      overlayMeasurements = createOverlayMeasurements()
       footerInset = layout.playbackHeight ?? (Number.parseFloat(getComputedStyle(host).getPropertyValue('--map-footer-height')) || 0)
       hintPlacement = ''
       stage.requestRender()
@@ -702,23 +776,24 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
 
     const resize = () => {
       if (!stage.resize()) return
+      noteFrame = undefined
       const layout = layoutStore.getState()
       footerInset = layout.playbackHeight ?? (Number.parseFloat(getComputedStyle(host).getPropertyValue('--map-footer-height')) || 0)
-      overlayMeasurements = createOverlayMeasurements()
       hintPlacement = ''
       startRelayout()
-      if (!overview) {
+      if (!overview && !focus.focusedPartId()) {
         framing.reframe()
         return
       }
       const safe = readSafeArea()
       const { width, height } = stage.size()
-      const profile = overview.profileFor(layout)
+      const profile = overview?.profileFor(layout) ?? stage.orientation()
       const key = JSON.stringify([width, height, footerInset, safe, profile])
       if (key !== lastFrameKey) {
         modelPositionDrag?.cancel()
         lastFrameKey = key
-        if (!explored || destination?.result.profile !== profile) resetOverview(safe)
+        if (focus.focusedPartId()) focus.reframe()
+        else if (!explored || destination?.result.profile !== profile) resetOverview(safe)
         else framing.applyViewShift()
       }
       if (focus.ownsCamera()) framing.applyViewShift()
@@ -729,14 +804,11 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     const unsubscribeAnatomy = anatomyStore.subscribe((state, previous) => {
       // Before any focus travel starts, so the sway never fights it.
       updateAffordance()
-      if (state.selectedPartId !== previous.selectedPartId) focus.apply(state.selectedPartId, false)
-      if (!state.selectedPartId) return // Keep note text through its exit.
-      if (state.selectedActionId === previous.selectedActionId && state.selectedMedia === previous.selectedMedia) return
-      const action = state.selectedActionId && state.selectedMedia === 'audio'
-        ? partAction(instrumentId, state.selectedPartId, state.selectedActionId) : undefined
-      setNoteContent(action
-        ? { title: action.title, description: action.technique.description }
-        : partNote(state.selectedPartId))
+      if (state.selectedPartId !== previous.selectedPartId) {
+        if (import.meta.env.DEV) setHotspotOrbit()
+        focus.apply(state.selectedPartId, false)
+      }
+
     })
     const syncHotspots = () => {
       if (!model) return
@@ -771,15 +843,16 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         return true
       },
       onClick: event => {
+        if (focus.focusedPartId() !== null) {
+          anatomyStore.getState().returnToInstrument()
+          return
+        }
+        if (focus.ownsCamera()) return
         const layout = layoutStore.getState()
         const anatomy = anatomyStore.getState()
         if (onEmptyCanvasClick && modelReady && model && layout.exploreSettled && !layout.exiting
-          && !debug && !layout.compositionPreview?.onOrbitCommit && !layout.compositionPreview?.onModelPositionCommit && !anatomy.demonstrationOpen && !anatomy.performanceOpen
-          && !pickModelPoint(event, renderer.domElement, camera, model)) {
-          onEmptyCanvasClick()
-          return
-        }
-        if (focus.focusedPartId() !== null) anatomyStore.getState().returnToInstrument()
+          && !debug && !layout.compositionPreview?.onOrbitCommit && !layout.compositionPreview?.onModelPositionCommit && !anatomy.performanceOpen
+          && !pickModelPoint(event, renderer.domElement, camera, model)) onEmptyCanvasClick()
       },
     })
 
@@ -818,9 +891,6 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
 
     const observer = new ResizeObserver(resize)
     observer.observe(host)
-    const labelObserver = new ResizeObserver(stage.requestRender)
-    const noteText = anatomyLabelRef.current?.querySelector('.instrument-anatomy-label__text')
-    if (noteText) labelObserver.observe(noteText)
     const readGeometry = (overviewCoordinates = false): Omit<InspectorGeometry, 'selectedPartId'> => {
       const origin = inspectorRoot.getBoundingClientRect()
       const hostRect = host.getBoundingClientRect()
@@ -838,7 +908,9 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         width: rect.width, height: rect.height,
       }
       const viewport = overviewCoordinates ? size : origin
+      const hotspot = overviewCoordinates ? undefined : focus.geometry()
       return {
+        ...(hotspot && { hotspot: { ...hotspot, description: { placement: descriptionPlacement, bounds: local(note.getBoundingClientRect()), frame: descriptionFrame() } } }),
         overview: destination?.result,
         overviewReady: Boolean(overviewHotspots),
         overviewHotspots,
@@ -895,6 +967,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     return () => {
       disposed = true
       unregisterGeometry()
+      if (import.meta.env.DEV) session.setHotspotInteraction({})
       session.setOverviewReset(undefined)
       if (hiddenAnchors) hiddenAnchors.hidden = false
       hiddenAnchors = null
@@ -912,9 +985,9 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       reducedMotion.removeEventListener('change', onMotionPreference)
       requestRenderRef.current = () => {}
       observer.disconnect()
-      labelObserver.disconnect()
       unsubscribeRender()
       unsubscribeSettle()
+      noteObserver.disconnect()
       unsubscribeAnatomy()
       unsubscribeHotspots()
       unsubscribeView()
@@ -937,11 +1010,8 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     {status === 'error' && <p className="instrument-explore__status absolute top-1/2 left-1/2 m-0 text-[#aaa9a3] text-[0.72rem] tracking-[0.08em] uppercase [transform:translate(-50%,-50%)]" role="alert">{name} model unavailable</p>}
     <div ref={spotlightRef} className="instrument-explore__spotlight pointer-events-none absolute inset-0 z-[1] opacity-0" aria-hidden="true" />
     {anchorItems.length > 0 && (
-      <div ref={anchorsRef} inert={selectedPartId !== null} className={[
-        'instrument-anchors pointer-events-none absolute inset-0 z-[2]',
-        selectedPartId && 'instrument-anchors--focused',
-      ].filter(Boolean).join(' ')}
-      >
+      <div ref={anchorsRef} inert={selectedPartId !== null || session.focusActive()}
+        className="instrument-anchors pointer-events-none absolute inset-0 z-[2]">
         {anchorItems.map(anchor => (
           <button
             key={anchor.id}
@@ -984,58 +1054,14 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     <div ref={rotateHintRef} className="instrument-rotate-hint pointer-events-none absolute top-0 left-0 z-[2]" data-visible={rotateHint} aria-hidden="true">
       <RotateRingArrow path={ROTATE_RING_PATHS.front} gradient={`${gradientId}-front`} />
     </div>
-    <div ref={anatomyLabelRef} className="instrument-anatomy-label pointer-events-none absolute top-0 left-0 z-[2]"
-      data-visible={selectedPartId !== null}
-      aria-hidden={selectedPartId === null}
-      inert={selectedPartId === null}
-    >
-      <div className="instrument-anatomy-label__content absolute inset-0">
-        <div className="instrument-anatomy-label__text absolute left-[max(16px,var(--inspector-safe-left,env(safe-area-inset-left)))]">
-          {noteIcon && <span className="instrument-anatomy-label__icon mb-3 block text-ivory [&_svg]:size-10" aria-hidden="true"><ActionIcon media={noteIcon} /></span>}
-          <div role="status"><h3 className="m-0 mb-2 font-identity text-[clamp(1.4rem,2.2vw,1.8rem)] leading-[1.15] font-normal text-ivory">{noteContent.title}</h3><p className="m-0 font-identity text-[clamp(0.9rem,0.75rem+0.3vw,1.1rem)] leading-normal text-fog">{noteContent.description}</p></div>
-          {activeAudio && audioState.error && <p className="m-0 font-identity text-[clamp(0.9rem,0.75rem+0.3vw,1.1rem)] leading-normal text-fog" role="alert">{audioState.error}</p>}
-        </div>
+    <div ref={noteRef} className="instrument-anatomy-label" aria-hidden={selectedPartId === null} inert={selectedPartId === null}>
+      <div role="status">
+        <h3 className="m-0 mb-2 font-identity text-[clamp(1.4rem,2.2vw,1.8rem)] leading-[1.15] font-normal text-ivory">{noteContent.title}</h3>
+        <p className="m-0 font-identity text-[clamp(0.9rem,0.75rem+0.3vw,1.1rem)] leading-normal text-ivory">{noteContent.description}</p>
       </div>
+      <button ref={anatomyReturn} type="button" className="instrument-anatomy-return sr-only focus-visible:not-sr-only"
+        onClick={() => anatomyStore.getState().returnToInstrument()}>Return to instrument overview</button>
     </div>
-    {notePartId && actions.length > 0 && <div className="instrument-actions pointer-events-none absolute inset-0 z-[3]" role="group"
-      data-visible={selectedPartId !== null}
-      inert={selectedPartId === null}
-      aria-hidden={selectedPartId === null}
-      aria-label={`${anatomyLabel(notePartId)} actions`}
-    >
-      {actions.map((action, index) => <button
-        key={`${notePartId}:${action.id}`}
-        type="button"
-        className="instrument-action pointer-events-auto invisible absolute top-0 left-0 size-[48px] rounded-full border-0 bg-transparent p-0 text-white cursor-pointer focus-visible:outline-solid focus-visible:outline-2 focus-visible:outline-focus focus-visible:outline-offset-4"
-        ref={element => {
-          if (!element) return
-          actionElements.current.set(action.id, element)
-          element.style.setProperty('--action-delay', `${400 + index * 55}ms`)
-          requestRenderRef.current()
-          return () => { actionElements.current.delete(action.id) }
-        }}
-        aria-label={action.media === 'discover' ? 'Discover anatomy' : `${action.media === 'audio' ? (audioState.id === action.id && audioState.playing ? 'Pause' : 'Play') : 'Watch'} ${action.title}`}
-        title={action.media === 'discover' ? 'Discover' : `${action.title} · ${action.media}`}
-        aria-pressed={action.media === 'discover' ? selectedActionId === null : selectedActionId === action.actionId && selectedMedia === action.media}
-        onClick={() => {
-          const store = anatomyStore.getState()
-          if (action.media === 'discover') {
-            store.clearAction()
-            return
-          }
-          if (!action.actionId) return
-          store.selectAction(action.actionId, instrumentId, action.media)
-          if (action.media === 'video') store.openDemonstration(instrumentId)
-          else {
-            const audio = demonstrationsFor(instrumentId, partAction(instrumentId, notePartId, action.actionId)).find(demo => demo.type === 'audio')
-            if (audio) nodeAudioRef.current?.toggle(action.id, audio.src)
-          }
-        }}
-      ><span className="instrument-action__surface relative grid size-full place-items-center rounded-[inherit]">
-        {action.media === 'audio' && <svg className="instrument-action__progress pointer-events-none absolute -inset-px size-[calc(100%+2px)] overflow-visible fill-none stroke-white stroke-3 opacity-0" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="23" /></svg>}
-        <ActionIcon media={action.media === 'audio' && audioState.id === action.id && audioState.playing ? 'pause' : action.media} />
-      </span></button>)}
-    </div>}
     {debug && <InstrumentDebugPanel instrumentId={instrumentId} rotation={rotation} bridge={debugBridge} />}
   </div>
 }

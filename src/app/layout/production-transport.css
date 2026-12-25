@@ -22,3 +22,11 @@
 .production-experience:has(.instrument-explore[data-demo-open='true']) .production-map-caption-slot .production-map-content {
   visibility: hidden !important;
 }
+
+.production-experience[data-anatomy-focus] .production-orchestra-map__canvas {
+  filter: opacity(calc(1 - clamp(0, var(--anatomy-focus, 0) * 2.5, 1)));
+}
+
+.production-experience .production-map-caption-slot .map-composition-content {
+  opacity: calc(1 - clamp(0, var(--anatomy-focus, 0) * 2.5, 1));
+}

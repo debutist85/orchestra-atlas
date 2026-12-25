@@ -27,8 +27,8 @@ const anatomyCameraPresets: Partial<Record<string, ResponsiveCameraPreset>> = {
   Anchor_Tailpiece: { landscape: { target: [-0.0487, -0.1957, 0.0233], position: [-0.2117, -0.0646, 0.1936] } },
 }
 
-export function anatomyCameraPreset(nodeName: string, orientation: 'portrait' | 'landscape'): CameraPreset | undefined {
+export function anatomyCameraPreset(nodeName: string, orientation: 'portrait' | 'landscape', fallback = true): CameraPreset | undefined {
   const preset = anatomyCameraPresets[nodeName]
   if (!preset) return undefined
-  return orientation === 'portrait' ? (preset.portrait ?? preset.landscape) : preset.landscape
+  return orientation === 'portrait' ? (preset.portrait ?? (fallback ? preset.landscape : undefined)) : preset.landscape
 }

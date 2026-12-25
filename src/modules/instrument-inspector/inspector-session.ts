@@ -4,7 +4,7 @@ import { createStore } from 'zustand/vanilla'
 
 import { createAnatomyStore } from './anatomy/anatomy-store'
 import { createHotspotStore } from './content/hotspot-store'
-import type { InspectorGeometry, InspectorLayout, InspectorMediaIntent } from './inspector-contract'
+import type { InspectorGeometry, InspectorHandle, InspectorLayout, InspectorMediaIntent } from './inspector-contract'
 
 export function createInspectorSession(
   layout: InspectorLayout,
@@ -12,17 +12,29 @@ export function createInspectorSession(
   exiting: boolean,
 ) {
   type GeometryReader = () => Omit<InspectorGeometry, 'selectedPartId'>
+  let focusProgress = 0
+  let onFocusProgress: ((progress: number) => void) | undefined
   let onViewSettled: (() => void) | undefined
   let onOverviewSettled: (() => void) | undefined
   let resetOverview: (() => void) | undefined
   let readGeometry: GeometryReader | undefined
+  type HotspotInteraction = Pick<InspectorHandle, 'setHotspotOrbit' | 'refreshHotspotPreview' | 'offsetHotspotTarget'>
+  let hotspotInteraction: HotspotInteraction = {}
   let emitMedia: ((intent: InspectorMediaIntent) => void) | undefined
   return {
+    setHotspotInteraction(next: HotspotInteraction) { hotspotInteraction = next },
+    getHotspotInteraction: () => hotspotInteraction,
     anatomyStore: createAnatomyStore(),
     hotspotStore: createHotspotStore(),
     layoutStore: createStore(() => ({ ...layout, exploreSettled: presented, exiting })),
     setSettledListener(listener: typeof onViewSettled) { onViewSettled = listener },
     setOverviewListener(listener: typeof onOverviewSettled) { onOverviewSettled = listener },
+    setFocusListener(listener: typeof onFocusProgress) { onFocusProgress = listener },
+    notifyFocus(progress: number) {
+      focusProgress = progress
+      onFocusProgress?.(progress)
+    },
+    focusActive: () => focusProgress > 0,
     notifyOverview: () => onOverviewSettled?.(),
     setOverviewReset(reset: typeof resetOverview) { resetOverview = reset },
     resetOverview: () => resetOverview?.(),

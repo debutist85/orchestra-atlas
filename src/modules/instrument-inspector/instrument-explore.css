@@ -77,9 +77,37 @@
 /* All markers fade away during anatomy focus, including the selected dot.
    The container becomes inert immediately so fading buttons cannot intercept
    canvas clicks or remain keyboard/screen-reader targets. */
-.instrument-anchors--focused .instrument-anchor {
-  opacity: 0;
+.instrument-anchors {
+  opacity: calc(1 - clamp(0, var(--anatomy-focus, 0) * 2.5, 1));
+}
+
+.instrument-explore .instrument-explore__chrome:not([data-external-presentation]) {
+  opacity: calc(1 - clamp(0, var(--anatomy-focus, 0) * 2.5, 1));
+}
+
+.instrument-anatomy-label {
+  --anatomy-left: max(16px, var(--inspector-safe-left, env(safe-area-inset-left, 0px)));
+  --anatomy-right: max(16px, var(--inspector-safe-right, env(safe-area-inset-right, 0px)));
+  --anatomy-top: max(16px, var(--inspector-safe-top, env(safe-area-inset-top, 0px)));
+  --anatomy-bottom: calc(max(var(--map-footer-height, 0px), var(--inspector-safe-bottom, env(safe-area-inset-bottom, 0px))) + 16px);
+  position: absolute;
+  z-index: 3;
+  left: var(--anatomy-x, var(--anatomy-left));
+  top: var(--anatomy-y, auto);
+  bottom: var(--anatomy-bottom);
+  height: max-content;
+  width: min(26rem, calc(100% - var(--anatomy-left) - var(--anatomy-right)));
+  max-height: calc(100% - var(--anatomy-bottom) - var(--anatomy-top));
+  overflow: auto;
+  overflow-wrap: anywhere;
+  opacity: clamp(0, (var(--anatomy-focus, 0) - .48) * 2, 1);
   pointer-events: none;
+  text-shadow: 0 1px 5px #000, 0 0 13px #000;
+}
+
+.instrument-anatomy-return:focus-visible {
+  margin-top: 8px;
+  pointer-events: auto;
 }
 @media (prefers-reduced-motion: reduce) {
   .instrument-anchor { transition: none; }

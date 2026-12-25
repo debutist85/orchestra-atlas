@@ -31,7 +31,7 @@ export function mountProductionMap({
   host: HTMLDivElement
   placeholders: HTMLDivElement | null
   guides: SVGSVGElement | null
-}, { connectRoute, exploration, ensemble, onLayout, onCaption, setExperience, mounted, failed }: Pick<MapMountOptions, 'connectRoute' | 'exploration' | 'onCaption'> & {
+}, { connectRoute, exploration, registerCalibration, ensemble, onLayout, onCaption, setExperience, mounted, failed }: Pick<MapMountOptions, 'connectRoute' | 'exploration' | 'onCaption' | 'registerCalibration'> & {
   ensemble: EnsembleController
   onLayout: (layout: MapLayout) => void
   setExperience: (selection: MapInspection | undefined) => void
@@ -257,7 +257,7 @@ export function mountProductionMap({
           }
           return
         }
-        if (key !== 'd' && key !== 'u') return
+        if (event.defaultPrevented || (key !== 'd' && key !== 'u')) return
         if (key === 'd') guidesOn = !guidesOn
         else ui.toggleAttribute('data-hidden')
         updateDebug()
@@ -267,9 +267,15 @@ export function mountProductionMap({
       resources.push(() => window.removeEventListener('keydown', listener))
     }
     if (tools && session && calibration) {
-      controls = tools.bindCameraCalibration(scene, host, calibration, session, content, block.invalidate, showCalibrationGuides)
+      controls = tools.bindCameraCalibration(scene, host, calibration, session, content, block.invalidate, showCalibrationGuides, Boolean(registerCalibration))
     }
-    if (controls) resources.push(() => controls?.dispose())
+    if (controls) {
+      registerCalibration?.(controls)
+      resources.push(() => {
+        registerCalibration?.(null)
+        controls?.dispose()
+      })
+    }
   }).catch(() => {
     dispose()
     if (!cancelled) failed()

@@ -10,7 +10,7 @@ const defaultLayout = {}
 
 function InstrumentSession({
   ref, instrumentId, layout = defaultLayout, presented = true, exiting = false, allowZoom, externalPresentation, onViewSettled, onOverviewSettled,
-  onStatus, onFirstFrame, onSelection, onMediaIntent, onEmptyCanvasClick, retry,
+  onStatus, onFirstFrame, onSelection, onFocusProgress, onMediaIntent, onEmptyCanvasClick, retry,
 }: InstrumentInspectorProps & { retry: () => void }) {
   const experience = instrumentExperienceFor(instrumentId)
   const callbacks = useRef({ onStatus, onFirstFrame, onSelection, onMediaIntent })
@@ -18,10 +18,11 @@ function InstrumentSession({
   const { anatomyStore, layoutStore } = session
   useLayoutEffect(() => {
     callbacks.current = { onStatus, onFirstFrame, onSelection, onMediaIntent }
+    session.setFocusListener(onFocusProgress)
     session.setMediaListener(onMediaIntent)
     session.setSettledListener(onViewSettled)
     session.setOverviewListener(onOverviewSettled)
-  }, [onStatus, onFirstFrame, onSelection, onMediaIntent, onViewSettled, onOverviewSettled, session])
+  }, [onStatus, onFirstFrame, onSelection, onFocusProgress, onMediaIntent, onViewSettled, onOverviewSettled, session])
   useLayoutEffect(() => {
     layoutStore.setState({ ...layout, exploreSettled: presented, exiting }, true)
   }, [exiting, layout, layoutStore, presented])
@@ -44,9 +45,8 @@ function InstrumentSession({
     back() {
       const anatomy = anatomyStore.getState()
       if (anatomy.performanceOpen) anatomy.closePerformance()
-      else if (anatomy.demonstrationOpen) anatomy.closeDemonstration()
       else if (anatomy.selectedPartId) anatomy.returnToInstrument()
-      else return false
+      else return session.focusActive()
       return true
     },
     retry,
@@ -68,11 +68,17 @@ function InstrumentSession({
       const title = hotspot?.title || anatomyLabel(id)
       if (title) return { title, description: hotspot?.description ?? anatomyDescription(id) ?? '' }
     },
+    ...(import.meta.env.DEV && {
+      setHotspotOrbit: handler => session.getHotspotInteraction().setHotspotOrbit?.(handler),
+      refreshHotspotPreview: () => session.getHotspotInteraction().refreshHotspotPreview?.(),
+      offsetHotspotTarget: (pose, dx, dy) => session.getHotspotInteraction().offsetHotspotTarget?.(pose, dx, dy) ?? pose,
+    }),
     getGeometry: () => ({
       ...session.getGeometry(),
+      instrumentId,
       selectedPartId: anatomyStore.getState().selectedPartId,
     }),
-  }), [anatomyStore, experience, retry, session])
+  }), [anatomyStore, experience, instrumentId, retry, session])
 
   return experience && <InspectorSessionContext.Provider value={session}>
     <InstrumentExplore experience={experience} layout={layout} allowZoom={allowZoom} externalPresentation={externalPresentation} onEmptyCanvasClick={onEmptyCanvasClick} onModelReady={ready} onModelError={fail} />

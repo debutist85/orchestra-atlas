@@ -5,9 +5,11 @@ import type { InspectorHandle, InspectorLayout } from '../../modules/instrument-
 export const ExplorePresentation = createContext<{
   inspector: RefObject<InspectorHandle | null>
   exclusion: CssPixelRect | null
+  onFocusProgress: (progress: number) => void
   onSelection: (id: string | null) => void
   playbackHeight?: number
   compositionPreview?: InspectorLayout['compositionPreview']
+  readHotspotDraft?: InspectorLayout['readHotspotDraft']
   onOverviewSettled: () => void
   onViewSettled: () => void
 } | null>(null)

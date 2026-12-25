@@ -2,31 +2,34 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import { writeCaptionPosition, type CaptionCalibrationFrame } from '../../app/layout/useCaptionPlacement'
 import type { OrchestraInstrument } from '../../domain/orchestra'
 import type { InspectorLayout } from '../../modules/instrument-inspector'
-import { calibrationKey } from '../../shared/utilities/calibration-key'
 import { inspectorCompositions, inspectorCompositionFor, type InspectorComposition, type InspectorProfile, type ModelPosition } from '../../modules/instrument-inspector/composition/definitions'
 import { InspectorGuides } from './InspectorGuides'
-import { loadInspectorWorkspace } from './inspector-workspace'
-import { exportComposition, inspectorStorageKey, saveWorkspace } from './workspace'
+import type { loadInspectorWorkspace } from './inspector-workspace'
+import { exportComposition } from './workspace'
 import './inspector-calibration.css'
 
 type Preview = InspectorLayout['compositionPreview']
+type Workspace = ReturnType<typeof loadInspectorWorkspace>
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n))
 const round = (n: number) => Math.round(n * 1000) / 1000
 const profileForViewport = (): InspectorProfile => innerWidth < innerHeight ? 'portrait' : 'landscape'
 
-export default function InspectorCalibration({ instrumentId, frame, setPreview, captionElement }: {
+export default function InspectorCalibration({ instrumentId, frame, setPreview, captionElement, active, clean, guides, registerCommand, getWorkspace, saveOverview }: {
   instrumentId: OrchestraInstrument
   frame?: CaptionCalibrationFrame
   setPreview: (value: Preview) => void
   captionElement: RefObject<HTMLElement | null>
+  active: boolean
+  clean: boolean
+  guides: boolean
+  registerCommand: (command?: (key: string, shift: boolean) => void) => void
+  getWorkspace: () => Workspace
+  saveOverview: (workspace: Workspace) => void
 }) {
-  const [active, setActive] = useState(false)
-  const [moveModel, setMoveModel] = useState(false)
-  const [clean, setClean] = useState(false)
-  const [guides, setGuides] = useState(true)
   const [status, setStatus] = useState('')
+  const [moveModel, setMoveModel] = useState(false)
   const [profile, setProfile] = useState(profileForViewport)
-  const [workspace, setWorkspace] = useState(loadInspectorWorkspace)
+  const [workspace, setWorkspace] = useState(getWorkspace)
   const [reset, setReset] = useState(0)
   const commit = useRef<NonNullable<NonNullable<Preview>['onOrbitCommit']>>(() => {})
   const onOrbitCommit = useCallback<NonNullable<NonNullable<Preview>['onOrbitCommit']>>(model => commit.current(model), [])
@@ -60,7 +63,7 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
     }
     const next = { ...workspace, draft }
     setWorkspace(next)
-    try { saveWorkspace(inspectorStorageKey, next); setStatus('') }
+    try { saveOverview(next); setStatus('') }
     catch { setStatus('Local storage unavailable. Press Shift+E to export.') }
   }
 
@@ -69,31 +72,22 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
     positionCommit.current = position => edit({ ...composition, model: { ...composition.model, position } })
   })
 
-  useEffect(() => {
-    const keydown = (event: KeyboardEvent) => {
-      const key = calibrationKey(event)
-      if (!key || (!active && key !== 'c') || !['c', 'p', 'd', 'r', 'e'].includes(key)
-        || document.querySelector('[role="dialog"], dialog[open]')) return
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      if (key === 'c') {
-        setActive(!active)
-        setClean(false)
-        setStatus('')
-        if (!active) setReset(value => value + 1)
+  useLayoutEffect(() => {
+    registerCommand((key, shift) => {
+      if (key === 'm') {
+        if (shift) onModelPositionCommit([0, 0])
+        else setMoveModel(value => !value)
       }
-      if (key === 'p') {
-        setClean(!clean)
-      }
-      if (key === 'd') setGuides(!guides)
       if (key === 'r') {
-        if (event.shiftKey && !window.confirm('Reset all local Inspector compositions?')) return
-        edit(inspectorCompositions[instrumentId]?.[profile], event.shiftKey)
+        if (shift && !window.confirm('Reset all local Inspector compositions?')) return
+        edit(inspectorCompositions[instrumentId]?.[profile], shift)
         setReset(value => value + 1)
       }
       if (key === 'e') {
-        if (event.shiftKey) {
-          exportComposition('inspector-compositions.json', workspace.draft)
+        if (shift) {
+          const merged = structuredClone(inspectorCompositions)
+          for (const [id, variants] of Object.entries(workspace.draft)) merged[id] = { ...merged[id], ...variants }
+          exportComposition('inspector-compositions.json', merged)
           setStatus('Inspector JSON downloaded.')
         } else {
           const fragment = JSON.stringify({ [instrumentId]: { [profile]: composition } }, null, 2)
@@ -107,9 +101,8 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
           )
         }
       }
-    }
-    window.addEventListener('keydown', keydown, true)
-    return () => window.removeEventListener('keydown', keydown, true)
+    })
+    return () => registerCommand()
   })
 
   const captionDraft = useRef<{ width: number; height: number; left: number; top: number; anchor: readonly [number, number];
@@ -131,7 +124,8 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
     let drag: (NonNullable<typeof captionDraft.current> & { id: number; x: number; y: number }) | undefined
     const start = (event: PointerEvent) => {
       const current = captionDraft.current
-      if (!current || event.button !== 0 || !event.isPrimary) return
+      if (!current || event.button !== 0 || !event.isPrimary
+        || (event.target instanceof Element && event.target.closest('button, a, input'))) return
       event.preventDefault()
       event.stopPropagation()
       element.setPointerCapture(event.pointerId)
@@ -161,7 +155,7 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
       element.style.removeProperty('translate')
     }
     const suppressClick = (event: MouseEvent) => {
-      if (!event.detail) return
+      if (!event.detail || (event.target instanceof Element && event.target.closest('button, a'))) return
       event.preventDefault()
       event.stopPropagation()
     }
@@ -170,6 +164,7 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
     element.addEventListener('pointermove', move)
     element.addEventListener('pointerup', finish)
     element.addEventListener('lostpointercapture', finish)
+    element.addEventListener('pointercancel', finish)
     element.addEventListener('click', suppressClick, true)
     return () => {
       delete element.dataset.calibrationTarget
@@ -178,9 +173,11 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
       element.removeEventListener('pointermove', move)
       element.removeEventListener('pointerup', finish)
       element.removeEventListener('lostpointercapture', finish)
+      element.removeEventListener('pointercancel', finish)
+      if (drag && element.hasPointerCapture(drag.id)) element.releasePointerCapture(drag.id)
       element.removeEventListener('click', suppressClick, true)
     }
-  }, [active, captionElement, captionReady, clean])
+  }, [active, captionElement, captionReady, clean, profile, instrumentId])
 
   useLayoutEffect(() => {
     const element = captionElement.current
@@ -196,12 +193,7 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
       {guides && <InspectorGuides frame={frame} width={width} height={height} />}
     </svg>
     <div className="inspector-calibration__status">
-      <div className="inspector-calibration__tools" role="group" aria-label="Model drag tool">
-        <button type="button" aria-pressed={!moveModel} onClick={() => setMoveModel(false)}>Rotate</button>
-        <button type="button" aria-pressed={moveModel} onClick={() => setMoveModel(true)}>Move</button>
-        <button type="button" onClick={() => onModelPositionCommit([0, 0])}>Center model</button>
-      </div>
-      <output>{status || 'C Exit · P Preview · D Guides · R Reset · E Copy · ⇧E Export'}</output>
+      <output>{status || `C Exit · P Preview · D Guides · M ${moveModel ? 'Rotate' : 'Move'} · ⇧M Center · R Reset · E Copy · ⇧E Export`}</output>
     </div>
   </>
 }

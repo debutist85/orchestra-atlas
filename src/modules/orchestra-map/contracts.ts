@@ -40,7 +40,13 @@ export type MapExploration = {
 
 export type MapCaptionSlot = { host: HTMLElement; view: InstrumentCaptionView; selection: NavigationState }
 
+export type MapCalibrationControls = {
+  setState(state: { active: boolean; preview: boolean; guides: boolean }): void
+  command(event: KeyboardEvent): void
+}
+
 export type MapMountOptions = {
+  registerCalibration?: (controls: MapCalibrationControls | null) => void
   onCaption?: (slot: MapCaptionSlot | undefined) => void
   connectRoute?: (view: ProductionRouteView) => () => void
   exploration?: MapExploration

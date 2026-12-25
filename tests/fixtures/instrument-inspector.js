@@ -34,6 +34,8 @@ const gltf = JSON.stringify({
 const fetchOriginal = window.fetch
 const modelResponse = () => new Response(gltf, { headers: { 'Content-Type': 'model/gltf+json' } })
 const host = document.querySelector('#inspector')
+const published = new URLSearchParams(location.search).get('published')
+if (published) Object.assign(host.style, { position: 'fixed', inset: '0', margin: '0', width: '100%', height: '100%' })
 const root = createRoot(host)
 const fixture = window.inspectorFixture = {
   status: [], firstFrames: [], selections: [], media: [], modelRequests: [], draws: 0, stage: null,
@@ -57,11 +59,11 @@ WebGL2RenderingContext.prototype.drawElements = function (...args) {
 }
 window.fetch = (input, options) => {
   const url = new URL(input instanceof Request ? input.url : input, location.href)
-  if (!url.pathname.endsWith('.glb')) return fetchOriginal(input, options)
+  if (published || !url.pathname.endsWith('.glb')) return fetchOriginal(input, options)
   fixture.modelRequests.push(url.pathname)
   if (url.pathname.endsWith('cello.glb')) {
     return new Promise(resolve => { fixture.releaseCello = () => resolve(modelResponse()) })
   }
   return Promise.resolve(fixture.failViolin ? new Response(null, { status: 503 }) : modelResponse())
 }
-fixture.render('violin')
+fixture.render(published || 'violin', published ? {} : undefined)

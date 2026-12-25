@@ -22,6 +22,9 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 | [Stage 6.5.1 implementation](modular-architecture-stage-6.5.1.md) | Caption-only adaptive map framing, diagnostics and resize validation |
 | [Stage 6.5.2 implementation](modular-architecture-stage-6.5.2.md) | Symmetrical Inspector model fitting and viewport-center validation |
 | [Stage 6.5.3 implementation](modular-architecture-stage-6.5.3.md) | Inspector model position tools, projection offsets, and persistence |
+| [Stage 6.5.4A implementation](modular-architecture-stage-6.5.4a.md) | Simplified hotspot focus, legacy camera calibration, and visual verification |
+| [Stage 6.5.4B implementation](modular-architecture-stage-6.5.4b.md) | Adaptive close-up compositions, reversible camera poses, and runtime calibration contract |
+| [Stage 6.5.4C implementation](modular-architecture-stage-6.5.4c.md) | Unified live calibration across Map, Inspector, and anatomy close-ups |
 | [Symmetrical landscape navigation framing](landscape-navigation-framing.md) | Mirrored playback reservation and centered cinematic frame |
 | [styling.md](styling.md) | Styling ownership, design tokens, and migration rules |
 | [agent-workflow.md](agent-workflow.md) | How humans and agents collaborate |

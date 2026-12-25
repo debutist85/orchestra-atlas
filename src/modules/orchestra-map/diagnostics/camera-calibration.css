@@ -28,7 +28,6 @@
   cursor: move;
   touch-action: none;
 }
-.production-map-content[data-editing-content] button { pointer-events: none; }
 
 [data-calibration-preview] :is(.production-orchestra-map__guides, .map-debug-ui, .map-camera-calibration) {
   display: none;

@@ -19,10 +19,11 @@ export type InstrumentCaptionView = {
   explore?: () => void
 }
 
-export function InstrumentCaption({ view, phase = 'map', information, performance, informationRef, informationOpen, onBack, elementRef, preview }: {
+export function InstrumentCaption({ view, phase = 'map', information, performance, informationRef, informationOpen, onBack, elementRef, preview, suspended }: {
   view: InstrumentCaptionView
   phase?: CaptionPhase
   preview?: boolean
+  suspended?: boolean
   information?: () => void
   performance?: () => void
   informationOpen?: boolean
@@ -69,7 +70,7 @@ export function InstrumentCaption({ view, phase = 'map', information, performanc
   const activeAction = exploring ? performance : view.explore
   const actionLabel = exploring ? 'Watch performance' : `Explore ${title}`
   return <section ref={attachCaption} className="map-composition-content" data-level={level} data-caption-mode={mode} data-caption-phase={phase}
-    inert={preview} style={view.style} aria-label={title}>
+    inert={preview || suspended} style={view.style} aria-label={title}>
     <button className="map-content-parent" type="button" aria-label={exploring ? 'Back' : parent}
       onClick={exploring && onBack ? onBack : view.back}>
       <BackArrow />

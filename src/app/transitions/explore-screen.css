@@ -31,3 +31,7 @@
 }
 .atlas-miniature-return:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
 .atlas-explore-recovery { pointer-events: auto; }
+
+.atlas-explore-screen :is(.atlas-explore-back, .atlas-miniature-return) {
+  opacity: calc(1 - clamp(0, var(--anatomy-focus, 0) * 2.5, 1));
+}

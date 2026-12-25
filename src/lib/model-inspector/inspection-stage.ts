@@ -102,7 +102,8 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
     wake()
   }
   controls.addEventListener('start', wake)
-  controls.addEventListener('change', wake)
+  // Pointer handlers can apply the full camera change before the frame runs.
+  controls.addEventListener('change', requestRender)
   requestRender()
 
   let lastWidth = 0, lastHeight = 0, lastPixelRatio = 0
@@ -176,7 +177,7 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
       settleListeners.clear()
       errorListeners.clear()
       controls.removeEventListener('start', wake)
-      controls.removeEventListener('change', wake)
+      controls.removeEventListener('change', requestRender)
       controls.dispose()
       if (typeof cleanupSetup === 'function') cleanupSetup()
       renderer.dispose()
