@@ -1,4 +1,4 @@
-import type { InspectorComposition, InspectorProfile } from './composition/definitions'
+import type { InspectorComposition, InspectorProfile, ModelPosition } from './composition/definitions'
 import type { CssPixelRect, OrchestraInstrument } from '../../domain/orchestra'
 import type { Ref } from 'react'
 
@@ -10,7 +10,8 @@ export type InspectorLayout = {
   playbackHeight?: number
   safeArea?: { top: number; right: number; bottom: number; left: number }
   /** Development editor override. Production uses the authoritative definitions. */
-  compositionPreview?: { profile: InspectorProfile; composition: InspectorComposition; reset: number; showModelOutline?: boolean; onOrbitCommit?: (model: InspectorComposition['model']) => void }
+  compositionPreview?: { profile: InspectorProfile; composition: InspectorComposition; reset: number; showModelOutline?: boolean; onOrbitCommit?: (model: InspectorComposition['model']) => void
+    moveModel?: boolean; onModelPositionCommit?: (position: ModelPosition) => void }
   /** Settled miniature map rectangle in viewport (client) CSS pixels. */
   contextualMap?: CssPixelRect | null
   /** Overlay exclusion in Inspector stage CSS pixels. */
@@ -23,6 +24,7 @@ export type InspectorOverview = {
   composition: InspectorComposition
   frame: CssPixelRect
   bounds: CssPixelRect
+  placement: { preferred: { x: number; y: number }; resolved: { x: number; y: number }; freedom: { x: number; y: number } }
   distance: number
   width: number
   height: number

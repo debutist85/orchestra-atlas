@@ -151,6 +151,24 @@ export async function verifyInspectorCompositionBrowser({ page, evaluate, until,
       && !document.querySelector('.composition-preview-guides [data-caption-outline]')
   })()`, 'The caption outline should be attached to the preview caption')
   assert.equal(await evaluate('window.compositionFrames.at(-1).geometry.overview.revision'), beforeCaption.geometry.overview.revision)
+  const beforePosition = await evaluate('window.compositionFrames.at(-1)')
+  await evaluate(`(() => {
+    const input = [...document.querySelectorAll('${editor} label')].find(label => label.textContent.startsWith('Model Y offset')).querySelector('input')
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '-0.08')
+    input.dispatchEvent(new Event('input', { bubbles: true }))
+  })()`)
+  await until(`window.compositionFrames.at(-1).geometry.overview.composition.model.position?.[1] === -.08`, 'Numeric model position did not apply')
+  const afterPosition = await evaluate('window.compositionFrames.at(-1)')
+  for (const extent of ['width', 'height']) {
+    assert.equal(afterPosition.geometry.overview.bounds[extent], beforePosition.geometry.overview.bounds[extent])
+  }
+  for (const edge of ['left', 'top', 'width', 'height']) {
+    assert.ok(Math.abs(afterPosition.caption[edge] - beforePosition.caption[edge]) < .02)
+  }
+  assert.deepEqual(afterPosition.geometry.overview.composition.model.rotation, beforePosition.geometry.overview.composition.model.rotation)
+  assert.equal(afterPosition.geometry.overview.composition.model.scale, beforePosition.geometry.overview.composition.model.scale)
+  assert.equal(afterPosition.geometry.overview.revision, beforePosition.geometry.overview.revision)
+  await capture('editor-trombone-positioned')
   await capture('editor-trombone')
   const nav = await evaluate(`localStorage.getItem('atlas.composition-editor.v1')`)
   await button('Save Settings')

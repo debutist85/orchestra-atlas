@@ -11,13 +11,16 @@ export default function InspectorCompositionPreview() {
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== parent || parent === window || !event.data) return
-      const { type, profile, composition, reset, captureOrbit, showGuides } = event.data
+      const { type, profile, composition, reset, captureOrbit, capturePosition, moveModel, showGuides } = event.data
       if (type !== 'atlas-inspector-draft' || (profile !== 'portrait' && profile !== 'landscape')) return
       setShowCaptionOutline(showGuides === true)
       setPreview({
-        profile, composition: readInspectorComposition(composition), reset, showModelOutline: showGuides === true,
+        profile, composition: readInspectorComposition(composition), reset, showModelOutline: showGuides === true, moveModel: moveModel === true,
         onOrbitCommit: captureOrbit === true ? model => parent.postMessage({
           type: 'atlas-inspector-orbit-commit', profile, model,
+        }, location.origin) : undefined,
+        onModelPositionCommit: capturePosition === true ? position => parent.postMessage({
+          type: 'atlas-inspector-position-commit', profile, position,
         }, location.origin) : undefined,
       })
     }

@@ -77,14 +77,22 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   const [calibration, setCalibration] = useState<InspectorLayout['compositionPreview']>()
   const [calibrationFrame, setCalibrationFrame] = useState<CaptionCalibrationFrame>()
   const liveCalibration = import.meta.env.DEV && !onCalibrationFrame && mode === 'explore'
+  const instrumentId = experience?.instrumentId
+  // Apply a saved opening pose before the optional inline editor bundle loads.
+  const initialCalibration = useMemo<InspectorLayout['compositionPreview']>(() => {
+    if (!liveCalibration || !instrumentId) return undefined
+    const profile = innerWidth < innerHeight ? 'portrait' : 'landscape'
+    const composition = loadInspectorWorkspace().draft[instrumentId]?.[profile]
+    return composition && { profile, composition, reset: 0 }
+  }, [liveCalibration, instrumentId])
+  const activePreview = compositionPreview ?? (liveCalibration ? calibration ?? initialCalibration : undefined)
   const captionAnchor = useCallback((profile: InspectorProfile) => {
-    const preview = compositionPreview ?? calibration
-    if (preview?.profile === profile) return preview.composition.caption?.position
+    if (activePreview?.profile === profile) return activePreview.composition.caption?.position
     if (!experience) return
     const id = experience.instrumentId
     const draft = import.meta.env.DEV && !onCalibrationFrame ? loadInspectorWorkspace().draft[id]?.[profile] : undefined
     return (draft ?? inspectorCompositionFor(id, profile)).caption?.position
-  }, [calibration, compositionPreview, experience, onCalibrationFrame])
+  }, [activePreview, experience, onCalibrationFrame])
   const { captureMapPosition, onLayout, onViewSettled, onOverviewSettled, exclusion } = useCaptionPlacement(captionSlot, captionPhase === 'explore', inspector, caption, captionAnchor,
     onCalibrationFrame ?? (liveCalibration && calibration ? setCalibrationFrame : undefined))
   const mapExploration = useMemo(() => ({
@@ -152,7 +160,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
 
   const style = playbackHeight === undefined ? undefined : { '--atlas-playback-height': `${playbackHeight}px` } as CSSProperties
   return <div className="production-experience" style={style} data-inspector-caption-outline={showInspectorCaptionOutline || undefined}>
-    <ExplorePresentation.Provider value={{ inspector, exclusion, onSelection, onViewSettled, onOverviewSettled, playbackHeight, compositionPreview: compositionPreview ?? (liveCalibration ? calibration : undefined) }}>
+    <ExplorePresentation.Provider value={{ inspector, exclusion, onSelection, onViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview }}>
       <ProductionMap ref={map} connectRoute={connectProductionRoute} exploration={mapExploration}
         onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight} />
     </ExplorePresentation.Provider>

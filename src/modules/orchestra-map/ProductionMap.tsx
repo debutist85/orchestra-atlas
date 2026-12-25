@@ -100,6 +100,9 @@ export default function ProductionMap({ connectRoute, exploration, activitySourc
       <rect stroke="#f3bd68" strokeDasharray="6 4" />
       <rect stroke="#c197e8" strokeDasharray="4 4" />
       <rect stroke="#c197e8" strokeDasharray="4 4" />
+      <path data-landscape-available stroke="#a8d1d1" strokeDasharray="3 5" />
+      <path data-viewport-center stroke="#a8d1d1" />
+      <text data-landscape-framing x="12" y="100%" dy="-48" fill="#a8d1d1" />
       <path data-portrait-available stroke="#a8d1d1" strokeDasharray="3 5" />
       <path data-portrait-surplus stroke="#a8d1d1" />
       <text data-portrait-framing x="12" y="100%" dy="-48" fill="#a8d1d1" />

@@ -3,9 +3,11 @@ import type { OrchestraInstrument } from '../../../domain/orchestra'
 
 export type InspectorProfile = 'landscape' | 'portrait'
 export type Rotation = readonly [number, number, number]
+export type ModelPosition = readonly [number, number]
+export const centeredModelPosition: ModelPosition = [0, 0]
 export type CaptionAnchor = readonly [number, number]
 export type InspectorComposition = {
-  model: { rotation: Rotation; scale: number }
+  model: { rotation: Rotation; scale: number; position?: ModelPosition }
   caption?: { position: CaptionAnchor }
 }
 export type InspectorCompositions = Record<string, Partial<Record<InspectorProfile, InspectorComposition>>>
@@ -30,6 +32,7 @@ export function readInspectorComposition(value: unknown): InspectorComposition {
       rotation: tuple(model.rotation, 3, -360, 360) ? [model.rotation[0], model.rotation[1], model.rotation[2]] : defaultInspectorComposition.model.rotation,
       scale: typeof model.scale === 'number' && Number.isFinite(model.scale)
         ? Math.min(1, Math.max(0.1, model.scale)) : 1,
+      ...(tuple(model.position, 2, -1, 1) ? { position: [model.position[0], model.position[1]] } : {}),
     },
     ...(tuple(caption.position, 2, 0, 1) ? { caption: { position: [caption.position[0], caption.position[1]] } } : {}),
   }

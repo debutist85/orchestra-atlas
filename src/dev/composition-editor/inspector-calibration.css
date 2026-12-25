@@ -36,3 +36,12 @@
 [data-inspector-caption-outline] [data-caption-mode='explore'] {
   outline: 1px solid #f4a8c6;
 }
+
+.inspector-calibration__tools {
+  display: flex;
+  gap: .65rem;
+  margin-bottom: .15rem;
+  pointer-events: auto;
+}
+.inspector-calibration__tools button { min-width: 44px; min-height: 44px; }
+.inspector-calibration__tools [aria-pressed='true'] { text-decoration: underline; }

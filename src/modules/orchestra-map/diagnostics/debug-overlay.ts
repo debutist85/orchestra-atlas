@@ -14,6 +14,9 @@ export function bindFramingGuides(svg: SVGSVGElement) {
   const displacement = svg.querySelector<SVGPathElement>('[data-caption-displacement]')!
   const correction = svg.querySelector<SVGTextElement>('[data-framing-correction]')!
   const outline = ({ x, y, width, height }: Rect) => `M${x} ${y}h${width}v${height}h${-width}Z`
+  const landscapeOutline = svg.querySelector<SVGPathElement>('[data-landscape-available]')!
+  const viewportCenterMark = svg.querySelector<SVGPathElement>('[data-viewport-center]')!
+  const landscapeReadout = svg.querySelector<SVGTextElement>('[data-landscape-framing]')!
   const availableOutline = svg.querySelector<SVGPathElement>('[data-portrait-available]')!
   const surplus = svg.querySelector<SVGPathElement>('[data-portrait-surplus]')!
   const portraitReadout = svg.querySelector<SVGTextElement>('[data-portrait-framing]')!
@@ -39,6 +42,26 @@ export function bindFramingGuides(svg: SVGSVGElement) {
       svg.setAttribute('viewBox', `0 0 ${frame.viewport.width} ${frame.viewport.height}`)
       setRect(viewport, { x: .5, y: .5, width: frame.viewport.width - 1, height: frame.viewport.height - 1 })
       setRect(virtual, frame.virtual)
+      const landscape = frame.landscapeAvailable
+      if (landscape) {
+        const { viewport, virtual } = frame
+        const viewportCenter = [viewport.width / 2, viewport.height / 2]
+        const availableCenter = [landscape.x + landscape.width / 2, landscape.y + landscape.height / 2]
+        const cinematicCenter = [virtual.x + virtual.width / 2, virtual.y + virtual.height / 2]
+        const inset = { top: landscape.y, bottom: landscape.y, left: landscape.x, right: landscape.x }
+        const margins = { vertical: (landscape.height - virtual.height) / 2, horizontal: (landscape.width - virtual.width) / 2 }
+        svg.dataset.landscapeFraming = JSON.stringify({ available: [landscape.x, landscape.y, landscape.width, landscape.height],
+          viewportCenter, availableCenter, cinematicCenter, inset, margins, playback: frame.playback.height, ensemblePerSide: frame.ensemble.width })
+        landscapeOutline.setAttribute('d', outline(landscape))
+        const [cx, cy] = viewportCenter
+        viewportCenterMark.setAttribute('d', `M${cx - 6} ${cy}h12 M${cx} ${cy - 6}v12`)
+        landscapeReadout.textContent = `Playback ${frame.playback.height.toFixed(1)} px · top/bottom ${inset.top.toFixed(1)} px · left/right ${inset.left.toFixed(1)} px + ${frame.ensemble.width.toFixed(1)} px ensemble · cinematic margins ${margins.horizontal.toFixed(1)} × ${margins.vertical.toFixed(1)} px`
+      } else {
+        delete svg.dataset.landscapeFraming
+        landscapeOutline.removeAttribute('d')
+        viewportCenterMark.removeAttribute('d')
+        landscapeReadout.textContent = ''
+      }
       const available = frame.portraitAvailable
       if (available) {
         const { virtual: cinematic } = frame

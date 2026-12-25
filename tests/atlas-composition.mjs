@@ -192,6 +192,29 @@ try {
   }
   console.log(`Portrait centering passed ${portraitSizes.length * (1 + families.length + instruments.length) * 3} target and reservation combinations.`)
 
+  const landscapeSizes = [[1024,768], [1280,800], [1440,900], [1920,1080], [2560,1080], [844,390], [640,480]]
+  for (const [width, height] of landscapeSizes) {
+    for (const target of [targets[0], ...families, ...instruments]) {
+      const group = nodesForTarget(nodes, target)
+      const bounds = groupBounds(group)
+      for (const [playback, ensemble, insets] of [[53, undefined, undefined], [78, 195, { left: 28, right: 12, top: 16, bottom: 20 }],
+        [52, 220, { left: 0, right: 10, top: 65, bottom: 5 }]]) {
+        const frame = frameMap(width, height, config.camera.fov, config.camera.desktopOccupancy,
+          nodes, bounds, target, insets, groupBounds(group, 1.35), undefined, ensemble, playback)
+        const { landscapeAvailable: available, virtual } = frame
+        assert.equal(available.y, Math.max(playback, insets?.top ?? 0, insets?.bottom ?? 0))
+        assert.equal(available.x, Math.max(insets?.left ?? 0, insets?.right ?? 0))
+        for (const box of [available, virtual]) {
+          assert.ok(Math.abs(box.x * 2 + box.width - width) < 1e-8)
+          assert.ok(Math.abs(box.y * 2 + box.height - height) < 1e-8)
+        }
+        assert.ok(inside(virtual, available))
+        assert.ok(inside(frame.bounds, frame.safe))
+      }
+    }
+  }
+  console.log(`Landscape centering passed ${landscapeSizes.length * (1 + families.length + instruments.length) * 3} target and reservation combinations.`)
+
   const mapViewports = [[2520, 1080], [1920, 1080], [1440, 900], [1024, 768], [390, 844]]
   for (const [width, height] of mapViewports) {
     for (const target of [targets[0], strings, instruments[0]]) {
@@ -203,7 +226,9 @@ try {
         const { virtual, portraitAvailable: available } = frame
         assert.ok(Math.abs(virtual.y + virtual.height / 2 - available.y - available.height / 2) < 1e-8)
       } else {
-        assert.deepEqual(frame.virtual, cinematicViewport(width, frame.playback.y))
+        const available = frame.landscapeAvailable
+        const nominal = cinematicViewport(available.width, available.height)
+        assert.deepEqual(frame.virtual, { ...nominal, x: available.x + nominal.x, y: available.y + nominal.y })
       }
       assert.ok(Math.abs(frame.bounds.width / frame.bounds.height -
         (group.right - group.left) / (group.top - group.bottom)) < 1e-8)

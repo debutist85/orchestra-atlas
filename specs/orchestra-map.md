@@ -246,7 +246,7 @@ Press **C** to toggle calibration in the full-orchestra, family, or instrument v
 
 ## Cinematic canvas
 
-Landscape rendering fills the viewport. The virtual frame is centered in the area above playback and inside the device safe insets. It prefers 2.39:1 and grows vertically whenever the preferred ratio would require more than 6% letterboxing per side. Symmetric Personal Ensemble reservations and composition margins define the safe area inside that frame. Short frames reduce the minimum side reservation while retaining space for touch controls. Illustrations and inactive nodes can extend past the virtual frame and crop at the viewport edge.
+Landscape rendering fills the viewport. The available frame mirrors the measured playback reservation above the viewport midpoint and uses the larger device safe inset on both sides of each axis when necessary. The cinematic frame is centered within that available frame. It prefers 2.39:1 and grows vertically whenever the preferred ratio would require more than 6% letterboxing per side. Symmetric Personal Ensemble reservations and composition margins define the safe area inside that frame. Short frames reduce the minimum side reservation while retaining space for touch controls. Illustrations and inactive nodes can extend past the virtual frame and crop at the viewport edge.
 
 Landscape titles, breadcrumbs, button surfaces, and spacing use shared sizes that decrease continuously with the available frame width and height. A title whose measured width exceeds its slot shrinks to fit. Pitched percussions and Unpitched percussions break before “percussions” in both orientations. Action button surfaces use a responsive diameter independent of camera zoom and retain at least 44px hit areas.
 

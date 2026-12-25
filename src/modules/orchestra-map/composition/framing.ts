@@ -21,9 +21,10 @@ export function frameMap(
   const root = navigation.level === 'orchestra'
   const playbackHeight = Math.min(height - 1, measuredPlaybackHeight ?? (playbackTouchTarget + playbackBottomMargin + deviceInsets.bottom))
   const playback = { x: 0, y: height - playbackHeight, width, height: playbackHeight }
-  const landscapeInset = Math.min((width - 1) / 2, Math.max(deviceInsets.left, deviceInsets.right))
-  const topInset = Math.min(playback.y - 1, deviceInsets.top)
-  const fitViewport = cinematicViewport(width - 2 * landscapeInset, playback.y - topInset)
+  const landscapeX = Math.min((width - 1) / 2, Math.max(0, deviceInsets.left, deviceInsets.right))
+  const landscapeY = Math.min((height - 1) / 2, Math.max(playbackHeight, deviceInsets.top, deviceInsets.bottom))
+  const landscapeAvailable = { x: landscapeX, y: landscapeY, width: width - 2 * landscapeX, height: height - 2 * landscapeY }
+  const fitViewport = cinematicViewport(landscapeAvailable.width, landscapeAvailable.height)
   const portraitAreas = portrait ? compositionRects(width, playback.y, {
     settings: compositionDefaults, portrait, reserved: true, ensembleExtent,
     insets: {
@@ -40,8 +41,7 @@ export function frameMap(
     x: available.x + (available.width - portraitWidth) / 2,
     y: available.y + (available.height - portraitHeight) / 2,
     width: portraitWidth, height: portraitHeight,
-  } : { ...fitViewport, x: landscapeInset + fitViewport.x,
-    y: measuredPlaybackHeight === undefined ? topInset + fitViewport.y : playback.y - fitViewport.height }
+  } : { ...fitViewport, x: landscapeAvailable.x + fitViewport.x, y: landscapeAvailable.y + fitViewport.y }
   const rects = (frameHeight: number) => {
     if (portrait) return compositionRects(virtual.width, frameHeight, {
       settings: compositionDefaults, portrait, reserved: false,
@@ -100,7 +100,7 @@ export function frameMap(
     captionOffset: undefined as { x: number; y: number } | undefined,
     adaptiveFraming: undefined as { preferred: Rect; resolved: Rect; nodes: Rect; reason: string; valid: boolean } | undefined,
     protectedFit: false, fitConstraint: undefined as string | undefined,
-    glowBounds, calibration, viewport, virtual, portraitAvailable: available, contentArea, safe: shift(placement?.limits ?? padded), selected, navigation, renderFov,
+    glowBounds, calibration, viewport, virtual, portraitAvailable: available, landscapeAvailable: portrait ? undefined : landscapeAvailable, contentArea, safe: shift(placement?.limits ?? padded), selected, navigation, renderFov,
     ensemble: portraitAreas?.ensemble ?? shift(ensemble), playback,
     mirroredEnsemble: portrait ? null : { ...ensemble, x: width - virtual.x - ensemble.x - ensemble.width, y: virtual.y + ensemble.y },
     position: fit.position, center: fit.center, bounds: shift(fit.bounds) }

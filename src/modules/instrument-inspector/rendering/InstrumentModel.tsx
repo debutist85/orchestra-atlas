@@ -19,6 +19,9 @@ import { instrumentLighting } from '../scene/instrument-lighting'
 import { createMarkers } from '../scene/markers'
 import { sampleModelPoints } from '../scene/model-extent'
 import { createInspectorOverview } from '../composition/overview'
+import { centeredModelPosition } from '../composition/definitions'
+import { resolveModelPosition } from '../composition/overview-fit'
+import { bindModelPositionDrag } from '../scene/model-position-drag'
 import type { InspectorGeometry } from '../inspector-contract'
 import { createModelFraming } from '../scene/model-framing'
 import { createIdleOrbit, markRotationDiscovered, rotationDiscovered } from '../scene/idle-orbit'
@@ -285,10 +288,16 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       settled = false
       if (import.meta.env.DEV && modelOutline.current) {
         const outline = modelOutline.current
-        const atOverview = destination && camera.position.equals(destination.position) && !focus.ownsCamera()
-        const bounds = layoutStore.getState().compositionPreview?.showModelOutline
-          ? atOverview ? destination?.result.bounds : objectBounds?.measure(camera, stage.size())?.screen
-          : undefined
+        let bounds
+        if (layoutStore.getState().compositionPreview?.showModelOutline) {
+          const size = stage.size()
+          if (destination && camera.position.distanceToSquared(destination.position) < 1e-12 && !focus.ownsCamera()
+            && destination.result.width === size.width && destination.result.height === size.height) {
+            const fitted = destination.result.bounds
+            bounds = { ...fitted, left: fitted.left + destination.shift.x - framing.viewShift.x,
+              top: fitted.top + destination.shift.y - framing.viewShift.y }
+          } else bounds = objectBounds?.measure(camera, size)?.screen
+        }
         if (bounds) {
           outline.setAttribute('x', String(bounds.left))
           outline.setAttribute('y', String(bounds.top))
@@ -495,8 +504,45 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     controls.addEventListener('end', onControlsEnd)
     const unsubscribeAffordanceSettle = stage.onSettle(updateAffordance)
     stage.setPaused(layoutStore.getState().exiting)
+    const modelPositionDrag = import.meta.env.DEV ? bindModelPositionDrag(host, renderer.domElement, event => {
+      const current = destination?.result
+      const preview = layoutStore.getState().compositionPreview
+      if (!current || !preview?.onModelPositionCommit || (!preview.moveModel && !event.shiftKey)
+        || focus.ownsCamera() || !modelReady) return
+      const original = { ...framing.viewShift }
+      const authored = current.composition.model.position ?? centeredModelPosition
+      const { resolved } = current.placement
+      const { frame, bounds } = current
+      const size = renderer.domElement.getBoundingClientRect()
+      const viewport = stage.size()
+      const ratioX = viewport.width / (size.width || viewport.width)
+      const ratioY = viewport.height / (size.height || viewport.height)
+      let position = authored
+      const normalized = (value: number) => Math.round(THREE.MathUtils.clamp(value, -1, 1) * 1000) / 1000
+      return {
+        move(dx, dy) {
+          position = [dx ? normalized((resolved.x + dx * ratioX) / frame.width) : authored[0],
+            dy ? normalized((resolved.y + dy * ratioY) / frame.height) : authored[1]]
+          const next = resolveModelPosition(frame, bounds, position).resolved
+          framing.viewShift.x = original.x + resolved.x - next.x
+          framing.viewShift.y = original.y + resolved.y - next.y
+          framing.applyViewShift()
+          stage.requestRender()
+        },
+        finish(commit) {
+          Object.assign(framing.viewShift, original)
+          if (commit && position.some((value, axis) => value !== authored[axis])) {
+            preview.onModelPositionCommit?.(position)
+          } else {
+            framing.applyViewShift()
+            stage.requestRender()
+          }
+        },
+      }
+    }) : undefined
     const unsubscribeLayout = layoutStore.subscribe((layout, previous) => {
       if (layout.exiting !== previous.exiting) {
+        if (layout.exiting) modelPositionDrag?.cancel()
         stage.setPaused(layout.exiting)
         updateAffordance()
       }
@@ -505,6 +551,8 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       if (import.meta.env.DEV && layout.compositionPreview !== previous.compositionPreview) {
         const next = layout.compositionPreview
         const current = previous.compositionPreview
+        if (next?.moveModel !== current?.moveModel || !next?.onModelPositionCommit
+          || next?.profile !== current?.profile || next?.reset !== current?.reset) modelPositionDrag?.cancel()
         if (next?.showModelOutline !== current?.showModelOutline) stage.requestRender()
         const matches = (model: CameraModel) => next
           && next.composition.model.scale === model.scale
@@ -514,7 +562,27 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         if (fromCamera) pendingCameraModels.splice(0, captured + 1)
         if (next && current && destination && next.profile === current.profile && next.reset === current.reset
           && (fromCamera || matches(current.composition.model))) {
-          destination.result = { ...destination.result, composition: next.composition }
+          const result = destination.result
+          const position = next.composition.model.position ?? centeredModelPosition
+          const previousPosition = result.composition.model.position ?? centeredModelPosition
+          if (position.some((value, axis) => value !== previousPosition[axis])) {
+            const placement = resolveModelPosition(result.frame, result.bounds, position)
+            const x = placement.resolved.x - result.placement.resolved.x
+            const y = placement.resolved.y - result.placement.resolved.y
+            const bounds = { ...result.bounds, left: result.bounds.left + x, top: result.bounds.top + y }
+            destination.shift.x -= x
+            destination.shift.y -= y
+            destination.result = { ...result, bounds, placement, composition: next.composition }
+            if (!focus.ownsCamera()) {
+              framing.viewShift.x -= x
+              framing.viewShift.y -= y
+              framing.applyViewShift()
+              view.setModelBounds(bounds)
+              if (!explored) overviewHotspots = undefined
+              markers.invalidate()
+              stage.requestRender()
+            }
+          } else destination.result = { ...result, composition: next.composition }
           if (!fromCamera && overviewHotspots) session.notifyOverview()
         } else {
           pendingCameraModels.length = 0
@@ -648,6 +716,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       const profile = overview.profileFor(layout)
       const key = JSON.stringify([width, height, footerInset, safe, profile])
       if (key !== lastFrameKey) {
+        modelPositionDrag?.cancel()
         lastFrameKey = key
         if (!explored || destination?.result.profile !== profile) resetOverview(safe)
         else framing.applyViewShift()
@@ -705,7 +774,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         const layout = layoutStore.getState()
         const anatomy = anatomyStore.getState()
         if (onEmptyCanvasClick && modelReady && model && layout.exploreSettled && !layout.exiting
-          && !debug && !layout.compositionPreview?.onOrbitCommit && !anatomy.demonstrationOpen && !anatomy.performanceOpen
+          && !debug && !layout.compositionPreview?.onOrbitCommit && !layout.compositionPreview?.onModelPositionCommit && !anatomy.demonstrationOpen && !anatomy.performanceOpen
           && !pickModelPoint(event, renderer.domElement, camera, model)) {
           onEmptyCanvasClick()
           return
@@ -851,6 +920,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       unsubscribeView()
       detachDebug()
       disposeGestures()
+      modelPositionDrag?.dispose()
       focus.dispose()
       model?.removeFromParent()
       stage.dispose()

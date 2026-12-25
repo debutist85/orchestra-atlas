@@ -11,7 +11,7 @@ const guides = [
 export function InspectorGuides({ frame, width, height }: { frame: CaptionCalibrationFrame; width: number; height: number }) {
   const overview = frame.geometry.overview
   if (!overview) return null
-  const { frame: composition, playback } = overview
+  const { frame: composition, playback, placement } = overview
   const margin = (1 - framingFill) / 2
   const rect = (r: CssPixelRect, guide: number, key: string | number = guide) =>
     <rect key={key} x={r.left} y={r.top} width={r.width} height={r.height} stroke={guides[guide][1]} />
@@ -29,6 +29,10 @@ export function InspectorGuides({ frame, width, height }: { frame: CaptionCalibr
         height: composition.height }, 7, 'right')}
     </>}
     {rect(composition, 1)}
+    {(placement.resolved.x !== 0 || placement.resolved.y !== 0) && <path stroke={guides[3][1]} strokeDasharray="3 4"
+      d={`M${width / 2},${height / 2}l${placement.resolved.x},${placement.resolved.y}`} />}
+    {(placement.preferred.x !== placement.resolved.x || placement.preferred.y !== placement.resolved.y) &&
+      <circle cx={width / 2 + placement.preferred.x} cy={height / 2 + placement.preferred.y} r={5} stroke={guides[7][1]} />}
     {rect({ left: composition.left + composition.width * margin, top: composition.top + composition.height * margin,
       width: composition.width * framingFill, height: composition.height * framingFill }, 2)}
     {rect({ left: 0, top: height - playback, width, height: playback }, 4)}

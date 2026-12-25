@@ -20,6 +20,9 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 | [Stage 6 implementation](modular-architecture-stage-6.md) | Persistent caption, information overlay, adaptive Explore placement and browser verification |
 | [Stage 6.5 implementation](modular-architecture-stage-6.5.md) | Centered Inspector framing, independent compositions, editor and verification |
 | [Stage 6.5.1 implementation](modular-architecture-stage-6.5.1.md) | Caption-only adaptive map framing, diagnostics and resize validation |
+| [Stage 6.5.2 implementation](modular-architecture-stage-6.5.2.md) | Symmetrical Inspector model fitting and viewport-center validation |
+| [Stage 6.5.3 implementation](modular-architecture-stage-6.5.3.md) | Inspector model position tools, projection offsets, and persistence |
+| [Symmetrical landscape navigation framing](landscape-navigation-framing.md) | Mirrored playback reservation and centered cinematic frame |
 | [styling.md](styling.md) | Styling ownership, design tokens, and migration rules |
 | [agent-workflow.md](agent-workflow.md) | How humans and agents collaborate |
 | [instrument-model-exports.md](instrument-model-exports.md) | Blender instrument pack export workflow and validation limits |

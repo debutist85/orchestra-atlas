@@ -1,4 +1,5 @@
 import { Matrix4, Mesh, Vector3, type Object3D } from 'three'
+import { centeredModelPosition, type ModelPosition } from './definitions'
 import type { CssPixelRect } from '../../../domain/orchestra'
 
 export const framingFill = 0.94
@@ -96,4 +97,13 @@ export function fitOverview(points: Float32Array, frame: CssPixelRect, focal: nu
   const left = frame.left + (frame.width - bounds.width) / 2
   const top = frame.top + (frame.height - bounds.height) / 2
   return { distance, bounds: { ...bounds, left, top }, offset: { x: left - bounds.left, y: top - bounds.top } }
+}
+
+/** Resolve placement after fitting, so translation cannot affect perspective or size. */
+export function resolveModelPosition(frame: CssPixelRect, bounds: CssPixelRect, position: ModelPosition = centeredModelPosition) {
+  const preferred = { x: position[0] * frame.width, y: position[1] * frame.height }
+  const freedom = { x: Math.max(0, (frame.width - bounds.width) / 2), y: Math.max(0, (frame.height - bounds.height) / 2) }
+  const constrain = (value: number, limit: number) => Math.max(-limit, Math.min(value, limit))
+  const resolved = { x: constrain(preferred.x, freedom.x), y: constrain(preferred.y, freedom.y) }
+  return { preferred, resolved, freedom }
 }

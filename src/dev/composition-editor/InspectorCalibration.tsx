@@ -3,7 +3,7 @@ import { writeCaptionPosition, type CaptionCalibrationFrame } from '../../app/la
 import type { OrchestraInstrument } from '../../domain/orchestra'
 import type { InspectorLayout } from '../../modules/instrument-inspector'
 import { calibrationKey } from '../../shared/utilities/calibration-key'
-import { inspectorCompositions, inspectorCompositionFor, type InspectorComposition, type InspectorProfile } from '../../modules/instrument-inspector/composition/definitions'
+import { inspectorCompositions, inspectorCompositionFor, type InspectorComposition, type InspectorProfile, type ModelPosition } from '../../modules/instrument-inspector/composition/definitions'
 import { InspectorGuides } from './InspectorGuides'
 import { loadInspectorWorkspace } from './inspector-workspace'
 import { exportComposition, inspectorStorageKey, saveWorkspace } from './workspace'
@@ -21,6 +21,7 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
   captionElement: RefObject<HTMLElement | null>
 }) {
   const [active, setActive] = useState(false)
+  const [moveModel, setMoveModel] = useState(false)
   const [clean, setClean] = useState(false)
   const [guides, setGuides] = useState(true)
   const [status, setStatus] = useState('')
@@ -29,6 +30,8 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
   const [reset, setReset] = useState(0)
   const commit = useRef<NonNullable<NonNullable<Preview>['onOrbitCommit']>>(() => {})
   const onOrbitCommit = useCallback<NonNullable<NonNullable<Preview>['onOrbitCommit']>>(model => commit.current(model), [])
+  const positionCommit = useRef<(position: ModelPosition) => void>(() => {})
+  const onModelPositionCommit = useCallback((position: ModelPosition) => positionCommit.current(position), [])
   const overview = frame?.geometry.overview
   const composition = workspace.draft[instrumentId]?.[profile] ?? inspectorCompositionFor(instrumentId, profile)
 
@@ -41,8 +44,10 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
     }
   }, [setPreview])
   useLayoutEffect(() => {
-    setPreview({ profile, composition, reset, showModelOutline: active && !clean && guides, onOrbitCommit: active && !clean ? onOrbitCommit : undefined })
-  }, [active, clean, composition, guides, onOrbitCommit, profile, reset, setPreview])
+    setPreview({ profile, composition, reset, showModelOutline: active && !clean && guides, moveModel,
+      onOrbitCommit: active && !clean ? onOrbitCommit : undefined,
+      onModelPositionCommit: active && !clean ? onModelPositionCommit : undefined })
+  }, [active, clean, composition, guides, moveModel, onModelPositionCommit, onOrbitCommit, profile, reset, setPreview])
 
   function edit(value: InspectorComposition | undefined, all = false) {
     const draft = { ...(all ? inspectorCompositions : workspace.draft) }
@@ -60,7 +65,8 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
   }
 
   useEffect(() => {
-    commit.current = model => edit({ ...composition, model })
+    commit.current = model => edit({ ...composition, model: { ...model, position: composition.model.position } })
+    positionCommit.current = position => edit({ ...composition, model: { ...composition.model, position } })
   })
 
   useEffect(() => {
@@ -189,8 +195,13 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
     <svg className="inspector-calibration" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
       {guides && <InspectorGuides frame={frame} width={width} height={height} />}
     </svg>
-    <output className="inspector-calibration__status">
-      {status || 'C Exit · P Preview · D Guides · R Reset · E Copy · ⇧E Export'}
-    </output>
+    <div className="inspector-calibration__status">
+      <div className="inspector-calibration__tools" role="group" aria-label="Model drag tool">
+        <button type="button" aria-pressed={!moveModel} onClick={() => setMoveModel(false)}>Rotate</button>
+        <button type="button" aria-pressed={moveModel} onClick={() => setMoveModel(true)}>Move</button>
+        <button type="button" onClick={() => onModelPositionCommit([0, 0])}>Center model</button>
+      </div>
+      <output>{status || 'C Exit · P Preview · D Guides · R Reset · E Copy · ⇧E Export'}</output>
+    </div>
   </>
 }

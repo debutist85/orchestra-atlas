@@ -10,7 +10,7 @@ const server = await createServer({
 const load = name => server.ssrLoadModule('/src/modules/instrument-inspector/composition/' + name + '.ts')
 try {
   const { defaultInspectorComposition, inspectorCompositionFor, readInspectorComposition, readInspectorCompositions } = await load('definitions')
-  const { fitOverview, framingFill, inspectorFrame, overviewVertices } = await load('overview-fit')
+  const { fitOverview, framingFill, inspectorFrame, overviewVertices, resolveModelPosition } = await load('overview-fit')
   const { createInspectorOverview } = await load('overview')
   const { createModelFraming } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/model-framing.ts')
   const { createInstrumentViewSignal } = await server.ssrLoadModule('/src/modules/instrument-inspector/instrument-view.ts')
@@ -19,10 +19,10 @@ try {
   assert.deepEqual(inspectorCompositionFor('trumpet', 'portrait'), defaultInspectorComposition)
   assert.notDeepEqual(inspectorCompositionFor('trombone', 'portrait'), inspectorCompositionFor('trombone', 'landscape'))
   assert.deepEqual(readInspectorComposition({
-    model: { rotation: [Infinity, 0, 0], position: [.1, .2], scale: 5 }, caption: { position: [-1, 0.3] },
+    model: { rotation: [Infinity, 0, 0], position: [.1, 2], scale: 5 }, caption: { position: [-1, 0.3] },
   }), defaultInspectorComposition)
   assert.equal(readInspectorComposition({ model: { scale: -1 } }).model.scale, 0.1)
-  const anchors = { trombone: { portrait: { model: { scale: .8, rotation: [0, 12, 45] }, caption: { position: [.26, .8] } } } }
+  const anchors = { trombone: { portrait: { model: { scale: .8, rotation: [0, 12, 45], position: [.1, -.2] }, caption: { position: [.26, .8] } } } }
   assert.deepEqual(readInspectorCompositions(JSON.parse(JSON.stringify(anchors))), anchors)
   const workspace = await server.ssrLoadModule('/src/dev/composition-editor/workspace.ts')
   const local = new Map()
@@ -42,6 +42,12 @@ try {
   assert.equal(inspectorModelFrame(390, 50, undefined, 60).height, 1)
   const frame = inspectorFrame(390, 844, { left: 8, right: 12, top: 24, bottom: 34 }, 72)
   assert.deepEqual(frame, { left: 8, top: 24, width: 370, height: 748 })
+  const widthLimited = { left: 28, top: 200, width: 340, height: 300 }
+  assert.deepEqual(resolveModelPosition(frame, widthLimited, [.2, -.12]), {
+    preferred: { x: 74, y: -.12 * frame.height }, resolved: { x: 15, y: -.12 * frame.height }, freedom: { x: 15, y: 224 },
+  })
+  assert.deepEqual(resolveModelPosition(frame, { ...widthLimited, width: 120, height: 740 }, [.2, -.12]).resolved,
+    { x: 74, y: -4 })
   const focal = 900
   const fixture = new THREE.Group()
   const main = new THREE.Mesh(new THREE.BoxGeometry(8, .2, .5))
@@ -101,6 +107,24 @@ try {
   camera.updateMatrixWorld()
   const project = mesh => new THREE.Box3().setFromObject(mesh).getCenter(new THREE.Vector3()).project(camera)
   assert.ok(Math.abs(project(main).x) < 1, 'Real Three.js projection follows the fitted camera')
+  const beforeProjection = [main, accessory].map(project)
+  const beforePose = camera.quaternion.clone()
+  const position = [.16, -.25]
+  const moved = overview.resolve({ compositionPreview: { profile: 'portrait',
+    composition: { ...portrait.result.composition, model: { ...portrait.result.composition.model, position } } } }, 55)
+  assert.equal(moved.result.distance, portrait.result.distance)
+  assert.equal(moved.result.bounds.width, portrait.result.bounds.width)
+  assert.equal(moved.result.bounds.height, portrait.result.bounds.height)
+  framing.applyOverview(moved.position, moved.shift)
+  camera.updateMatrixWorld()
+  assert.ok(beforePose.angleTo(camera.quaternion) < 1e-8)
+  for (const [index, mesh] of [main, accessory].entries()) {
+    const next = project(mesh), before = beforeProjection[index]
+    assert.ok(Math.abs((next.x - before.x) * size.width / 2 - moved.result.placement.resolved.x) < 1e-8)
+    assert.ok(Math.abs((before.y - next.y) * size.height / 2 - moved.result.placement.resolved.y) < 1e-8)
+  }
+  assert.deepEqual(overview.modelFromOrbit(moved.result, false).position, position)
+  framing.applyOverview(portrait.position, portrait.shift)
   const distance = camera.position.length()
   camera.position.applyAxisAngle(new THREE.Vector3(0, 1, 0), 1.1)
   controls.update()
@@ -133,6 +157,24 @@ try {
   assert.ok(Math.abs(projection.x) > 1, 'Interactive orbit can extend outside the viewport')
   framing.applyOverview(endOn.position, endOn.shift)
   assert.deepEqual(camera.position.toArray(), endOn.position.toArray())
+  const sizes = [[1440,900], [1024,768], [844,390], [1920,1080], [390,844],
+    [375,667], [430,932], [768,1024], [820,1180]]
+  for (const [width, height] of sizes) {
+    size = { width, height }
+    const profile = stage.orientation()
+    const composition = { ...portrait.result.composition, model: { ...portrait.result.composition.model, position } }
+    const preview = { profile, composition, reset: 0 }
+    const moved = overview.resolve({ compositionPreview: preview }, 55).result
+    const centered = overview.resolve({ compositionPreview: { ...preview,
+      composition: { ...composition, model: { ...composition.model, position: [0, 0] } } } }, 55).result
+    assert.deepEqual(moved.composition.model.position, position)
+    assert.equal(moved.distance, centered.distance)
+    assert.equal(moved.bounds.width, centered.bounds.width)
+    assert.equal(moved.bounds.height, centered.bounds.height)
+    assert.ok(moved.bounds.left >= moved.frame.left - .01 && moved.bounds.top >= moved.frame.top - .01)
+    assert.ok(moved.bounds.left + moved.bounds.width <= moved.frame.left + moved.frame.width + .01)
+    assert.ok(moved.bounds.top + moved.bounds.height <= moved.frame.top + moved.frame.height + .01)
+  }
   console.log('Inspector composition schema, storage isolation, vertex coverage, perspective fit, centering, profiles and overview reset passed.')
 } finally {
   await server.close()

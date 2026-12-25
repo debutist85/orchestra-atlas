@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import type { CaptionCalibrationFrame } from '../../app/layout/useCaptionPlacement'
 import { instrumentExperienceFor } from '../../modules/instrument-inspector'
 import {
-  defaultInspectorComposition, readInspectorComposition, readInspectorCompositions,
+  centeredModelPosition, defaultInspectorComposition, readInspectorComposition, readInspectorCompositions,
   type InspectorComposition, type InspectorCompositions, type InspectorProfile,
 } from '../../modules/instrument-inspector/composition/definitions'
 import { InspectorGuideLegend, InspectorGuides } from './InspectorGuides'
@@ -36,6 +36,7 @@ export function InspectorEditor({ modeControl }: { modeControl: React.ReactNode 
   const target = framedInspectorTargets[index]
   const id = target.state.instrumentId
   const composition = draft[id]?.[profile] ?? defaultInspectorComposition
+  const modelPosition = composition.model.position ?? centeredModelPosition
   const width = dimensions.width, height = dimensions.height
   const scale = Math.min(space.width / width, space.height / height)
   const overview = frame?.geometry.overview
@@ -97,10 +98,13 @@ export function InspectorEditor({ modeControl }: { modeControl: React.ReactNode 
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.origin !== location.origin || event.source !== iframe.current?.contentWindow ||
-        event.data?.type !== 'atlas-inspector-orbit-commit' || event.data.profile !== profile || dragMode !== 'pose' || !visible) return
+        event.data?.profile !== profile || (dragMode !== 'pose' && dragMode !== 'move') || !visible) return
+      const { type, model, position } = event.data
+      if (type !== 'atlas-inspector-orbit-commit' && type !== 'atlas-inspector-position-commit') return
       setDraft(current => {
         const base = current[id]?.[profile] ?? defaultInspectorComposition
-        const composition = readInspectorComposition({ ...base, model: event.data.model })
+        const patch = type === 'atlas-inspector-position-commit' ? { position } : { rotation: model.rotation, scale: model.scale }
+        const composition = readInspectorComposition({ ...base, model: { ...base.model, ...patch } })
         return { ...current, [id]: { ...current[id], [profile]: composition } }
       })
     }
@@ -110,7 +114,8 @@ export function InspectorEditor({ modeControl }: { modeControl: React.ReactNode 
   useEffect(() => {
     if (!connected) return
     iframe.current?.contentWindow?.postMessage({
-      type: 'atlas-inspector-draft', composition, profile, reset, showGuides: visible && showGuides, captureOrbit: visible && dragMode === 'pose',
+      type: 'atlas-inspector-draft', composition, profile, reset, showGuides: visible && showGuides, captureOrbit: visible && (dragMode === 'pose' || dragMode === 'move'),
+      capturePosition: visible && (dragMode === 'pose' || dragMode === 'move'), moveModel: dragMode === 'move',
     }, location.origin)
   }, [composition, connected, dragMode, profile, reset, showGuides, visible])
 
@@ -178,9 +183,9 @@ export function InspectorEditor({ modeControl }: { modeControl: React.ReactNode 
           setProfile(next.width < next.height ? 'portrait' : 'landscape')
         }} /></label>)}
       <label>Preview drag <select value={dragMode} onChange={event => setDragMode(event.target.value)}>
-        <option value="pose">Edit initial pose</option><option value="caption">Move caption</option><option value="explore">Explore model</option>
+        <option value="pose">Rotate model</option><option value="move">Move model</option><option value="caption">Move caption</option><option value="explore">Explore model</option>
       </select></label>
-      {dragMode === 'pose' && <p>Orbit the model. Release to save the pose.</p>}
+      {dragMode === 'pose' && <p>Drag to rotate. Shift-drag to move the model.</p>}
       {dragMode === 'caption' && <p>Drag the caption to set its Inspector position.</p>}
       <button type="button" onClick={() => setReset(value => value + 1)}>Return to authored overview</button>
       {(['X', 'Y', 'Z'] as const).map((axis, i) => <label key={axis}>Rotation {axis} (°)
@@ -192,6 +197,13 @@ export function InspectorEditor({ modeControl }: { modeControl: React.ReactNode 
       <label>Framing scale <input type="number" min="0.1" max="1" step="0.01" value={composition.model.scale} onChange={event => {
         edit({ ...composition, model: { ...composition.model, scale: clamp(Number(event.target.value), 0.1, 1) } })
       }} /></label>
+      {(['X', 'Y'] as const).map((axis, i) => <label key={axis}>Model {axis} offset
+        <input type="number" min="-1" max="1" step="0.001" value={modelPosition[i]} onChange={event => {
+          const position = [...modelPosition] as [number, number]
+          position[i] = clamp(Number(event.target.value), -1, 1)
+          edit({ ...composition, model: { ...composition.model, position } })
+        }} /></label>)}
+      <button type="button" onClick={() => edit({ ...composition, model: { ...composition.model, position: centeredModelPosition } })}>Center model</button>
       {(['X', 'Y'] as const).map((axis, i) => <label key={axis}>Caption position {axis}
         <input type="number" min="0" max="1" step="0.01" value={round(captionPosition[i])} onChange={event => {
           const position = [...captionPosition] as [number, number]
@@ -219,8 +231,16 @@ export function InspectorEditor({ modeControl }: { modeControl: React.ReactNode 
           <dt>Playback · vertical inset per edge</dt><dd>{round(overview.playback)} · {round(overview.frame.top)} px</dd>
           <dt>Horizontal inset per edge</dt><dd>{round(overview.frame.left)} px</dd>
           <dt>Opening model center</dt><dd>{round(fit.x)}, {round(fit.y)} px</dd>
-          <dt>Centering error</dt><dd>{round(Math.hypot(fit.x - overview.width / 2, fit.y - overview.height / 2))} px</dd>
+          <dt>Preferred offset</dt><dd>{round(overview.placement.preferred.x)}, {round(overview.placement.preferred.y)} px</dd>
+          <dt>Resolved offset</dt><dd>{round(overview.placement.resolved.x)}, {round(overview.placement.resolved.y)} px</dd>
+          <dt>Position correction</dt><dd>{round(overview.placement.resolved.x - overview.placement.preferred.x)},
+            {' '}{round(overview.placement.resolved.y - overview.placement.preferred.y)} px</dd>
+          <dt>Travel from center</dt><dd>±{round(overview.placement.freedom.x)}, ±{round(overview.placement.freedom.y)} px</dd>
           <dt>Authored scale · maximum · limiting axis</dt><dd>{overview.composition.model.scale} · 1 · {fit.limitingAxis}</dd>
+          <dt>Initial fit</dt><dd>{overview.bounds.left >= overview.frame.left - .01 &&
+            overview.bounds.top >= overview.frame.top - .01 &&
+            overview.bounds.left + overview.bounds.width <= overview.frame.left + overview.frame.width + .01 &&
+            overview.bounds.top + overview.bounds.height <= overview.frame.top + overview.frame.height + .01 ? 'Inside frame' : 'Exceeds frame'}</dd>
           <dt>Camera distance</dt><dd>{round(overview.distance)}</dd>
           <dt>Vertex preparation · fit</dt><dd>{round(overview.preparationMs ?? 0)} · {round(overview.fitMs ?? 0)} ms</dd>
         </dl>
