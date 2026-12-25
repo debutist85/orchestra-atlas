@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type Ref } from 'react'
+import { useCallback, useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties, type Ref } from 'react'
 import { ActionIcon, ActionSurface } from '../ActionIcon'
 import { BackArrow } from '../BackArrow'
+import { useCaptionMotion, type CaptionPhase } from './caption-motion'
 import './instrument-caption.css'
 
 export type InstrumentCaptionView = {
@@ -18,9 +19,10 @@ export type InstrumentCaptionView = {
   explore?: () => void
 }
 
-export function InstrumentCaption({ view, mode = 'map', information, performance, informationRef, informationOpen, onBack, elementRef }: {
+export function InstrumentCaption({ view, phase = 'map', information, performance, informationRef, informationOpen, onBack, elementRef, preview }: {
   view: InstrumentCaptionView
-  mode?: 'map' | 'explore'
+  phase?: CaptionPhase
+  preview?: boolean
   information?: () => void
   performance?: () => void
   informationOpen?: boolean
@@ -28,6 +30,13 @@ export function InstrumentCaption({ view, mode = 'map', information, performance
   onBack?: () => void
   elementRef?: Ref<HTMLElement>
 }) {
+  const captionRef = useRef<HTMLElement>(null)
+  useCaptionMotion(captionRef, phase)
+  const attachCaption = useCallback((node: HTMLElement | null) => {
+    captionRef.current = node
+    if (typeof elementRef === 'function') return elementRef(node)
+    if (elementRef) elementRef.current = node
+  }, [elementRef])
   const titleRef = useRef<HTMLHeadingElement>(null)
   const { level, title, displayTitle, parent, multilineTitle, titleSize, titleLimit, fitTitle } = view
   const pinned = useSyncExternalStore(view.pin.subscribe, view.pin.selected)
@@ -55,30 +64,41 @@ export function InstrumentCaption({ view, mode = 'map', information, performance
   }, [displayTitle, multilineTitle, titleSize, titleLimit, fitTitle])
 
 
-  return <section ref={elementRef} className="map-composition-content" data-level={level} data-caption-mode={mode}
-    style={view.style} aria-label={title}>
-    <button className="map-content-parent" type="button" onClick={mode === 'explore' && onBack ? onBack : view.back}>
-      <BackArrow />{mode === 'explore' ? 'Back' : parent}
+  const exploring = phase === 'explore'
+  const mode = exploring ? 'explore' : 'map'
+  const activeAction = exploring ? performance : view.explore
+  const actionLabel = exploring ? 'Watch performance' : `Explore ${title}`
+  return <section ref={attachCaption} className="map-composition-content" data-level={level} data-caption-mode={mode} data-caption-phase={phase}
+    inert={preview} style={view.style} aria-label={title}>
+    <button className="map-content-parent" type="button" aria-label={exploring ? 'Back' : parent}
+      onClick={exploring && onBack ? onBack : view.back}>
+      <BackArrow />
+      <span className="caption-breadcrumb-labels" aria-hidden="true">
+        <span data-caption-family>{parent}</span><span data-caption-back>Back</span>
+      </span>
     </button>
     <div className="map-content-heading">
       <h1 ref={titleRef} data-title={displayTitle}><span>{displayTitle}</span></h1>
     </div>
     <div className="map-content-actions">
-      {mode === 'map' && <button key="pin" type="button" className="circular-action" aria-pressed={pinned}
+      <button type="button" className="circular-action" data-caption-pin inert={phase !== 'map'} aria-pressed={pinned}
         aria-label={`Pin ${title} to Personal Ensemble`} title={pinned ? `Unpin ${title}` : `Pin ${title}`} onClick={view.pin.toggle}>
         <ActionSurface><ActionIcon media="pin" filled={pinned} /></ActionSurface>
-      </button>}
-      <button key="information" ref={informationRef} type="button" className="circular-action"
+      </button>
+      <button ref={informationRef} type="button" className="circular-action caption-shifting-action"
         aria-label={`Read about ${title}`} aria-haspopup={information ? 'dialog' : undefined}
         aria-expanded={information ? informationOpen : undefined} disabled={!information} onClick={information}>
         <ActionSurface><ActionIcon media="discover" /></ActionSurface>
       </button>
-      {mode === 'map' && view.explore &&
-        <button key="inspect" type="button" className="circular-action" title={`Explore ${title}`}
-          aria-label={`Explore ${title}`} onClick={view.explore}><ActionSurface><ActionIcon media="inspect" /></ActionSurface></button>}
-      {mode === 'explore' && performance &&
-        <button key="inspect" type="button" className="circular-action" title="Watch performance"
-          aria-label="Watch performance" onClick={performance}><ActionSurface><ActionIcon media="video" /></ActionSurface></button>}
+      {(view.explore || performance) && <button type="button" className="circular-action caption-shifting-action"
+        data-caption-action="" data-no-performance={!performance || undefined}
+        title={activeAction ? actionLabel : undefined} aria-label={activeAction ? actionLabel : undefined}
+        inert={!activeAction || phase === 'preparing'} onClick={activeAction}>
+        <ActionSurface className="caption-action-icons">
+          <span data-caption-magnifier><ActionIcon media="inspect" /></span>
+          {performance && <span data-caption-eye><ActionIcon media="video" /></span>}
+        </ActionSurface>
+      </button>}
     </div>
   </section>
 }

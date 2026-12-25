@@ -1,4 +1,5 @@
 import { gsap } from 'gsap'
+import { captionTiming } from '../../components/instrument-caption/caption-motion'
 import { useExploreLayoutStore } from '../../app/layout/explore-layout-store'
 import { experienceTiming, exploreLayout } from './miniature-layout'
 import type { OrchestraScene } from './rendering/OrchestraScene'
@@ -73,7 +74,7 @@ export function bindExploreTransition(
       scene.setNavigationBlocked(true)
       if (instant || preference.matches) gsap.set(ensemble, ensemblePose())
       else preparation = gsap.to(ensemble, {
-        ...ensemblePose(), duration: .32, ease: 'power2.inOut',
+        ...ensemblePose(), duration: captionTiming.pin, ease: 'power2.inOut',
         onComplete: () => { preparation = undefined },
       })
     },
@@ -139,7 +140,7 @@ export function bindExploreTransition(
       const { duration, mapTravelStart, mapTravelDuration, modelEntryDelay, textEntryDuration } = experienceTiming
       const contextFade = .2
       timeline = gsap.timeline({ onComplete: settle })
-        .to(ensemble, { ...ensemblePose(), duration: 0.32, ease: 'power2.inOut' }, open ? 0 : duration * mapTravelStart)
+        .to(ensemble, { ...ensemblePose(), duration: captionTiming.pin, ease: 'power2.inOut' }, open ? 0 : captionTiming.pinReturnDelay)
         .to(context, {
           opacity: open ? miniatureNodeOpacity : 0, duration: contextFade, ease: 'power2.out',
           onUpdate: () => scene.setMiniatureContextOpacity(context.opacity),

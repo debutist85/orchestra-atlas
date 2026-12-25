@@ -15,7 +15,7 @@ export default function InspectorCompositionPreview() {
       if (type !== 'atlas-inspector-draft' || (profile !== 'portrait' && profile !== 'landscape')) return
       setShowCaptionOutline(showGuides === true)
       setPreview({
-        profile, composition: readInspectorComposition(composition), reset,
+        profile, composition: readInspectorComposition(composition), reset, showModelOutline: showGuides === true,
         onOrbitCommit: captureOrbit === true ? model => parent.postMessage({
           type: 'atlas-inspector-orbit-commit', profile, model,
         }, location.origin) : undefined,

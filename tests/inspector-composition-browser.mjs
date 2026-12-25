@@ -40,20 +40,22 @@ export async function verifyInspectorCompositionBrowser({ page, evaluate, until,
     frame.geometry.overview?.width === ${width} && frame.geometry.overview?.height === ${height})`,
   `Settled geometry missing for ${width} × ${height}`)
   function verifyGeometry(report, width, height) {
-    const { geometry, caption } = report
+    const { geometry, caption, captionFrame } = report
     const overview = geometry.overview
     const { frame, bounds, playback } = overview
     assert.ok(geometry.overviewReady && geometry.firstFrame)
     assert.equal(overview.profile, width < height ? 'portrait' : 'landscape')
-    assert.ok(Math.abs(frame.height + playback - height) < 1)
+    assert.ok(Math.abs(frame.top * 2 + frame.height - height) < .01)
+    assert.ok(Math.abs(frame.left * 2 + frame.width - width) < .01)
+    assert.ok(frame.top >= playback - .01)
     for (const [start, extent] of [['left', 'width'], ['top', 'height']]) {
       assert.ok(Math.abs(bounds[start] + bounds[extent] / 2 - frame[start] - frame[extent] / 2) < 0.01)
       assert.ok(bounds[extent] <= frame[extent] * .94 + .01)
     }
     if (overview.composition.caption) {
       const [x, y] = overview.composition.caption.position
-      assert.ok(Math.abs(caption.left - (frame.left + frame.width * x)) < .01)
-      assert.ok(Math.abs(caption.top - (frame.top + frame.height * y)) < .01)
+      assert.ok(Math.abs(caption.left - (captionFrame.left + captionFrame.width * x)) < .01)
+      assert.ok(Math.abs(caption.top - (captionFrame.top + captionFrame.height * y)) < .01)
     }
     return { preparationMs: overview.preparationMs, fitMs: overview.fitMs, rot: overview.composition.model.rotation,
       occupancy: [bounds.width / frame.width, bounds.height / frame.height].map(n => Math.round(n * 100)) }

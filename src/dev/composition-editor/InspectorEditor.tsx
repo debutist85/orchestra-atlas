@@ -39,10 +39,15 @@ export function InspectorEditor({ modeControl }: { modeControl: React.ReactNode 
   const width = dimensions.width, height = dimensions.height
   const scale = Math.min(space.width / width, space.height / height)
   const overview = frame?.geometry.overview
+  const fit = overview && {
+    x: overview.bounds.left + overview.bounds.width / 2,
+    y: overview.bounds.top + overview.bounds.height / 2,
+    limitingAxis: overview.bounds.width / overview.frame.width >= overview.bounds.height / overview.frame.height ? 'Width' : 'Height',
+  }
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved)
   const captionPosition = composition.caption?.position ?? (frame && overview ? [
-    clamp((frame.caption.left - overview.frame.left) / overview.frame.width, 0, 1),
-    clamp((frame.caption.top - overview.frame.top) / overview.frame.height, 0, 1),
+    clamp((frame.caption.left - frame.captionFrame.left) / frame.captionFrame.width, 0, 1),
+    clamp((frame.caption.top - frame.captionFrame.top) / frame.captionFrame.height, 0, 1),
   ] as const : [0.5, 0.5] as const)
   function edit(value: InspectorComposition | undefined) {
     setDraft(current => {
@@ -110,10 +115,10 @@ export function InspectorEditor({ modeControl }: { modeControl: React.ReactNode 
   }, [composition, connected, dragMode, profile, reset, showGuides, visible])
 
   function startDrag(event: PointerEvent<SVGElement>) {
-    if (!overview || event.button !== 0) return
+    if (!frame || event.button !== 0) return
     event.currentTarget.setPointerCapture(event.pointerId)
     drag.current = { x: event.clientX, y: event.clientY, base: composition, anchor: captionPosition,
-      width: overview.frame.width, height: overview.frame.height }
+      width: frame.captionFrame.width, height: frame.captionFrame.height }
   }
   function finishDrag(event: PointerEvent<SVGElement>) {
     const start = drag.current
@@ -207,10 +212,15 @@ export function InspectorEditor({ modeControl }: { modeControl: React.ReactNode 
         input.value = ''
       }} /></label>
       <label><input type="checkbox" checked={showGuides} onChange={event => setShowGuides(event.target.checked)} /> Guides (D)</label>
-      {showGuides && overview && frame && <details open><summary>Inspector diagnostics</summary>
+      {showGuides && overview && fit && <details open><summary>Inspector diagnostics</summary>
         <dl>
           <dt>Viewport · frame</dt><dd>{width} × {height} · {overview.frame.width} × {overview.frame.height} px</dd>
           <dt>Projected model · occupancy</dt><dd>{round(overview.bounds.width)} × {round(overview.bounds.height)} px · {Math.round(100 * overview.bounds.width / overview.frame.width)}% × {Math.round(100 * overview.bounds.height / overview.frame.height)}%</dd>
+          <dt>Playback · vertical inset per edge</dt><dd>{round(overview.playback)} · {round(overview.frame.top)} px</dd>
+          <dt>Horizontal inset per edge</dt><dd>{round(overview.frame.left)} px</dd>
+          <dt>Opening model center</dt><dd>{round(fit.x)}, {round(fit.y)} px</dd>
+          <dt>Centering error</dt><dd>{round(Math.hypot(fit.x - overview.width / 2, fit.y - overview.height / 2))} px</dd>
+          <dt>Authored scale · maximum · limiting axis</dt><dd>{overview.composition.model.scale} · 1 · {fit.limitingAxis}</dd>
           <dt>Camera distance</dt><dd>{round(overview.distance)}</dd>
           <dt>Vertex preparation · fit</dt><dd>{round(overview.preparationMs ?? 0)} · {round(overview.fitMs ?? 0)} ms</dd>
         </dl>

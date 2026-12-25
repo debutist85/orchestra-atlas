@@ -10,7 +10,7 @@ export type InspectorLayout = {
   playbackHeight?: number
   safeArea?: { top: number; right: number; bottom: number; left: number }
   /** Development editor override. Production uses the authoritative definitions. */
-  compositionPreview?: { profile: InspectorProfile; composition: InspectorComposition; reset: number; onOrbitCommit?: (model: InspectorComposition['model']) => void }
+  compositionPreview?: { profile: InspectorProfile; composition: InspectorComposition; reset: number; showModelOutline?: boolean; onOrbitCommit?: (model: InspectorComposition['model']) => void }
   /** Settled miniature map rectangle in viewport (client) CSS pixels. */
   contextualMap?: CssPixelRect | null
   /** Overlay exclusion in Inspector stage CSS pixels. */

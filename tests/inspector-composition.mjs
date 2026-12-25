@@ -34,6 +34,12 @@ try {
   assert.deepEqual(workspace.loadWorkspace(workspace.inspectorStorageKey).draft, anchors)
   delete globalThis.localStorage
 
+  const { inspectorModelFrame } = await load('frame')
+  assert.deepEqual(inspectorModelFrame(390, 844, { left: 8, right: 12, top: 24, bottom: 34 }, 72),
+    { left: 12, top: 72, width: 366, height: 700 })
+  assert.deepEqual(inspectorModelFrame(844, 390, { left: 20, right: 5, top: 60, bottom: 34 }, 52),
+    { left: 20, top: 60, width: 804, height: 270 })
+  assert.equal(inspectorModelFrame(390, 50, undefined, 60).height, 1)
   const frame = inspectorFrame(390, 844, { left: 8, right: 12, top: 24, bottom: 34 }, 72)
   assert.deepEqual(frame, { left: 8, top: 24, width: 370, height: 748 })
   const focal = 900

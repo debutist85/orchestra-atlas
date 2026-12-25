@@ -89,6 +89,8 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
   const session = useInspectorSession()
   const { anatomyStore, hotspotStore, layoutStore, emitMedia } = session
   const hostRef = useRef<HTMLDivElement>(null)
+  const modelOutline = useRef<SVGRectElement>(null)
+  const modelCenter = useRef<SVGPathElement>(null)
   const safeAreaRef = useRef<HTMLDivElement>(null)
   const gradientId = useId()
   const spotlightRef = useRef<HTMLDivElement>(null)
@@ -193,16 +195,19 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     let overviewHotspots: InspectorGeometry['hotspots'] | undefined
     let explored = false
     let lastFrameKey = ''
-    const resetOverview = () => {
-      if (!overview || focus.ownsCamera()) return
-      const layout = layoutStore.getState()
+    const readSafeArea = () => {
+      const explicit = layoutStore.getState().safeArea
+      if (explicit) return explicit
       const safeStyle = safeAreaRef.current && getComputedStyle(safeAreaRef.current)
       const inset = (value: string | undefined) => Number.parseFloat(value ?? '') || 0
-      const safe = layout.safeArea ?? {
+      return {
         left: inset(safeStyle?.paddingLeft), top: inset(safeStyle?.paddingTop),
         right: inset(safeStyle?.paddingRight), bottom: inset(safeStyle?.paddingBottom),
       }
-      const next = overview.resolve(layout, footerInset, safe)
+    }
+    const resetOverview = (safe = readSafeArea()) => {
+      if (!overview || focus.ownsCamera()) return
+      const next = overview.resolve(layoutStore.getState(), footerInset, safe)
       if (!next) return
       idleOrbit.stop()
       explored = false
@@ -278,6 +283,26 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     let settled = false
     const unsubscribeRender = stage.onRender(() => {
       settled = false
+      if (import.meta.env.DEV && modelOutline.current) {
+        const outline = modelOutline.current
+        const atOverview = destination && camera.position.equals(destination.position) && !focus.ownsCamera()
+        const bounds = layoutStore.getState().compositionPreview?.showModelOutline
+          ? atOverview ? destination?.result.bounds : objectBounds?.measure(camera, stage.size())?.screen
+          : undefined
+        if (bounds) {
+          outline.setAttribute('x', String(bounds.left))
+          outline.setAttribute('y', String(bounds.top))
+          outline.setAttribute('width', String(bounds.width))
+          outline.setAttribute('height', String(bounds.height))
+          const x = bounds.left + bounds.width / 2
+          const y = bounds.top + bounds.height / 2
+          modelCenter.current?.setAttribute('d', `M${x - 5},${y}h10 M${x},${y - 5}v10`)
+        } else if (outline.hasAttribute('width')) {
+          outline.removeAttribute('width')
+          outline.removeAttribute('height')
+          modelCenter.current?.removeAttribute('d')
+        }
+      }
       // Stable orbit envelope by default; live edges are an explicit opt-in.
       // Focus travel retains ownership of its animated labels.
       if (!overview && !focus.ownsCamera() && objectBounds && orbitEnvelope) {
@@ -333,7 +358,9 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       model.position.set(0, 0, 0)
       model.rotation.set(...pose)
       model.updateMatrixWorld(true)
-      const bounds = new THREE.Box3().setFromObject(model)
+      // Project mesh vertices into the opening pose before finding the pivot.
+      // Rotating a mesh's local box can overstate one side of an asymmetric model.
+      const bounds = new THREE.Box3().setFromObject(model, true)
       const size = bounds.getSize(new THREE.Vector3())
       model.position.sub(bounds.getCenter(new THREE.Vector3()))
       if (!debug) {
@@ -478,6 +505,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       if (import.meta.env.DEV && layout.compositionPreview !== previous.compositionPreview) {
         const next = layout.compositionPreview
         const current = previous.compositionPreview
+        if (next?.showModelOutline !== current?.showModelOutline) stage.requestRender()
         const matches = (model: CameraModel) => next
           && next.composition.model.scale === model.scale
           && next.composition.model.rotation.every((angle, axis) => angle === model.rotation[axis])
@@ -500,7 +528,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       if (layout.contextualMap === previous.contextualMap && layout.safeArea === previous.safeArea
         && layout.playbackHeight === previous.playbackHeight && layout.headerHeight === previous.headerHeight) return
       overlayMeasurements = createOverlayMeasurements()
-      footerInset = Number.parseFloat(getComputedStyle(host).getPropertyValue('--map-footer-height')) || 0
+      footerInset = layout.playbackHeight ?? (Number.parseFloat(getComputedStyle(host).getPropertyValue('--map-footer-height')) || 0)
       hintPlacement = ''
       stage.requestRender()
     })
@@ -606,7 +634,8 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
 
     const resize = () => {
       if (!stage.resize()) return
-      footerInset = Number.parseFloat(getComputedStyle(host).getPropertyValue('--map-footer-height')) || 0
+      const layout = layoutStore.getState()
+      footerInset = layout.playbackHeight ?? (Number.parseFloat(getComputedStyle(host).getPropertyValue('--map-footer-height')) || 0)
       overlayMeasurements = createOverlayMeasurements()
       hintPlacement = ''
       startRelayout()
@@ -614,13 +643,13 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         framing.reframe()
         return
       }
-      const layout = layoutStore.getState()
+      const safe = readSafeArea()
       const { width, height } = stage.size()
       const profile = overview.profileFor(layout)
-      const key = JSON.stringify([width, height, footerInset, layout.safeArea, profile])
+      const key = JSON.stringify([width, height, footerInset, safe, profile])
       if (key !== lastFrameKey) {
         lastFrameKey = key
-        if (!explored || destination?.result.profile !== profile) resetOverview()
+        if (!explored || destination?.result.profile !== profile) resetOverview(safe)
         else framing.applyViewShift()
       }
       if (focus.ownsCamera()) framing.applyViewShift()
@@ -829,6 +858,10 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
   }, [allowZoom, anatomyStore, debug, debugBridge, hotspotStore, initialCamera, instrumentId, layoutStore, onEmptyCanvasClick, onError, onReady, rotation, session, url, view])
 
   return <div ref={hostRef} className="instrument-explore__model-canvas relative isolate block size-full">
+    {import.meta.env.DEV && <svg className="pointer-events-none absolute inset-0 z-[3] size-full" aria-hidden="true">
+      <rect ref={modelOutline} data-inspector-model-outline="" stroke="#91eebc" fill="none" />
+      <path ref={modelCenter} stroke="#91eebc" fill="none" />
+    </svg>}
     <div ref={safeAreaRef} aria-hidden="true" className="inspector-safe-area" />
     {status === 'loading' && <output className="instrument-explore__status absolute top-1/2 left-1/2 m-0 text-[#aaa9a3] text-[0.72rem] tracking-[0.08em] uppercase [transform:translate(-50%,-50%)]">Loading {name} model</output>}
     {status === 'error' && <p className="instrument-explore__status absolute top-1/2 left-1/2 m-0 text-[#aaa9a3] text-[0.72rem] tracking-[0.08em] uppercase [transform:translate(-50%,-50%)]" role="alert">{name} model unavailable</p>}

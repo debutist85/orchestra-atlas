@@ -1,3 +1,5 @@
+import { gsap } from 'gsap'
+import { captionTiming } from '../../components/instrument-caption/caption-motion'
 import { inspectorFrame } from '../../modules/instrument-inspector/composition/frame'
 import type { CaptionAnchor, InspectorProfile } from '../../modules/instrument-inspector/composition/definitions'
 import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
@@ -15,51 +17,47 @@ function rect({ left, top, width, height }: CssPixelRect): CssPixelRect {
   return { left, top, width, height }
 }
 
-const captionTweenMs = 320
+export function writeCaptionPosition(host: HTMLElement, position: Pick<CssPixelRect, 'left' | 'top'>) {
+  host.style.translate = `${position.left}px ${position.top}px`
+}
 
-function writePosition(host: HTMLElement, position: CssPixelRect) {
-  host.style.setProperty('--explore-caption-x', `${position.left}px`)
-  host.style.setProperty('--explore-caption-y', `${position.top}px`)
+function samePosition(a: CssPixelRect | undefined, b: CssPixelRect) {
+  return a && Math.abs(a.left - b.left) < .25 && Math.abs(a.top - b.top) < .25
 }
 
 function withinParent(box: CssPixelRect, parent: CssPixelRect): CssPixelRect {
   return { ...rect(box), left: box.left - parent.left, top: box.top - parent.top }
 }
 
-function tweenPosition(host: HTMLElement, from: CssPixelRect, to: CssPixelRect, complete: () => void) {
+function tweenPosition(host: HTMLElement, from: CssPixelRect, to: CssPixelRect, complete: () => void, duration = captionTiming.travel as number) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  if (motion.matches || (from.left === to.left && from.top === to.top)) {
-    writePosition(host, to)
+  if (motion.matches || duration <= 0 || samePosition(from, to)) {
+    writeCaptionPosition(host, to)
+    delete host.dataset.captionTween
     complete()
     return
   }
   host.dataset.captionTween = ''
-  let raf = 0
-  let previousTime: number | undefined
-  let elapsed = 0
-  const tick = (time: number) => {
-    elapsed += Math.min(64, time - (previousTime ?? time))
-    previousTime = time
-    const progress = motion.matches ? 1 : Math.min(1, elapsed / captionTweenMs)
-    const eased = 1 - (1 - progress) ** 3
-    writePosition(host, {
-      ...to,
-      left: from.left + (to.left - from.left) * eased,
-      top: from.top + (to.top - from.top) * eased,
-    })
-    if (progress < 1) raf = requestAnimationFrame(tick)
-    else {
+  writeCaptionPosition(host, from)
+  const position = { left: from.left, top: from.top }
+  const tween = gsap.to(position, {
+    left: to.left, top: to.top, duration, ease: 'power2.out',
+    onUpdate: () => writeCaptionPosition(host, position),
+    onComplete() {
       delete host.dataset.captionTween
+      motion.removeEventListener('change', reduce)
       complete()
-    }
-  }
-  raf = requestAnimationFrame(tick)
-  return () => cancelAnimationFrame(raf)
+    },
+  })
+  const reduce = () => { if (motion.matches) tween.progress(1) }
+  motion.addEventListener('change', reduce)
+  return () => { tween.kill(); motion.removeEventListener('change', reduce) }
 }
 
 export type CaptionCalibrationFrame = {
   geometry: InspectorGeometry
   caption: CssPixelRect
+  captionFrame: CssPixelRect
   miniature: CssPixelRect | null
 }
 
@@ -68,8 +66,9 @@ export function useCaptionPlacement(slot: MapCaptionSlot | undefined, exploring:
   const miniature = useExploreLayoutStore(state => state.contextualMap)
   const layout = useRef<MapLayout | undefined>(undefined)
   const schedule = useRef<() => void>(() => {})
+  const retargetReturn = useRef<(() => void) | undefined>(undefined)
   const mapStart = useRef<CssPixelRect | undefined>(undefined)
-  const entry = useRef<{ start: CssPixelRect; viewport?: MapLayout['viewport']; authoredPlaced?: boolean; target?: CssPixelRect; cancelTween?: () => void } | undefined>(undefined)
+  const entry = useRef<{ start: CssPixelRect; viewport?: MapLayout['viewport']; authoredPlaced?: boolean; target?: CssPixelRect; deadline?: number; cancelTween?: () => void } | undefined>(undefined)
   const captureMapPosition = useCallback(() => {
     const element = caption.current
     const parent = element?.parentElement?.parentElement
@@ -81,7 +80,10 @@ export function useCaptionPlacement(slot: MapCaptionSlot | undefined, exploring:
     layout.current = next
     if (!previous || !sameRect(previous.viewport, next.viewport) || !sameRect(previous.safeArea, next.safeArea)
       || !sameRect(previous.playback, next.playback) || previous.captionAnchor?.x !== next.captionAnchor?.x
-      || previous.captionAnchor?.y !== next.captionAnchor?.y) schedule.current()
+      || previous.captionAnchor?.y !== next.captionAnchor?.y) {
+      schedule.current()
+      retargetReturn.current?.()
+    }
   }, [])
   const onViewSettled = useCallback(() => schedule.current(), [])
 
@@ -94,6 +96,7 @@ export function useCaptionPlacement(slot: MapCaptionSlot | undefined, exploring:
       if (host) {
         delete host.dataset.captionTween
         delete host.dataset.captionPlacement
+        host.style.removeProperty('translate')
       }
       entry.current = undefined
     }
@@ -111,27 +114,41 @@ export function useCaptionPlacement(slot: MapCaptionSlot | undefined, exploring:
       const start = previous?.start ?? mapStart.current ?? live
       mapStart.current = undefined
       entry.current = { start }
-      writePosition(host, previous ? live : start)
+      writeCaptionPosition(host, previous ? live : start)
       host.dataset.captionPlacement = 'explore'
     } else if (previous) {
-      const current = layout.current
-      const anchor = current?.captionAnchor
-      const resized = current && previous.viewport && !sameRect(current.viewport, previous.viewport)
-      const destination = resized && anchor ? {
-        ...live, left: anchor.x - live.width * anchor.alignX, top: anchor.y - live.height * anchor.alignY,
-      } : previous.start
       const root = parent.closest('.production-orchestra-map')
+      const deadline = performance.now() + captionTiming.travel * 1000
       let tweenDone = false
+      let destination: CssPixelRect | undefined
+      let cancel: (() => void) | undefined
       const finish = () => {
         if (!tweenDone || root?.hasAttribute('data-exploring')) return
         observer?.disconnect()
+        retargetReturn.current = undefined
         delete host.dataset.captionPlacement
+        host.style.removeProperty('translate')
         entry.current = undefined
       }
       const observer = root ? new MutationObserver(finish) : undefined
       if (root) observer?.observe(root, { attributes: true, attributeFilter: ['data-exploring'] })
-      const cancel = tweenPosition(host, live, destination, () => { tweenDone = true; finish() })
-      previous.cancelTween = () => { cancel?.(); observer?.disconnect() }
+      const returnToMap = () => {
+        const current = layout.current
+        const anchor = current?.captionAnchor
+        const resized = current && previous.viewport && !sameRect(current.viewport, previous.viewport)
+        const box = withinParent(element.getBoundingClientRect(), parent.getBoundingClientRect())
+        const next = resized && anchor ? {
+          ...box, left: anchor.x - box.width * anchor.alignX, top: anchor.y - box.height * anchor.alignY,
+        } : previous.start
+        if (samePosition(destination, next)) return
+        destination = next
+        tweenDone = false
+        cancel?.()
+        cancel = tweenPosition(host, box, next, () => { tweenDone = true; finish() }, (deadline - performance.now()) / 1000)
+      }
+      retargetReturn.current = returnToMap
+      previous.cancelTween = () => { cancel?.(); observer?.disconnect(); retargetReturn.current = undefined }
+      returnToMap()
     }
   }, [caption, exploring, slot?.host])
 
@@ -150,10 +167,9 @@ export function useCaptionPlacement(slot: MapCaptionSlot | undefined, exploring:
       if (!current || !anchor) return
       const origin = parent.getBoundingClientRect()
       const box = element.getBoundingClientRect()
-      const view = inspector.current?.getGeometry()
       const handoff = entry.current
       if (!handoff) return
-      const stage = view?.stageOrigin
+      const stage = parent.parentElement?.querySelector('.instrument-explore')?.getBoundingClientRect()
       const orientation = origin.width < origin.height ? 'portrait' : 'landscape'
       const authored = captionAnchor(orientation)
       const footer = footerElement?.getBoundingClientRect()
@@ -177,7 +193,14 @@ export function useCaptionPlacement(slot: MapCaptionSlot | undefined, exploring:
       // different frames. A navigation fallback does not consume the tween.
       const enteringAuthored = Boolean(authored && !handoff.authoredPlaced)
       if (authored) handoff.authoredPlaced = true
-      if (!sameRect(handoff.target ?? null, destination)) {
+      const currentTarget = handoff.target
+      if (samePosition(currentTarget, destination)) {
+        if (currentTarget && (currentTarget.width !== destination.width || currentTarget.height !== destination.height)) {
+          currentTarget.width = destination.width
+          currentTarget.height = destination.height
+          if (!host.hasAttribute('data-caption-tween')) setStageExclusion(currentTarget)
+        }
+      } else {
         const from = handoff.target ? withinParent(box, origin) : handoff.start
         const animate = (enteringAuthored || host.hasAttribute('data-caption-tween'))
           && !matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -185,7 +208,7 @@ export function useCaptionPlacement(slot: MapCaptionSlot | undefined, exploring:
         handoff.target = destination
         handoff.cancelTween?.()
         if (animate) {
-          host.dataset.captionTween = ''
+          handoff.deadline ??= performance.now() + captionTiming.travel * 1000
           const left = Math.min(from.left, destination.left)
           const top = Math.min(from.top, destination.top)
           setStageExclusion({
@@ -195,17 +218,20 @@ export function useCaptionPlacement(slot: MapCaptionSlot | undefined, exploring:
           })
           handoff.cancelTween = tweenPosition(host, from, destination, () => {
             handoff.cancelTween = undefined
+            handoff.deadline = undefined
             setStageExclusion(destination)
-          })
+          }, (handoff.deadline - performance.now()) / 1000)
         } else {
           delete host.dataset.captionTween
-          writePosition(host, destination)
+          writeCaptionPosition(host, destination)
           setStageExclusion(destination)
         }
       }
-      if (import.meta.env.DEV && view?.overviewReady && onCalibrationFrame) {
+      if (import.meta.env.DEV && onCalibrationFrame) {
+        const view = inspector.current?.getGeometry()
+        if (!view?.overviewReady) return
         const mapLocal = (box: CssPixelRect) => ({ ...box, left: box.left - origin.left, top: box.top - origin.top })
-        onCalibrationFrame({ geometry: view, caption: destination, miniature: miniature && mapLocal(miniature) })
+        onCalibrationFrame({ geometry: view, caption: destination, captionFrame: compositionFrame, miniature: miniature && mapLocal(miniature) })
       }
     }
     schedule.current = () => { if (!frame) frame = requestAnimationFrame(place) }
@@ -213,7 +239,7 @@ export function useCaptionPlacement(slot: MapCaptionSlot | undefined, exploring:
     observe.observe(element)
     observe.observe(parent)
     if (footerElement) observe.observe(footerElement)
-    schedule.current()
+    place()
     return () => {
       observe.disconnect()
       cancelAnimationFrame(frame)

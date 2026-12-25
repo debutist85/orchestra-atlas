@@ -10,9 +10,12 @@ import sharp from 'sharp'
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 let child, directory, browser, page, targetId
 const stage45DevRoutes = process.argv.includes('--stage-45-dev-routes')
+const captionChoreography = process.argv.includes('--caption-choreography')
+const captionFailure = process.argv.includes('--caption-load-failure')
 const captionTween = process.argv.includes('--inspector-caption-tween')
 const inspectorCanvasBack = process.argv.includes('--inspector-canvas-back')
 const inspectorHotkeys = process.argv.includes('--inspector-hotkeys')
+const inspectorSymmetry = process.argv.includes('--inspector-symmetry')
 const stage65Inspector = process.argv.includes('--stage-65-inspector')
 const stageFiveInspector = process.argv.includes('--stage-five-inspector')
 const stageFourAudio = process.argv.includes('--stage-four-audio')
@@ -72,7 +75,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -97,7 +100,7 @@ try {
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 
   const until = async (expression, message) => {
-    for (let attempt = 0; attempt < (stage65Inspector || inspectorHotkeys || captionTween ? 250 : 75); attempt++) {
+    for (let attempt = 0; attempt < (stage65Inspector || inspectorHotkeys || captionTween || captionChoreography || inspectorSymmetry ? 250 : 75); attempt++) {
       const value = await evaluate(expression).catch(error => {
         if (stage65Inspector && /context|navigat/i.test(error.message)) return undefined
         throw error
@@ -661,6 +664,103 @@ try {
       assert.equal(await evaluate("Boolean(document.querySelector('.production-orchestra-map'))"), false)
     }
     console.log('Relocated style preview, Liquid Orb study and activity review mounted at their existing URLs.')
+  } else if (captionFailure) {
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const fetchModel = window.fetch
+      window.fetch = (input, options) => {
+        if (new URL(input instanceof Request ? input.url : input, location.href).pathname.endsWith('.glb')) {
+          return Promise.reject(new Error('Fixture model load failure'))
+        }
+        return fetchModel(input, options)
+      }
+    ` })
+    await page.send('Page.navigate', { url: origin + '/brass/horn' })
+    const caption = "document.querySelector('.production-map-caption-slot .map-composition-content')"
+    await until(`Boolean(${caption}?.checkVisibility({ visibilityProperty: true }) && ${caption}.querySelector('[aria-label="Explore Horn"]'))`, 'Horn caption unavailable')
+    await evaluate(`window.captionBeforeFailure = ${caption}; ${caption}.querySelector('[aria-label="Explore Horn"]').click()`)
+    await until("Boolean(document.querySelector('.atlas-explore-recovery'))", 'Model failure should provide return navigation')
+    assert.equal(await evaluate(`${caption}.dataset.captionPhase`), 'preparing', 'Failure should preserve the navigation title and action semantics')
+    await evaluate("document.querySelector('.atlas-explore-recovery').click()")
+    await until(`location.pathname.endsWith('/brass/horn') && ${caption}.dataset.captionPhase === 'map' &&
+      getComputedStyle(${caption}.querySelector('[data-caption-pin]')).opacity === '1' && !${caption}.parentElement.inert`,
+      'Recovery should restore the caption and its actions')
+    assert.equal(await evaluate(`${caption} === window.captionBeforeFailure`), true)
+    console.log('Passed caption recovery after model-loading failure under reduced motion.')
+  } else if (captionChoreography) {
+    const { writeFile, mkdir } = await import('node:fs/promises')
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    const output = process.env.ATLAS_CAPTION_CAPTURE
+    if (output) await mkdir(output, { recursive: true })
+    const caption = "document.querySelector('.production-map-caption-slot .map-composition-content')"
+    const control = label => evaluate(`[...document.querySelectorAll('nav[aria-label="Caption transition preview"] button')].find(button => button.textContent === '${label}').click()`)
+    const capture = async name => {
+      if (!output) return
+      const result = await page.send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(join(output, `${name}.png`), Buffer.from(result.result.data, 'base64'))
+    }
+    const samples = [
+      ['horn', '/brass/horn', 1440, 900], ['violin', '/strings/violin', 1024, 768],
+      ['clarinet', '/woodwinds/clarinet', 844, 390], ['contrabass', '/strings/contrabass', 390, 844],
+      ['trombone', '/brass/trombone', 375, 667], ['long-title', '/percussion/pitched-percussions', 390, 844],
+    ]
+    for (const [name, path, width, height] of samples) {
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: name === 'long-title' ? 'reduce' : 'no-preference' }] })
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      await page.send('Page.navigate', { url: origin + path + '?caption-transition' })
+      if (name === 'long-title') {
+        await until(`Boolean(${caption}?.querySelector('h1'))`, 'Long family title did not mount')
+        continue
+      }
+      await until(`Boolean(${caption}?.checkVisibility({ visibilityProperty: true }) && document.querySelector('nav[aria-label="Caption transition preview"]'))`, 'Caption preview did not mount').catch(async error => {
+        throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+          url: location.href, headings: [...document.querySelectorAll('h1')].map(node => node.textContent),
+          preview: Boolean(document.querySelector('nav[aria-label="Caption transition preview"]')),
+          caption: ${caption}?.outerHTML.slice(0, 250)
+        })`))}`)
+      })
+      await evaluate(`window.captionNodes = [${caption}, ...${caption}.querySelectorAll('h1, .map-content-parent > svg, .circular-action')]; true`)
+      const box = () => evaluate(`${caption}.getBoundingClientRect().toJSON()`)
+      const source = await box()
+      if (name === 'horn') await capture('horn-map')
+      await control('Prepare')
+      await until(`Number(getComputedStyle(${caption}.querySelector('[data-caption-pin]')).opacity) === 0`, 'Preparing pin remained visible')
+      const prepared = await box()
+      assert.deepEqual(prepared, source, 'Preparation must preserve caption geometry')
+      if (name === 'horn') await capture('horn-preparation')
+      await control('Handoff')
+      await until(`Number(getComputedStyle(${caption}).getPropertyValue('--caption-icon-mix')) > .1`, 'Caption crossfade did not start')
+      if (name === 'horn') await capture('horn-handoff')
+      if (name === 'contrabass') {
+        await control('Navigation')
+        await until(`Number(getComputedStyle(${caption}).getPropertyValue('--caption-icon-mix')) === 0 &&
+          !document.querySelector('[data-caption-tween]')`, 'Interrupted handoff did not reverse')
+        const restored = await box()
+        assert.ok(Math.hypot(source.left - restored.left, source.top - restored.top) < 1)
+        await control('Handoff')
+      }
+      if (name === 'violin') {
+        await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+      }
+      await until(`Number(getComputedStyle(${caption}).getPropertyValue('--caption-icon-mix')) === 1 && !document.querySelector('[data-caption-tween]')`, 'Inspector caption did not settle')
+      assert.equal(await evaluate(`[${caption}, ...${caption}.querySelectorAll('h1, .map-content-parent > svg, .circular-action')].every((node, i) => node === window.captionNodes[i])`), true)
+      const action = await evaluate(`(() => {
+        const button = ${caption}.querySelector('[data-caption-action]')
+        return { inert: button.inert, eye: Boolean(button.querySelector('[data-caption-eye]')) }
+      })()`)
+      assert.equal(action.inert, !action.eye)
+      if (name === 'horn') await capture('horn-inspector')
+      await control('Navigation')
+      await until(`Number(getComputedStyle(${caption}).getPropertyValue('--caption-icon-mix')) < .9`, 'Caption reverse did not start')
+      if (name === 'horn') await capture('horn-return')
+      await until(`Number(getComputedStyle(${caption}).getPropertyValue('--caption-icon-mix')) === 0 &&
+        !document.querySelector('[data-caption-tween]') && Number(getComputedStyle(${caption}.querySelector('[data-caption-pin]')).opacity) === 1`, 'Map caption did not return')
+      if (name !== 'violin') {
+        const restored = await box()
+        assert.ok(Math.hypot(source.left - restored.left, source.top - restored.top) < 1, 'Return should restore the map position')
+      }
+    }
+    console.log('Passed persistent caption choreography, action availability, resize, and return preview.')
   } else if (captionTween) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
     const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
@@ -717,11 +817,16 @@ try {
     await evaluate(`(() => {
       const node = ${caption}
       const getPosition = () => { const { left, top } = node.getBoundingClientRect(); return [left, top] }
+      window.captionIdentity = [node, ...node.querySelectorAll('h1, .map-content-parent > svg, .circular-action')]
+      window.captionSlots = () => [...node.querySelectorAll('.circular-action')].map(button => ({
+        x: button.getBoundingClientRect().left - node.getBoundingClientRect().left,
+        opacity: Number(getComputedStyle(button).opacity),
+      }))
+      window.mapCaptionSlots = window.captionSlots()
       window.captionTween = { from: getPosition(), positions: [], writes: [], modelOpacity: [], modelScales: [], mapScales: [], finished: false }
       const observer = new MutationObserver(() => {
         if (window.captionTween.finished) return observer.disconnect()
-        const x = parseFloat(node.parentElement.style.getPropertyValue('--explore-caption-x'))
-        const y = parseFloat(node.parentElement.style.getPropertyValue('--explore-caption-y'))
+        const [x, y] = node.parentElement.style.translate.split(' ').map(value => parseFloat(value))
         if (Number.isFinite(x) && Number.isFinite(y)) window.captionTween.writes.push([x, y])
       })
       observer.observe(node.parentElement, { attributes: true, attributeFilter: ['style'] })
@@ -760,7 +865,21 @@ try {
     })()`), await evaluate('window.captionTween.from'))
     assert.equal(await evaluate('window.miniScale()'), 1)
     assert.equal(await evaluate('window.inactiveAlpha()'), 0)
+    await until('window.captionSlots()[0].opacity === 0', 'The pin did not fade during preparation')
+    assert.deepEqual(await evaluate('window.captionSlots().map(slot => slot.x)'), await evaluate('window.mapCaptionSlots.map(slot => slot.x)'))
     assert.equal(await evaluate(`getComputedStyle(document.querySelector('.production-orchestra-map__explorer')).visibility`), 'hidden')
+    await page.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+    await page.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 })
+    await until(`location.pathname.endsWith('/brass/trombone') && window.captionSlots()[0].opacity > .99 &&
+      !document.querySelector('.production-orchestra-map').hasAttribute('data-preparing-inspector') && !${caption}.parentElement.inert`,
+      'Canceling model preparation should restore the pin and map presentation').catch(async error => {
+      throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({
+        path: location.pathname, phase: ${caption}.dataset.captionPhase, pin: window.captionSlots()[0],
+        preparing: document.querySelector('.production-orchestra-map').hasAttribute('data-preparing-inspector')
+      })`))}`)
+    })
+    await evaluate(`${explore}.click()`)
+    await until(`${caption}.dataset.captionPhase === 'preparing' && window.captionSlots()[0].opacity === 0`, 'Re-entry should prepare the same caption again')
     await evaluate('window.releaseModel()')
     await until(`(() => {
       const node = ${caption};
@@ -803,7 +922,13 @@ try {
       'The portrait ensemble panel did not slide above the viewport')
     await until(`Boolean(document.querySelector('.atlas-miniature-return'))`, 'The miniature return button did not mount')
     assert.equal(await evaluate("Boolean(document.querySelector('.atlas-explore-back'))"), false)
-    assert.equal(await evaluate(`${caption}.querySelector('.map-content-parent').textContent.trim()`), 'Back')
+    assert.equal(await evaluate(`${caption}.querySelector('.map-content-parent').getAttribute('aria-label')`), 'Back')
+    assert.equal(await evaluate(`[ ${caption}, ...${caption}.querySelectorAll('h1, .map-content-parent > svg, .circular-action')]
+      .every((node, i) => node === window.captionIdentity[i])`), true, 'Caption elements should keep their DOM identity')
+    const inspectorSlots = await evaluate('window.captionSlots()')
+    const mapSlots = await evaluate('window.mapCaptionSlots')
+    assert.ok(Math.abs(inspectorSlots[1].x - mapSlots[0].x) < .1, 'Book should settle in the first slot')
+    assert.ok(Math.abs(inspectorSlots[2].x - mapSlots[1].x) < .1, 'Performance should settle in the second slot')
     await evaluate(`(() => {
       window.returnPositions = []
       window.returnModelScales = []
@@ -895,7 +1020,7 @@ try {
     })
     assert.equal(await evaluate("Boolean(document.querySelector('.composition-editor'))"), false)
     const rotation = `JSON.parse(localStorage.getItem('atlas.inspector-composition-editor.v1') ?? '{}').draft?.trombone?.portrait?.model.rotation`
-    const modelGuide = `document.querySelector('.inspector-calibration rect[stroke="#91eebc"]')?.outerHTML`
+    const modelGuide = `document.querySelector('[data-inspector-model-outline][width]')?.outerHTML`
     const boundsBeforeDrag = await evaluate(modelGuide)
     const resolvedCaption = () => evaluate(`document.querySelector('[data-calibration-target="caption"]').getBoundingClientRect().toJSON()`)
     const captionBeforeDrag = await resolvedCaption()
@@ -931,7 +1056,7 @@ try {
       const next = await capture()
       assert.notEqual(previous, next, 'The orbit camera should keep moving within the held drag')
       previous = next
-      assert.equal(await evaluate(modelGuide), boundsBeforeDrag, 'The authored guides should remain fixed while orbiting')
+      assert.notEqual(await evaluate(modelGuide), boundsBeforeDrag, 'The model outline should follow live orbit')
       assert.deepEqual(await resolvedCaption(), captionBeforeDrag, 'The caption should remain stationary while orbiting')
     }
     assert.equal(await evaluate(`localStorage.getItem('atlas.inspector-composition-editor.v1')`), savedBeforeDrag)
@@ -940,7 +1065,6 @@ try {
     assert.ok(beforeRelease, "Expected the live Inspector perspective camera")
     await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: orbitStart.x + 90, y: orbitStart.y + 65, button: 'left', clickCount: 1 })
     await until(`(${rotation})?.some((value, i) => value !== [0, 0, -42][i])`, 'Releasing the pointer did not save the orbital pose')
-    assert.equal(await evaluate(modelGuide), boundsBeforeDrag, 'Saving the pose should not reframe the model')
     await wait(200)
     const afterRelease = await evaluate("window.calibrationCamera")
     assert.ok(Math.abs(afterRelease.distance - beforeRelease.distance) < .00001,
@@ -948,6 +1072,7 @@ try {
     assert.ok(afterRelease.position.every((value, axis) => Math.abs(value - beforeRelease.position[axis]) < afterRelease.distance * .01),
       `Mouse release moved the live camera: ${beforeRelease.position} to ${afterRelease.position}`)
     const draft = `JSON.parse(localStorage.getItem('atlas.inspector-composition-editor.v1')).draft.trombone.portrait`
+    const boundsBeforeZoom = await evaluate(modelGuide)
     const wheelPoint = await evaluate(`(() => {
       for (const y of [640, 690, 540, 575]) for (const x of [25, 45, 70, 90])
         if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return { x, y };
@@ -960,7 +1085,7 @@ try {
     }
     await until(`window.calibrationCamera.distance > ${afterRelease.distance} * 2`, 'Native wheel zoom did not change the live camera')
     await until(`(${draft}).model.scale < 1`, 'Native wheel zoom did not save the framing scale')
-    assert.equal(await evaluate(modelGuide), boundsBeforeDrag, 'Saving native zoom should not reframe the model')
+    assert.notEqual(await evaluate(modelGuide), boundsBeforeZoom, 'The model outline should follow live zoom')
     const captionSelector = '[data-calibration-target="caption"]'
     const captionRect = () => evaluate(`document.querySelector(${JSON.stringify(captionSelector)}).getBoundingClientRect().toJSON()`)
     const caption = await captionRect()
@@ -1027,6 +1152,66 @@ try {
     await key('c')
     await until(`!${guide}`, 'C did not exit calibration')
     console.log('Passed inline Inspector calibration shortcuts, direct manipulation, local saving and clean preview.')
+  } else if (inspectorSymmetry) {
+    const { writeFile, mkdir } = await import('node:fs/promises')
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    const output = process.env.ATLAS_FRAMING_CAPTURE
+    const baseline = process.env.ATLAS_FRAMING_BASELINE === '1'
+    if (output) await mkdir(output, { recursive: true })
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      window.inspectorReports = [];
+      window.addEventListener('message', event => {
+        if (event.origin === location.origin && event.data?.type === 'atlas-inspector-frame') window.inspectorReports.push(event.data.frame);
+      });
+      window.addEventListener('DOMContentLoaded', () => {
+        const style = document.createElement('style');
+        style.textContent = '.inspector-safe-area { padding-left: 72px !important; padding-right: 16px !important; }';
+        document.head.append(style);
+      });
+    ` })
+    const landscape = [[1920,1080], [1440,900], [1280,800], [1024,768], [844,390], [640,480]]
+    const portrait = [[820,1180], [768,1024], [430,932], [390,844], [390,740], [375,667], [360,640]]
+    const routes = ['strings/cello', 'strings/contrabass', 'strings/violin', 'strings/viola', 'brass/trombone',
+      'woodwinds/bassoon', 'woodwinds/flute', 'brass/horn', 'woodwinds/clarinet', 'other/harp', 'other/piano', 'percussion/timpani']
+    const resize = (width, height) => page.send('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: width <= 430 ? 2 : 1, mobile: false,
+    })
+    const results = []
+    for (const [index, path] of (baseline ? routes.slice(0, 1) : routes).entries()) {
+      await resize(1440, 900)
+      await page.send('Page.navigate', { url: origin + '/' + path + '/explore?inspector-composition-preview' })
+      await until(`location.pathname.endsWith('/${path}/explore') && window.inspectorReports?.length`, `Inspector unavailable for ${path}`)
+      const sample = async (width, height) => {
+        await resize(width, height)
+        const report = await until(`window.inspectorReports.findLast(({ geometry }) =>
+          geometry.overview?.width === ${width} && geometry.overview?.height === ${height} &&
+          geometry.overviewReady)`, `Geometry unavailable for ${path} at ${width} × ${height}`)
+        const { bounds, frame, playback, composition } = report.geometry.overview
+        const error = [bounds.left + bounds.width / 2 - width / 2, bounds.top + bounds.height / 2 - height / 2]
+        const fill = Math.max(bounds.width / frame.width, bounds.height / frame.height)
+        if (!baseline) {
+          assert.ok(Math.max(...error.map(Math.abs)) < .01, JSON.stringify({ path, width, height, error }))
+          assert.ok(Math.abs(fill - .94 * composition.model.scale) < .003)
+          const canvas = await evaluate("document.querySelector('.instrument-explore canvas').getBoundingClientRect().toJSON()")
+          assert.ok(Math.abs(canvas.width - width) < 1 && Math.abs(canvas.height - height) < 1)
+        }
+        const result = { path, width, height, playback, bounds, frame, error, fill, scale: composition.model.scale,
+          distance: report.geometry.overview.distance }
+        results.push(result)
+        if (output && (width === 1440 || width === 390 && height === 844) && (index === 0 || !baseline && /trombone|contrabass|flute/.test(path))) {
+          await until("Boolean(document.querySelector('.atlas-miniature-return'))", 'Inspector did not settle visually')
+          const capture = await page.send('Page.captureScreenshot', { format: 'png' })
+          await writeFile(join(output, `${path.split('/').at(-1)}-${width}x${height}.png`), Buffer.from(capture.result.data, 'base64'))
+        }
+      }
+      const sizes = !baseline && index === 0 ? [...landscape, ...portrait] : [[1440,900],[390,844]]
+      for (const [width, height] of sizes) await sample(width, height)
+      if (!baseline && index === 0) {
+        for (let height = 700; height <= 900; height += 25) await sample(391, height)
+      }
+    }
+    if (output) await writeFile(join(output, 'measurements.json'), JSON.stringify(results, null, 2) + '\n')
+    console.log(`Captured ${results.length} model framing measurements.`)
   } else if (stage65Inspector) {
     const { verifyInspectorCompositionBrowser } = await import('./inspector-composition-browser.mjs')
     await verifyInspectorCompositionBrowser({ page, evaluate, until, wait })
@@ -2030,7 +2215,7 @@ try {
       const layer = document.querySelector('${captionLayer}');
       const caption = layer?.querySelector('.map-composition-content');
       return caption?.querySelector('h1')?.textContent === 'Violin' &&
-        caption.querySelector('button.map-content-parent')?.textContent.trim() === 'Strings' &&
+        caption.querySelector('button.map-content-parent')?.getAttribute('aria-label') === 'Strings' &&
         caption.querySelector('button[aria-label="Pin Violin to Personal Ensemble"]') &&
         caption.querySelector('button[aria-label="Explore Violin"]') &&
         layer.previousElementSibling?.matches('.production-orchestra-map__canvas') &&

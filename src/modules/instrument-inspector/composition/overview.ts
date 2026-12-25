@@ -2,7 +2,8 @@ import { Euler, Matrix4, Quaternion, Vector3, MathUtils, type Object3D } from 't
 import type { CameraPreset } from '../content/anatomy-camera'
 import type { InspectorLayout, InspectorOverview } from '../inspector-contract'
 import type { InstrumentStage } from '../scene/instrument-stage'
-import { fitOverview, framingFill, inspectorFrame, overviewVertices } from './overview-fit'
+import { fitOverview, framingFill, overviewVertices } from './overview-fit'
+import { inspectorModelFrame } from './frame'
 import { inspectorCompositionFor, type InspectorProfile } from './definitions'
 import type { OrchestraInstrument } from '../../../domain/orchestra'
 
@@ -55,7 +56,7 @@ export function createInspectorOverview(stage: InstrumentStage, model: Object3D,
         }
         previousRotation = rotation
       }
-      const frame = inspectorFrame(width, height, safe, playback)
+      const frame = inspectorModelFrame(width, height, safe, playback)
       const focal = height / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)))
       const fit = fitOverview(cameraPoints, frame, focal, camera.near, composition.model.scale)
       if (!fit) return

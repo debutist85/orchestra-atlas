@@ -1,5 +1,6 @@
 import { inspectorCompositionFor, type InspectorProfile } from '../modules/instrument-inspector/composition/definitions'
 import { loadInspectorWorkspace } from '../dev/composition-editor/inspector-workspace'
+import type { CaptionPhase } from '../components/instrument-caption/caption-motion'
 import type { CaptionCalibrationFrame } from './layout/useCaptionPlacement'
 import type { InspectorLayout } from '../modules/instrument-inspector'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react'
@@ -69,6 +70,10 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   const experience = captionSlot && instrumentExperience(captionSlot.selection)
   const ownerKey = experience && `${mode}:${experience.instrumentId}`
   const informationOpen = Boolean(ownerKey && informationKey === ownerKey)
+  const captionPreview = import.meta.env.DEV && new URLSearchParams(location.search).has('caption-transition')
+  const [previewPhase, setPreviewPhase] = useState<CaptionPhase>('map')
+  const captionPhase = captionPreview && mode === 'map' ? previewPhase
+    : mode === 'explore' ? captionReady ? 'explore' : 'preparing' : 'map'
   const [calibration, setCalibration] = useState<InspectorLayout['compositionPreview']>()
   const [calibrationFrame, setCalibrationFrame] = useState<CaptionCalibrationFrame>()
   const liveCalibration = import.meta.env.DEV && !onCalibrationFrame && mode === 'explore'
@@ -80,7 +85,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
     const draft = import.meta.env.DEV && !onCalibrationFrame ? loadInspectorWorkspace().draft[id]?.[profile] : undefined
     return (draft ?? inspectorCompositionFor(id, profile)).caption?.position
   }, [calibration, compositionPreview, experience, onCalibrationFrame])
-  const { captureMapPosition, onLayout, onViewSettled, onOverviewSettled, exclusion } = useCaptionPlacement(captionSlot, mode === 'explore' && captionReady, inspector, caption, captionAnchor,
+  const { captureMapPosition, onLayout, onViewSettled, onOverviewSettled, exclusion } = useCaptionPlacement(captionSlot, captionPhase === 'explore', inspector, caption, captionAnchor,
     onCalibrationFrame ?? (liveCalibration && calibration ? setCalibrationFrame : undefined))
   const mapExploration = useMemo(() => ({
     ...exploration,
@@ -151,7 +156,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
       <ProductionMap ref={map} connectRoute={connectProductionRoute} exploration={mapExploration}
         onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight} />
     </ExplorePresentation.Provider>
-    {captionSlot && createPortal(<InstrumentCaption view={captionSlot.view} mode={mode === 'explore' && captionReady ? 'explore' : 'map'}
+    {captionSlot && createPortal(<InstrumentCaption view={captionSlot.view} phase={captionPhase} preview={captionPreview && previewPhase !== 'map'}
       onBack={useExperienceStore.getState().exitExplore} elementRef={caption} informationRef={informationButton} informationOpen={informationOpen}
       information={experience && (experience.description || experience.modelAttribution)
         ? () => setInformationKey(ownerKey) : undefined}
@@ -164,6 +169,15 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
       <InspectorCalibration key={experience.instrumentId} instrumentId={experience.instrumentId}
         frame={calibrationFrame} captionElement={caption} setPreview={setCalibration} />
     </Suspense>}
+    {captionPreview && experience && mode === 'map' && <nav aria-label="Caption transition preview"
+      style={{ position: 'absolute', top: 12, right: 12, zIndex: 8, display: 'flex', gap: 12, padding: 8, background: 'var(--color-canvas)' }}>
+      <button type="button" aria-pressed={previewPhase === 'map'} onClick={() => setPreviewPhase('map')}>Navigation</button>
+      <button type="button" aria-pressed={previewPhase === 'preparing'} onClick={() => setPreviewPhase('preparing')}>Prepare</button>
+      <button type="button" aria-pressed={previewPhase === 'explore'} onClick={() => {
+        if (previewPhase !== 'explore') captureMapPosition()
+        setPreviewPhase('explore')
+      }}>Handoff</button>
+    </nav>}
     <ProductionTransport footer={footer} />
   </div>
 }

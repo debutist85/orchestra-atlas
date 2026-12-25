@@ -170,7 +170,9 @@ html:has(.production-orchestra-map:not([data-embedded])), body:has(.production-o
 .production-orchestra-map[data-exploring] .production-map-caption-slot { z-index: 6; }
 .production-orchestra-map[data-exploring] .production-map-caption-slot .production-map-caption-departing { visibility: hidden; }
 .production-map-content[data-caption-placement="explore"] {
-  transform: translate(var(--explore-caption-x), var(--explore-caption-y)) !important;
+  transform: none !important;
   opacity: 1 !important;
   visibility: visible !important;
 }
+
+.production-map-content[data-caption-tween] { will-change: translate; }

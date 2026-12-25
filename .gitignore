@@ -10,6 +10,9 @@ dist
 # Generated local asset measurements and review reports.
 /reports/assets/
 
+# Local documentation working assets (experiments, exports, scratch files).
+docs/assets/
+
 # Local env config (VITE_MEDIA_URL etc.); .env.example stays tracked.
 .env
 .env.local
