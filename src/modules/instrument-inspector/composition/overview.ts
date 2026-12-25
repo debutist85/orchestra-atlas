@@ -46,13 +46,13 @@ export function createInspectorOverview(stage: InstrumentStage, model: Object3D,
   const profileFor = (layout: InspectorLayout): InspectorProfile => (import.meta.env.DEV ? layout.compositionPreview?.profile : undefined) ?? stage.orientation()
   return {
     profileFor,
-    resolve(layout: InspectorLayout, playback: number, safe: InspectorLayout['safeArea']) {
+    resolve(layout: InspectorLayout, playback: number, safe: InspectorLayout['safeArea'], preserveModelRotation = false) {
       const { width, height } = stage.size()
       if (!width || !height) return
       const started = import.meta.env.DEV ? performance.now() : 0
       const profile = profileFor(layout)
       const composition = (import.meta.env.DEV ? layout.compositionPreview?.composition : undefined) ?? inspectorCompositionFor(id, profile)
-      const rotation = composition.model.rotation
+      const rotation = preserveModelRotation ? previousRotation ?? composition.model.rotation : composition.model.rotation
       if (!previousRotation || rotation.some((angle, axis) => angle !== previousRotation?.[axis])) {
         euler.set(MathUtils.degToRad(rotation[0]), MathUtils.degToRad(rotation[1]), MathUtils.degToRad(rotation[2]), 'XYZ')
         const pose = new Quaternion().setFromEuler(euler)

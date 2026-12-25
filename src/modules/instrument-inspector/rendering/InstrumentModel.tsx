@@ -258,10 +258,50 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       toRuntimeCamera: pose => overview?.toRuntimeCamera(pose) ?? pose,
       toCanonicalCamera: pose => overview?.toCanonicalCamera(pose) ?? pose,
       placeDescription: setDescription,
-      overviewDestination: () => destination,
+      captureOverviewReturn(pose) {
+        const key = lastFrameKey
+        const size = stage.size()
+        const original = destination && {
+          ...destination,
+          shift: { ...destination.shift },
+          distance: framing.framedDistance(),
+        }
+        return () => {
+          const layout = layoutStore.getState()
+          if (key === lastFrameKey) {
+            if (original) {
+              if (destination?.result !== original.result) overviewHotspots = undefined
+              destination = original
+              framing.setOverviewDistance(original.distance)
+            }
+            return pose
+          }
+          const viewport = stage.size()
+          const scaleX = viewport.width / size.width
+          const scaleY = viewport.height / size.height
+          const next = original && overview?.resolve(layout, footerInset, readSafeArea(), true)
+          if (!next || !original || !original.distance) {
+            return { ...pose, shift: { x: pose.shift.x * scaleX, y: pose.shift.y * scaleY } }
+          }
+          destination = next
+          overviewHotspots = undefined
+          framing.setOverviewDistance(next.result.distance)
+          return {
+            position: pose.position.clone().sub(pose.target)
+              .multiplyScalar(next.result.distance / original.distance).add(pose.target),
+            target: pose.target,
+            shift: {
+              x: next.shift.x + (pose.shift.x - original.shift.x) * scaleX,
+              y: next.shift.y + (pose.shift.y - original.shift.y) * scaleY,
+            },
+          }
+        }
+      },
       onOverviewReturn: () => {
-        if (overview) resetOverview()
-        else framing.flushPendingReframe()
+        if (destination) {
+          view.setModelBounds(destination.result.bounds)
+          markers.invalidate()
+        }
         if (returnFocus.current && (document.activeElement === document.body || document.activeElement === anatomyReturn.current)) {
           anchorElements.current.get(returnFocus.current)?.focus({ preventScroll: true })
         }
@@ -790,7 +830,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       if (key !== lastFrameKey) {
         modelPositionDrag?.cancel()
         lastFrameKey = key
-        if (focus.focusedPartId()) focus.reframe()
+        if (focus.ownsCamera()) focus.reframe()
         else if (!explored || destination?.result.profile !== profile) resetOverview(safe)
         else framing.applyViewShift()
       }
@@ -1023,9 +1063,10 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       <RotateRingArrow path={ROTATE_RING_PATHS.front} gradient={`${gradientId}-front`} />
     </div>
     <div ref={noteRef} className="instrument-anatomy-label" aria-hidden={selectedPartId === null} inert={selectedPartId === null}>
-      <div role="status">
-        <h3 className="m-0 mb-2 font-identity text-[clamp(1.4rem,2.2vw,1.8rem)] leading-[1.15] font-normal text-ivory">{noteContent.title}</h3>
-        <p className="m-0 font-identity text-[clamp(0.9rem,0.75rem+0.3vw,1.1rem)] leading-normal text-ivory">{noteContent.description}</p>
+      <div className="instrument-anatomy-copy" role="status">
+        <ActionIcon media="discover" />
+        <h3>{noteContent.title}</h3>
+        <p>{noteContent.description}</p>
       </div>
       <button ref={anatomyReturn} type="button" className="instrument-anatomy-return sr-only focus-visible:not-sr-only"
         onClick={() => anatomyStore.getState().returnToInstrument()}>Return to instrument overview</button>

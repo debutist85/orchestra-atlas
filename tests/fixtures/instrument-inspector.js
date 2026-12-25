@@ -1,5 +1,7 @@
 import { createElement, StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { Object3D } from 'three'
 import '/src/shared/styles/global.css'
 import { InstrumentInspector } from '/src/modules/instrument-inspector/index.ts'
 
@@ -14,7 +16,7 @@ const gltf = JSON.stringify({
   scene: 0,
   scenes: [{ nodes: [0, 1, 2] }],
   nodes: [
-    { mesh: 0 },
+    { mesh: 0, name: 'Fixture_Body' },
     // Just above the front face, inside the fitted geometry's projected extent.
     { name: 'Anchor_Bow', translation: [0, 0.31, 0.19] },
     { name: 'Anchor_Chinrest', translation: [0, 0, 0] },
@@ -51,6 +53,26 @@ const fixture = window.inspectorFixture = {
     })))
   },
   dispose() { root.render(null) },
+}
+const updateOrbit = OrbitControls.prototype.update
+const updateWorldMatrix = Object3D.prototype.updateMatrixWorld
+let body
+Object3D.prototype.updateMatrixWorld = function (force) {
+  updateWorldMatrix.call(this, force)
+  if (this.name === 'Fixture_Body') body = this
+}
+OrbitControls.prototype.update = function (...args) {
+  if (this.domElement?.closest('#inspector')) {
+    fixture.pose = () => ({
+      position: this.object.position.toArray(), target: this.target.toArray(),
+      orientation: this.object.quaternion.toArray(), distance: this.getDistance(),
+      shift: [this.object.view.offsetX, this.object.view.offsetY],
+      projection: this.object.projectionMatrix.toArray(),
+      modelMatrix: body.matrixWorld.toArray(),
+      bounds: Object.values(fixture.stage.getGeometry().modelBounds),
+    })
+  }
+  return updateOrbit.apply(this, args)
 }
 const drawElements = WebGL2RenderingContext.prototype.drawElements
 WebGL2RenderingContext.prototype.drawElements = function (...args) {

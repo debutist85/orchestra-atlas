@@ -1558,6 +1558,11 @@ try {
     })()`, 'Overview caption does not receive pointer input')
     await drag(captionPoint.x, captionPoint.y, -40, 35)
     await until(`${inspectorDraft}.caption.position[0] !== .68`, 'Overview caption was not captured')
+    const overviewDraft = await evaluate(inspectorDraft)
+    const modelOutline = "document.querySelector('[data-inspector-model-outline]')"
+    const readModelOutline = `['x', 'y', 'width', 'height'].map(attribute => Number(${modelOutline}?.getAttribute(attribute)))`
+    await wait(300)
+    const overviewOutline = await evaluate(readModelOutline)
     await capture('inspector-calibration')
     await activateHotspot()
     assert.equal(await evaluate(`${hot}`), undefined)
@@ -1578,8 +1583,8 @@ try {
     await drag(710, 425, 50, 20, 8)
     await until(`${hot}.landscape.position`, 'Hotspot offset did not persist')
     assert.deepEqual(await evaluate(`${hot}.landscape.camera`), target, 'Shift drag changed the canonical camera')
-    const box = await evaluate(`${note}.getBoundingClientRect().toJSON()`)
-    await drag(box.left + 30, box.top + 10, 90, -70)
+    const box = await evaluate(`${note}.querySelector('svg').getBoundingClientRect().toJSON()`)
+    await drag(box.left + box.width / 2, box.top + box.height / 2, 90, -70)
     await until(`${hot}.landscape.description?.position`, 'Description drag did not persist')
     assert.deepEqual(await evaluate(`${hot}.landscape.camera`), target, 'Description drag changed the canonical camera')
     const savedSpotlight = await evaluate("document.querySelector('.instrument-explore__spotlight').style.background")
@@ -1610,9 +1615,16 @@ try {
       !window.bed.stopped && window.fixtureContexts.length === 1 &&
       window.savedTransport.querySelector('.full-orchestra-lock').getAttribute('aria-pressed') === 'true'`))
     await size(1440, 900)
+    await until("document.querySelector('.inspector-calibration__status')?.textContent.includes('landscape') && Boolean(document.querySelector('[data-hotspot-calibrating]'))",
+      'Landscape hotspot context did not settle before return')
     await key('Escape')
     await context('inspector')
     await until("!document.querySelector('[data-hotspot-calibrating]') && Boolean(document.querySelector('[data-inspector-model-outline][width]'))", 'Overview guides did not return')
+    await until(`${readModelOutline}.every((value, i) => Math.abs(value - ${JSON.stringify(overviewOutline)}[i]) < .1)`,
+      'Overview model pose did not return to the edited presentation').catch(async error => {
+      throw new Error(`${error.message}. Before: ${overviewOutline}. After: ${await evaluate(readModelOutline)}`)
+    })
+    assert.deepEqual(await evaluate(inspectorDraft), overviewDraft, 'Hotspot work modified the overview draft')
     await activateHotspot()
     assert.deepEqual(await evaluate(`${hot}.landscape.camera`), target)
     await page.send('Page.reload')
@@ -1819,7 +1831,7 @@ try {
       await evaluate(`window.focusRequestStart = window.hotspotRequests.length; (${marker}).click()`)
       await until(`document.querySelector('.instrument-anatomy-label h3')?.textContent.toLowerCase().includes('${title.toLowerCase()}') &&
         Number(getComputedStyle(document.querySelector('.instrument-explore__spotlight')).opacity) > .99`, `Anatomy close-up did not settle for ${fixture}`)
-      if (output && screenshotCases.some(([name]) => name === fixture)) {
+      if (output) {
         const image = await page.send('Page.captureScreenshot', { format: 'png' })
         await writeFile(join(output, fixture + '.png'), Buffer.from(image.result.data, 'base64'))
       }
@@ -1829,6 +1841,13 @@ try {
           assert.equal(await evaluate("Boolean(document.querySelector('[data-calibration-layer], [data-hotspot-calibrating], .inspector-calibration__status'))"), false)
         }
         assert.equal(await evaluate("Boolean(document.querySelector('.instrument-actions, .instrument-action, .instrument-anatomy-label__icon'))"), false)
+        assert.ok(await evaluate(`(() => {
+          const [book, title, copy] = document.querySelector('.instrument-anatomy-copy').children;
+          const [icon, heading, body] = [book, title, copy].map(element => element.getBoundingClientRect());
+          return book.matches('svg[aria-hidden="true"]') && heading.left === body.left && icon.left === heading.left &&
+            icon.bottom < heading.top && heading.bottom < body.top &&
+            parseFloat(getComputedStyle(title).fontSize) > parseFloat(getComputedStyle(copy).fontSize);
+        })()`))
         assert.ok(await evaluate("document.querySelector('.atlas-transport')?.getBoundingClientRect().height > 0"))
         assert.ok(await evaluate("document.querySelector('.atlas-miniature-return').inert"))
         assert.ok(await evaluate(`(() => {
@@ -1868,6 +1887,11 @@ try {
         }
         await until("!document.querySelector('.atlas-miniature-return')?.inert && Number(getComputedStyle(document.querySelector('.instrument-explore__spotlight')).opacity) === 0", 'The overview did not return')
         assert.equal(await evaluate('location.pathname'), '/' + path + '/explore')
+        assert.equal(await evaluate(`(() => {
+          const arrow = document.querySelector('.map-content-parent svg').getBoundingClientRect();
+          const back = document.querySelector('[data-caption-back]').getBoundingClientRect();
+          return back.left - arrow.right;
+        })()`), 8)
         if (fixture === 'cello') {
           assert.equal(await evaluate(`${transport} === window.savedTransport && !window.bed.stopped && window.fixtureContexts.length === 1 && ${transport}.querySelector('.full-orchestra-lock').getAttribute('aria-pressed') === 'true'`), true)
           await until(`Number(${transport}.querySelector('input[type=range]').value) >= 4`, 'Playback position did not continue')
@@ -1951,6 +1975,7 @@ try {
   } else if (stageFiveInspector) {
     await page.send('Network.enable')
     await page.send('Network.setBlockedURLs', { urls: ['https://*'] })
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 760, deviceScaleFactor: 1, mobile: false })
     await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/instrument-inspector.html' })
     const fixture = 'window.inspectorFixture'
@@ -1962,6 +1987,7 @@ try {
     assert.deepEqual(await evaluate(`${fixture}.firstFrames`), ['violin'])
     assert.equal(await evaluate(`${fixture}.modelRequests.length`), 2)
     await until(`${fixture}.stage?.getGeometry().settled && ${fixture}.draws > 0`, 'Renderer did not settle')
+    await wait(400) // Allow the overview's initial rotate hint to appear.
     const draws = await evaluate(`${fixture}.draws`)
     await wait(300)
     assert.equal(await evaluate(`${fixture}.draws`), draws, 'Idle Inspector kept drawing')
@@ -2003,6 +2029,20 @@ try {
       wrapper.style.transform = ''
       wrapper.inert = false
     })()`)
+    const readPose = () => evaluate(`${fixture}.pose()`)
+    const authored = await readPose()
+    const canvas = await evaluate("document.querySelector('.instrument-explore canvas').getBoundingClientRect().toJSON()")
+    const center = { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 }
+    await page.send('Input.dispatchMouseEvent', { ...center, type: 'mousePressed', button: 'left', clickCount: 1 })
+    const turned = { x: center.x + 82, y: center.y + 38 }
+    await page.send('Input.dispatchMouseEvent', { ...turned, type: 'mouseMoved', buttons: 1 })
+    await page.send('Input.dispatchMouseEvent', { ...turned, type: 'mouseReleased', button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { ...center, type: 'mouseWheel', deltaY: 210, deltaX: 0 })
+    await wait(300)
+    await until(`${geometry}.settled`, 'Interactive overview did not settle')
+    const beforeFocus = await readPose()
+    assert.ok(Math.abs(beforeFocus.distance - authored.distance) > .01)
+    assert.ok(Math.max(...beforeFocus.orientation.map((value, i) => Math.abs(value - authored.orientation[i]))) > .01)
     await evaluate(`document.querySelector('.instrument-anchor[aria-label=Bow]').click()`)
     await until(`${geometry}?.selectedPartId === 'Anchor_Bow'`, 'Hotspot focus was not selected')
     await until(`${geometry}.hotspot?.ready`, 'Named-anchor camera did not settle')
@@ -2022,6 +2062,13 @@ try {
     assert.equal(await evaluate(`${fixture}.stage.back()`), true)
     assert.deepEqual(await evaluate(`${fixture}.selections`), ['Anchor_Bow', null])
     await until(`!document.querySelector('.instrument-anchors').inert && ${geometry}.settled`, 'Overview did not recover from interrupted focus')
+    const afterFocus = await readPose()
+    const errors = Object.fromEntries(Object.entries(beforeFocus).map(([field, value]) => [
+      field, Array.isArray(value) ? Math.max(...value.map((element, index) => Math.abs(element - afterFocus[field][index])))
+        : Math.abs(value - afterFocus[field]),
+    ]))
+    for (const [field, error] of Object.entries(errors)) assert.ok(error < 1e-8, `${field} restoration error: ${error}`)
+    console.log('Interactive overview restoration errors', JSON.stringify(errors))
     assert.equal(await evaluate(`${fixture}.stage.back()`), false)
     await evaluate(`window.firstInspectorCanvas = document.querySelector('canvas'); window.firstModelBounds = ${geometry}.modelBounds`)
     await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: false })
@@ -2033,6 +2080,31 @@ try {
     assert.equal(await evaluate("document.querySelector('canvas') === window.firstInspectorCanvas"), true)
     assert.equal(await evaluate("getComputedStyle(document.querySelector('.spatial-type')).paddingTop"), '54px')
     assert.deepEqual(await evaluate(`${fixture}.firstFrames`), ['violin'])
+    const portrait = await readPose()
+    const touchCanvas = await evaluate("document.querySelector('.instrument-explore canvas').getBoundingClientRect().toJSON()")
+    const touch = { x: touchCanvas.left + touchCanvas.width / 2, y: touchCanvas.top + touchCanvas.height / 2 }
+    await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [touch] })
+    await page.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: touch.x - 55, y: touch.y + 36 }] })
+    await page.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await wait(300)
+    await until(`${geometry}.settled`, 'Touch overview did not settle')
+    const beforeResize = await readPose()
+    assert.ok(Math.max(...beforeResize.orientation.map((value, i) => Math.abs(value - portrait.orientation[i]))) > .01)
+    const relativeZoom = beforeResize.distance / await evaluate(`${geometry}.overview.distance`)
+    await evaluate("document.querySelector('.instrument-anchor[aria-label=Bow]').click()")
+    await until(`Number(document.querySelector('.instrument-explore').style.getPropertyValue('--anatomy-focus')) > 0`, 'Anatomy entry did not start')
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1000, height: 760, deviceScaleFactor: 1, mobile: false })
+    await evaluate(`${fixture}.render('violin')`)
+    await until("document.querySelector('.instrument-explore')?.clientWidth === 820", 'Landscape viewport did not apply')
+    await evaluate(`${fixture}.stage.back()`)
+    await until(`!document.querySelector('.instrument-anchors').inert && ${geometry}.settled`, 'Adaptive overview did not settle')
+    const adapted = await readPose()
+    assert.deepEqual(adapted.modelMatrix, beforeResize.modelMatrix)
+    const orientationError = Math.max(...beforeResize.orientation.map((value, i) => Math.abs(value - adapted.orientation[i])))
+    const relativeZoomError = Math.abs(adapted.distance / await evaluate(`${geometry}.overview.distance`) - relativeZoom)
+    assert.ok(orientationError < 1e-8, `Adaptive orientation error: ${orientationError}`)
+    assert.ok(relativeZoomError < 1e-8, `Adaptive relative zoom error: ${relativeZoomError}`)
+    console.log('Adaptive overview restoration errors', JSON.stringify({ orientationError, relativeZoomError }))
     await evaluate(`document.querySelector('.instrument-performance-trigger').click()`)
     await until(`${fixture}.media.some(([, phase]) => phase === 'start')`, 'Performance intent missing')
     await evaluate(`${fixture}.stage.back()`)

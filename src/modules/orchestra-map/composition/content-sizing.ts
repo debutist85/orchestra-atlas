@@ -12,7 +12,6 @@ export const contentStyle = {
   minDiameter: 32,
   maxDiameter: 96,
   minimumTouchTarget: 44,
-  breadcrumbIconGapEm: .4,
   actionRowGap: 8,
   titleLineHeight: .96,
   titleLetterSpacingEm: 0,

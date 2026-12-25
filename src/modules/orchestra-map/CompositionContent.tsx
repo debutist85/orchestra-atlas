@@ -39,7 +39,6 @@ function captionView(selection: Selection, frame: MapFrame, ensemble: EnsembleCo
     '--content-breadcrumb': `${sizes.breadcrumb}px`, '--content-diameter': `${sizes.diameter}px`,
     '--content-target': `${touchTarget}px`, '--content-icon': `${sizes.icon}px`,
     '--content-spacing': `${sizes.spacing}px`, '--content-color': color,
-    '--content-parent-gap': `${contentStyle.breadcrumbIconGapEm}em`,
     '--content-action-row-gap': `${sizes.actionRowGap}px`,
     '--content-title-leading': contentStyle.titleLineHeight,
     '--content-title-tracking': `${contentStyle.titleLetterSpacingEm}em`,

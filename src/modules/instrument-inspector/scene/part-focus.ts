@@ -12,6 +12,12 @@ import type { InstrumentStage, Orientation } from './instrument-stage'
 import type { Marker, Markers } from './markers'
 import type { ModelFraming } from './model-framing'
 
+type OverviewPose = {
+  position: THREE.Vector3
+  target: THREE.Vector3
+  shift: { x: number; y: number }
+}
+
 type Options = {
   stage: InstrumentStage
   framing: ModelFraming
@@ -28,7 +34,7 @@ type Options = {
   referenceFrame: () => CssPixelRect
   orientation: () => Orientation
   placeDescription: (position: HotspotComposition['description']) => void
-  overviewDestination?: () => { position: THREE.Vector3; shift: { x: number; y: number } } | undefined
+  captureOverviewReturn: (pose: OverviewPose) => () => OverviewPose
   onOverviewReturn?: () => void
   onFocusStart: (partId: string) => void
   onPresentation: (progress: number) => void
@@ -44,7 +50,7 @@ const FOCUS_DISTANCE_FRACTION = 0.22
 // knows the two top-level stage modes). Killing any in-flight tween before
 // starting a new one handles rapid re-selection and Back-during-transition
 // without stacked timelines or inconsistent state.
-export function createPartFocus({ stage, framing, markers, rig, spotlight, orbitWhileFocused, compositionFor, toRuntimeCamera, toCanonicalCamera, referenceFrame, orientation, placeDescription, overviewDestination, onOverviewReturn, onFocusStart, onPresentation }: Options) {
+export function createPartFocus({ stage, framing, markers, rig, spotlight, orbitWhileFocused, compositionFor, toRuntimeCamera, toCanonicalCamera, referenceFrame, orientation, placeDescription, captureOverviewReturn, onOverviewReturn, onFocusStart, onPresentation }: Options) {
   const { camera, controls } = stage
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const worldPosition = new THREE.Vector3()
@@ -52,7 +58,7 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
   // camera right now or a focused part does.
   let focusedPartId: string | null = null
   let focusTimeline: gsap.core.Timeline | undefined
-  let generalCameraState: { position: THREE.Vector3; target: THREE.Vector3 } | undefined
+  let overviewSnapshot: { pose: OverviewPose; destination: () => OverviewPose } | undefined
   // Retain the last anchor during the return tween so the light follows it
   // all the way out, independent of marker occlusion and React mounting.
   let spotlightPartId: string | null = null
@@ -91,7 +97,7 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
     const profile = orientation()
     const composition = compositionFor(marker, profile)
     const pose = composition.camera && toRuntimeCamera(composition.camera)
-    const previous = generalCameraState!
+    const previous = overviewSnapshot!.pose
     marker.object.getWorldPosition(worldPosition)
     const target = pose ? new THREE.Vector3(...pose.target) : worldPosition.clone()
     const position = pose ? new THREE.Vector3(...pose.position)
@@ -134,13 +140,20 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
   ) => {
     focusTimeline?.kill()
     focusTimeline = undefined
-    if (instant || reducedMotion) {
+    const landCamera = () => {
+      const damping = controls.enableDamping
+      controls.enableDamping = false
+      controls.update()
       camera.position.copy(position)
       controls.target.copy(target)
       Object.assign(framing.viewShift, shift)
       framing.applyViewShift()
       controls.update()
+      controls.enableDamping = damping
       camera.updateMatrixWorld()
+    }
+    if (instant || reducedMotion) {
+      landCamera()
       spotlightState.opacity = focusedPartId ? 1 : 0
       writeSpotlight()
       onPresentation(spotlightState.opacity)
@@ -159,7 +172,11 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
         onPresentation(spotlightState.opacity)
         stage.requestRender()
       },
-      onComplete,
+      onComplete: () => {
+        landCamera()
+        stage.requestRender()
+        onComplete?.()
+      },
     })
     timeline.to(camera.position, { x: position.x, y: position.y, z: position.z, duration, ease: 'power2.inOut' }, 0)
     timeline.to(controls.target, { x: target.x, y: target.y, z: target.z, duration, ease: 'power2.inOut' }, 0)
@@ -169,11 +186,11 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
   }
 
   const apply = (partId: string | null, instant: boolean) => {
-    focusedPartId = partId
     if (partId === null) {
+      if (!overviewSnapshot) return
+      focusedPartId = null
       active = undefined
-      const previous = generalCameraState
-      generalCameraState = undefined
+      controls.enabled = false
       // Re-enable orbiting only once the zoom-out has actually finished —
       // not the instant Back is pressed — so the visitor can't start
       // dragging mid-animation.
@@ -181,6 +198,7 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
         // The return tween is over; drop it so the deferred re-frame below
         // isn't deferred again.
         focusTimeline = undefined
+        overviewSnapshot = undefined
         controls.enabled = true
         spotlightState.opacity = 0
         writeSpotlight()
@@ -190,20 +208,30 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
         if (onOverviewReturn) onOverviewReturn()
         else framing.flushPendingReframe()
       }
-      const destination = overviewDestination?.()
-      if (destination) tweenCamera(destination.position, new THREE.Vector3(), destination.shift, instant, undefined, landed)
-      else if (previous) tweenCamera(previous.position, previous.target, framing.frameShift(), instant, undefined, landed)
-      else landed()
+      const { position, target, shift } = overviewSnapshot.destination()
+      tweenCamera(position, target, shift, instant, undefined, landed)
       return
+    }
+    const anchor = markers.find(partId)
+    if (!anchor) return
+    focusedPartId = partId
+    if (!overviewSnapshot) {
+      const pose = { position: camera.position.clone(), target: controls.target.clone(), shift: { ...framing.viewShift } }
+      overviewSnapshot = { pose, destination: captureOverviewReturn(pose) }
+      // Clear any outstanding damping without advancing the captured pose.
+      const damping = controls.enableDamping
+      controls.enableDamping = false
+      controls.update()
+      camera.position.copy(pose.position)
+      controls.target.copy(pose.target)
+      controls.update()
+      controls.enableDamping = damping
     }
     // Disabled from the moment the zoom-in starts (not just once framed) —
     // the curated composition isn't meant to be nudged mid-flight either.
     controls.enabled = orbitWhileFocused
-    const anchor = markers.find(partId)
-    if (!anchor) return
     onFocusStart(partId)
     spotlightPartId = partId
-    if (!generalCameraState) generalCameraState = { position: camera.position.clone(), target: controls.target.clone() }
     const current = resolve(anchor)
     tweenCamera(current.position, current.target, shift, instant, current.duration)
   }
@@ -212,7 +240,10 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
     camera.position.distanceToSquared(position) < 1e-18 && controls.target.distanceToSquared(target) < 1e-18
 
   const reframe = (refreshComposition = false) => {
-    if (!active) return
+    if (!active) {
+      if (!refreshComposition && overviewSnapshot) apply(null, false)
+      return
+    }
     if (refreshComposition || active.profile !== orientation()) {
       if (active.profile === orientation()) {
         const next = compositionFor(active.marker, active.profile)
@@ -268,6 +299,10 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
     focusedPartId: () => focusedPartId,
     ownsCamera: () => focusedPartId !== null || (focusTimeline?.isActive() ?? false),
     writeSpotlight,
-    dispose: () => { focusTimeline?.kill(); onPresentation(0) },
+    dispose() {
+      focusTimeline?.kill()
+      overviewSnapshot = undefined
+      onPresentation(0)
+    },
   }
 }

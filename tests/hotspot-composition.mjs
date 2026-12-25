@@ -95,6 +95,7 @@ try {
     orientation: stage.orientation,
     referenceFrame: () => inspectorModelFrame(size.width, size.height, safe, playback),
     placeDescription: note => { description = note },
+    captureOverviewReturn: pose => () => pose,
     onFocusStart() {}, onPresentation() {},
   })
   const geometry = () => { focus.writeSpotlight(); return focus.geometry() }
@@ -146,6 +147,22 @@ try {
   const automaticPose = geometry().runtimeCamera
   sameVector(automaticPose.target, [.1, -.2, 0])
   sameVector(automaticPose.position, [.1, -.2, 6 * .22])
+  focus.apply(null, true)
+  sceneCamera.position.set(1.5, .8, 4)
+  controls.target.set(.1, -.2, .3)
+  controls.update()
+  Object.assign(viewShift, { x: 37, y: -26 })
+  const interactive = {
+    position: sceneCamera.position.toArray(), target: controls.target.toArray(),
+    quaternion: sceneCamera.quaternion.toArray(), shift: { ...viewShift },
+  }
+  focus.apply(marker.id, true)
+  focus.apply(marker.id, true)
+  focus.apply(null, true)
+  assert.deepEqual(sceneCamera.position.toArray(), interactive.position)
+  assert.deepEqual(controls.target.toArray(), interactive.target)
+  assert.deepEqual(sceneCamera.quaternion.toArray(), interactive.quaternion)
+  assert.deepEqual(viewShift, interactive.shift)
   focus.dispose()
   console.log(`Verified ${migrated} migrated hotspots, precedence, independent positions, resize and restoration. Maximum matrix round-trip error ${roundTripError}.`)
 } finally {

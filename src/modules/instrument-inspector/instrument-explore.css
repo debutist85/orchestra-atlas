@@ -109,6 +109,32 @@
   margin-top: 8px;
   pointer-events: auto;
 }
+.instrument-anatomy-copy {
+  display: grid;
+  justify-items: start;
+  gap: .55rem;
+  text-align: start;
+  font-family: var(--font-identity);
+  color: var(--color-ivory);
+}
+.instrument-anatomy-copy > svg {
+  width: 1.4rem;
+  height: 1.4rem;
+  margin-bottom: .15rem;
+}
+.instrument-anatomy-copy > h3 {
+  margin: 0;
+  font-size: clamp(1.45rem, 2.2vw, 2rem);
+  font-weight: normal;
+  line-height: 1.12;
+}
+.instrument-anatomy-copy > p {
+  margin: 0;
+  max-inline-size: 38ch;
+  color: var(--color-fog);
+  font-size: clamp(.95rem, .8rem + .35vw, 1.125rem);
+  line-height: 1.5;
+}
 @media (prefers-reduced-motion: reduce) {
   .instrument-anchor { transition: none; }
 }

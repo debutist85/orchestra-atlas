@@ -144,6 +144,10 @@ export function createModelFraming(stage: InstrumentStage, view: InstrumentViewS
   }
 
   return {
+    setOverviewDistance(distance: number) {
+      framedDistance = distance
+      camera.far = Math.max(camera.far, distance * 2)
+    },
     applyOverview(position: THREE.Vector3, shift: { x: number; y: number }) {
       if (cameraOwnedByFocus()) return
       framedDistance = position.length()
