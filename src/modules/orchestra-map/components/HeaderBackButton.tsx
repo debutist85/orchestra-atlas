@@ -1,5 +1,5 @@
 import type { ComponentProps } from 'react'
-import { BackArrow } from './BackArrow'
+import { BackArrow } from '../../../components/BackArrow'
 
 // Shared with the development preview so its focus and responsive treatment
 // cannot drift from the actual navigation control. Navigation stays with callers.

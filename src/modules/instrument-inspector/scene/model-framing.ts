@@ -136,7 +136,29 @@ export function createModelFraming(stage: InstrumentStage, view: InstrumentViewS
     stage.requestRender()
   }
 
+  function setClipPlanes(radius: number) {
+    if (radius <= 0) return
+    camera.near = radius / 100
+    camera.far = radius * 100
+    camera.updateProjectionMatrix()
+  }
+
   return {
+    applyOverview(position: THREE.Vector3, shift: { x: number; y: number }) {
+      if (cameraOwnedByFocus()) return
+      framedDistance = position.length()
+      Object.assign(viewShift, shift)
+      camera.far = Math.max(camera.far, framedDistance * 2)
+      applyViewShift()
+      const damping = controls.enableDamping
+      controls.enableDamping = false
+      controls.update() // Discard any remaining travel from a prior gesture.
+      controls.target.set(0, 0, 0)
+      camera.position.copy(position)
+      controls.update()
+      controls.enableDamping = damping
+      stage.requestRender()
+    },
     viewShift,
     applyViewShift,
     frameShift,
@@ -144,17 +166,9 @@ export function createModelFraming(stage: InstrumentStage, view: InstrumentViewS
     setModelPoints(points: Float32Array) {
       modelPoints = points
       radius = modelRadius(points)
-      // Clip planes follow the model's own size: models are authored at
-      // very different scales (the horn is ~60× the violin), so fixed
-      // near/far values clip one or lose depth precision on the other.
-      // Wide enough for the close-up focus, framing on any stage, and the
-      // debug dolly.
-      if (radius > 0) {
-        camera.near = radius / 100
-        camera.far = radius * 100
-        camera.updateProjectionMatrix()
-      }
+      setClipPlanes(radius)
     },
+    setClipPlanes,
     reframe,
     setEnvelopeMeasure(measure: EnvelopeMeasure | undefined) {
       measureEnvelope = measure

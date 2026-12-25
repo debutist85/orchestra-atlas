@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import type { GroupReference } from '../composition/composition'
 import { navigationPath } from '../navigation/navigation-path'
 import { groupName, miniatureFor, type EnsembleSnapshot } from './ensemble'
@@ -14,17 +14,14 @@ export function MiniatureConstellation({ group }: { group: GroupReference }) {
   )
 }
 
-export function PersonalEnsemble({ entries, exiting, onExplore, onRemove, style }: {
+export function PersonalEnsemble({ entries, exiting, onExplore, style }: {
   entries: EnsembleSnapshot
   exiting: EnsembleSnapshot
   onExplore: (group: GroupReference) => void
-  onRemove?: (group: GroupReference) => void
   style?: CSSProperties
 }) {
-  const heading = useRef<HTMLHeadingElement>(null)
   return (
     <aside className="atlas-ensemble" style={style} aria-label="Personal ensemble">
-      <h2 ref={heading} tabIndex={-1}>Personal ensemble</h2>
       <ul className="atlas-ensemble-list">
         {[...entries, ...exiting].map(({ group, muted }, index) => {
           const closing = index >= entries.length
@@ -35,11 +32,6 @@ export function PersonalEnsemble({ entries, exiting, onExplore, onRemove, style 
                 <MiniatureConstellation group={group} />
                 <span>{name}</span>
               </button>
-              {onRemove && <button className="atlas-ensemble-remove" type="button" aria-label={`Remove ${name} from Personal Ensemble`}
-                onClick={() => {
-                  heading.current?.focus({ preventScroll: true })
-                  onRemove(group)
-                }}>×</button>}
             </li>
           )
         })}

@@ -18,3 +18,8 @@
 .composition-editor-actions { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
 .composition-editor dl { margin: 0.6em 0; }
 .composition-editor dd { margin: 0 0 0.35em; color: #b6d2d7; }
+.composition-inspector-drag { pointer-events: all; cursor: grab; touch-action: none; }
+.composition-inspector-drag:active { cursor: grabbing; }
+@media (min-width: 850px) {
+  .composition-workspace--inspector[data-panel-visible="true"] .composition-viewport { right: 316px; }
+}

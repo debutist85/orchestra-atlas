@@ -2,7 +2,7 @@ import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternal
 import { createEnsembleController, type EnsembleController } from './ensemble/ensemble'
 import { OrchestraTitle } from './components/OrchestraTitle'
 import type { OrchestraScene } from './rendering/OrchestraScene'
-import type { InstrumentSelection, MapMountOptions } from './contracts'
+import type { MapInspection, MapMountOptions } from './contracts'
 import { mountProductionMap } from './mount-production-map'
 import { mapSelection } from './navigation/selection'
 import { PersonalEnsemble } from './ensemble/PersonalEnsemble'
@@ -10,7 +10,7 @@ import './production-map.css'
 
 export type ProductionMapHandle = { refreshActivity: () => void }
 
-export default function ProductionMap({ connectRoute, exploration, activitySource, onLayout, safeInsets, playbackHeight, embedded, ensemble: suppliedEnsemble, ensembleVisible = true, ref }: MapMountOptions & {
+export default function ProductionMap({ connectRoute, exploration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, embedded, ensemble: suppliedEnsemble, ensembleVisible = true, ref }: MapMountOptions & {
   embedded?: boolean
   ensemble?: EnsembleController
   ensembleVisible?: boolean
@@ -22,7 +22,7 @@ export default function ProductionMap({ connectRoute, exploration, activitySourc
   const root = useRef<HTMLElement>(null)
   const captions = useRef<HTMLDivElement>(null)
   const explorer = useRef<HTMLDivElement>(null)
-  const [experience, setExperience] = useState<InstrumentSelection>()
+  const [experience, setExperience] = useState<MapInspection>()
   const calibration = useRef<HTMLDivElement>(null)
   const content = useRef<HTMLDivElement>(null)
   const navigation = useSyncExternalStore(mapSelection.subscribe, mapSelection.getSnapshot)
@@ -52,14 +52,14 @@ export default function ProductionMap({ connectRoute, exploration, activitySourc
     calibration: calibration.current, content: content.current!, title: title.current!,
     artwork: artwork.current!, host: host.current!, placeholders: placeholders.current, guides: guides.current,
   }, {
-    connectRoute, exploration, ensemble, setExperience,
+    connectRoute, exploration, ensemble, setExperience, onCaption,
     onLayout: layout => inputs.current.onLayout?.(layout),
     mounted: next => {
       scene.current = next
       next?.setActivitySource(inputs.current.activitySource ?? null)
     },
     failed: () => setFailed(true),
-  }), [connectRoute, exploration, ensemble])
+  }), [connectRoute, exploration, ensemble, onCaption])
 
   const style = {
     ...safeInsets && Object.fromEntries(Object.entries(safeInsets)
@@ -67,18 +67,19 @@ export default function ProductionMap({ connectRoute, exploration, activitySourc
     '--map-playback-height': playbackHeight === undefined ? undefined : `${playbackHeight}px`,
   } as CSSProperties
 
+  const contentHost = <div ref={content} className="production-map-content" hidden />
   return <main ref={root} className="production-orchestra-map" data-embedded={embedded || undefined} aria-label="Orchestra map">
     <div ref={artwork} className="production-orchestra-artwork" aria-hidden="true" />
     <div ref={host} style={style} className="production-orchestra-map__canvas" />
     <div ref={captions} className="production-orchestra-map__captions">
-      <div ref={content} className="production-map-content" hidden />
+      {!onCaption && contentHost}
       <h1 ref={title} className="production-orchestra-map__title" hidden={initiallyHideTitle}
         aria-hidden={navigation.level !== 'orchestra'}><OrchestraTitle /></h1>
     </div>
+    {onCaption && <div className="production-map-caption-slot">{contentHost}</div>}
     <div ref={ensembleHost} className="production-map-ensemble" inert={!ensembleVisible}
       data-hidden={!ensembleVisible || undefined}>
-      <PersonalEnsemble entries={entries} exiting={[]} onExplore={mapSelection.navigate}
-        onRemove={group => ensemble.setPinned(group, false)} />
+      <PersonalEnsemble entries={entries} exiting={[]} onExplore={mapSelection.navigate} />
     </div>
     <div ref={explorer} className="production-orchestra-map__explorer">
       {experience && exploration?.render?.(experience)}
@@ -99,14 +100,20 @@ export default function ProductionMap({ connectRoute, exploration, activitySourc
       <rect stroke="#f3bd68" strokeDasharray="6 4" />
       <rect stroke="#c197e8" strokeDasharray="4 4" />
       <rect stroke="#c197e8" strokeDasharray="4 4" />
+      <path data-portrait-available stroke="#a8d1d1" strokeDasharray="3 5" />
+      <path data-portrait-surplus stroke="#a8d1d1" />
+      <text data-portrait-framing x="12" y="100%" dy="-48" fill="#a8d1d1" />
       <path data-playback-outline stroke="#e9a1ad" strokeDasharray="4 4" />
       <path data-protected-bounds stroke="#fff1bc" strokeDasharray="2 4" />
       <text data-framing-constraint x="50%" y="100%" dy="-12" textAnchor="middle" fill="#ffb5af" />
+      <path data-caption-authored stroke="#ffbf9e" strokeDasharray="3 4" />
+      <path data-caption-adapted stroke="#f4a8c6" />
+      <path data-caption-displacement stroke="#f4a8c6" strokeDasharray="2 3" />
+      <text data-framing-correction x="12" y="100%" dy="-30" fill="#f4a8c6" />
       <path data-camera-target stroke="#fff" />
     </svg>}
     {import.meta.env.DEV && <div ref={placeholders} className="map-debug-ui" data-hidden="" aria-hidden="true">
       <div data-placeholder="ensemble">
-        <span>Personal Ensemble</span>
         <span className="map-debug-ui__miniature">• • •</span>
       </div>
       <div data-placeholder="playback"><span>▶</span><span>0:00</span><i /><span>3:00</span></div>

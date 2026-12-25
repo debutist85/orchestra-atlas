@@ -15,7 +15,8 @@ const gltf = JSON.stringify({
   scenes: [{ nodes: [0, 1, 2] }],
   nodes: [
     { mesh: 0 },
-    { name: 'Anchor_Bow', translation: [0, 0.52, 0.5] },
+    // Just above the front face, inside the fitted geometry's projected extent.
+    { name: 'Anchor_Bow', translation: [0, 0.31, 0.19] },
     { name: 'Anchor_Chinrest', translation: [0, 0, 0] },
   ],
   meshes: [{ primitives: [{ attributes: { POSITION: 0 }, indices: 1, material: 0 }] }],

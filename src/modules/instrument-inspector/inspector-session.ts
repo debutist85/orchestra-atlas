@@ -9,14 +9,24 @@ import type { InspectorGeometry, InspectorLayout, InspectorMediaIntent } from '.
 export function createInspectorSession(
   layout: InspectorLayout,
   presented: boolean,
+  exiting: boolean,
 ) {
-  type GeometryReader = () => Pick<InspectorGeometry, 'modelBounds' | 'hotspots' | 'settled'>
+  type GeometryReader = () => Omit<InspectorGeometry, 'selectedPartId'>
+  let onViewSettled: (() => void) | undefined
+  let onOverviewSettled: (() => void) | undefined
+  let resetOverview: (() => void) | undefined
   let readGeometry: GeometryReader | undefined
   let emitMedia: ((intent: InspectorMediaIntent) => void) | undefined
   return {
     anatomyStore: createAnatomyStore(),
     hotspotStore: createHotspotStore(),
-    layoutStore: createStore(() => ({ ...layout, exploreSettled: presented })),
+    layoutStore: createStore(() => ({ ...layout, exploreSettled: presented, exiting })),
+    setSettledListener(listener: typeof onViewSettled) { onViewSettled = listener },
+    setOverviewListener(listener: typeof onOverviewSettled) { onOverviewSettled = listener },
+    notifyOverview: () => onOverviewSettled?.(),
+    setOverviewReset(reset: typeof resetOverview) { resetOverview = reset },
+    resetOverview: () => resetOverview?.(),
+    notifySettled: () => onViewSettled?.(),
     setGeometryReader(reader: GeometryReader) {
       readGeometry = reader
       return () => { if (readGeometry === reader) readGeometry = undefined }

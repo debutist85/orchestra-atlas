@@ -18,6 +18,8 @@ import { createInstrumentStage } from '../scene/instrument-stage'
 import { instrumentLighting } from '../scene/instrument-lighting'
 import { createMarkers } from '../scene/markers'
 import { sampleModelPoints } from '../scene/model-extent'
+import { createInspectorOverview } from '../composition/overview'
+import type { InspectorGeometry } from '../inspector-contract'
 import { createModelFraming } from '../scene/model-framing'
 import { createIdleOrbit, markRotationDiscovered, rotationDiscovered } from '../scene/idle-orbit'
 import { ROTATE_RING_DEPTH, ROTATE_RING_PATHS, ROTATE_RING_VIEWBOX } from '../scene/rotate-ring'
@@ -35,6 +37,7 @@ type Props = {
   rotation: readonly [number, number, number]
   initialCamera?: CameraPreset
   view: InstrumentViewSignal
+  onEmptyCanvasClick?: () => void
   onReady: () => void
   onError: (error: unknown) => void
   allowZoom?: boolean
@@ -82,10 +85,11 @@ function RotateRingArrow({ path, gradient }: { path: string; gradient: string })
   )
 }
 
-export function InstrumentModel({ instrumentId, name, url, rotation, initialCamera, view, onReady, onError, allowZoom }: Props) {
+export function InstrumentModel({ instrumentId, name, url, rotation, initialCamera, view, onEmptyCanvasClick, onReady, onError, allowZoom }: Props) {
   const session = useInspectorSession()
   const { anatomyStore, hotspotStore, layoutStore, emitMedia } = session
   const hostRef = useRef<HTMLDivElement>(null)
+  const safeAreaRef = useRef<HTMLDivElement>(null)
   const gradientId = useId()
   const spotlightRef = useRef<HTMLDivElement>(null)
   const anatomyLabelRef = useRef<HTMLDivElement>(null)
@@ -171,9 +175,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     let orbitEnvelope: ReturnType<typeof createOrbitEnvelope> | undefined
     const stage = createInstrumentStage(host, {
       lighting: instrumentLighting(instrumentId),
-      // Debug mode also allows dolly-zoom, so a captured hotspot view can
-      // be composed closer or further than the general framing.
-      enableZoom: instrumentExplorerConfig.controls.enableZoom || debug || allowZoom === true,
+      enableZoom: debug || (allowZoom ?? instrumentExplorerConfig.controls.enableZoom),
     })
     const { camera, controls, renderer } = stage
     // The opening angle. Framing then fits the distance to the stage and
@@ -186,6 +188,31 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     view.setCameraRig(rig)
     const markers = createMarkers(camera)
     const framing = createModelFraming(stage, view, () => focus.ownsCamera(), explorerLayout(instrumentId).scale)
+    let overview: ReturnType<typeof createInspectorOverview> | undefined
+    let destination: ReturnType<NonNullable<typeof overview>['resolve']>
+    let overviewHotspots: InspectorGeometry['hotspots'] | undefined
+    let explored = false
+    let lastFrameKey = ''
+    const resetOverview = () => {
+      if (!overview || focus.ownsCamera()) return
+      const layout = layoutStore.getState()
+      const safeStyle = safeAreaRef.current && getComputedStyle(safeAreaRef.current)
+      const inset = (value: string | undefined) => Number.parseFloat(value ?? '') || 0
+      const safe = layout.safeArea ?? {
+        left: inset(safeStyle?.paddingLeft), top: inset(safeStyle?.paddingTop),
+        right: inset(safeStyle?.paddingRight), bottom: inset(safeStyle?.paddingBottom),
+      }
+      const next = overview.resolve(layout, footerInset, safe)
+      if (!next) return
+      idleOrbit.stop()
+      explored = false
+      destination = next
+      overviewHotspots = undefined
+      markers.invalidate()
+      framing.applyOverview(next.position, next.shift)
+      view.setModelBounds(next.result.bounds)
+      stage.requestRender()
+    }
     const focusPoint = new THREE.Vector3()
     // Resize-stable layout reads for the per-frame overlay writers; dropped on
     // resize (see resize below).
@@ -207,7 +234,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         noteCamera: focus.noteCamera(),
         contextualMap: layoutStore.getState().contextualMap ?? undefined,
       })
-      markers.write(anchorElements.current, viewport)
+      markers.write(anchorElements.current, viewport, layoutStore.getState().interactionExclusion)
     }
     const focus = createPartFocus({
       stage,
@@ -217,10 +244,12 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       spotlight: spotlightRef.current,
       orbitWhileFocused: debug,
       cameraPreset: (marker, orientation) => {
-        if (!marker.hotspot) return anatomyCameraPreset(marker.id, orientation)
-        const hotspot = hotspotStore.getState().hotspots.find(candidate => candidate.id === marker.id)
-        return hotspot && hotspotCameraPreset(hotspot, orientation)
+        const hotspot = marker.hotspot ? hotspotStore.getState().hotspots.find(candidate => candidate.id === marker.id) : undefined
+        const preset = marker.hotspot ? hotspot && hotspotCameraPreset(hotspot, orientation) : anatomyCameraPreset(marker.id, orientation)
+        return overview ? overview.transformPreset(preset) : preset
       },
+      overviewDestination: () => destination,
+      onOverviewReturn: () => overview ? resetOverview() : framing.flushPendingReframe(),
       onFocusStart: partId => {
         setNotePartId(partId)
         setNoteContent(partNote(partId))
@@ -228,6 +257,13 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       onDestinationChange: writeOverlays,
     })
 
+    const notifySettled = () => {
+      if (destination && !overviewHotspots && !explored && !focus.ownsCamera()) {
+        overviewHotspots = readGeometry(true).hotspots
+        session.notifyOverview()
+      }
+      session.notifySettled()
+    }
     let visibilityFrame = 0
     const refreshVisibility = () => {
       visibilityFrame = 0
@@ -237,13 +273,14 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       const pending = markers.refreshOcclusion(instrumentExplorerConfig.anchors.occlusionChecksPerFrame)
       writeOverlays()
       if (pending) visibilityFrame = requestAnimationFrame(refreshVisibility)
+      else if (modelReady && settled) notifySettled()
     }
     let settled = false
     const unsubscribeRender = stage.onRender(() => {
       settled = false
       // Stable orbit envelope by default; live edges are an explicit opt-in.
       // Focus travel retains ownership of its animated labels.
-      if (!focus.ownsCamera() && objectBounds && orbitEnvelope) {
+      if (!overview && !focus.ownsCamera() && objectBounds && orbitEnvelope) {
         const measured = explorerLayout(instrumentId).labelBounds === 'live'
           ? objectBounds.measure(camera, stage.size())
           : orbitEnvelope(camera, stage.size(), {
@@ -282,6 +319,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       settled = true
       writeOverlays()
       focus.writeSpotlight()
+      if (modelReady && !visibilityFrame) notifySettled()
     })
     requestRenderRef.current = stage.requestRender
 
@@ -298,6 +336,12 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       const bounds = new THREE.Box3().setFromObject(model)
       const size = bounds.getSize(new THREE.Vector3())
       model.position.sub(bounds.getCenter(new THREE.Vector3()))
+      if (!debug) {
+        framing.setClipPlanes(size.length() / 2)
+        view.setModelAspect(size.x / size.y)
+        markers.setModelSize(size)
+        return
+      }
       const points = sampleModelPoints(model)
       framing.setModelPoints(points)
       // Sampled vertices, not mesh bounding boxes: a box corner can sit far
@@ -362,16 +406,18 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       showHint(true)
       startTimer = window.setTimeout(() => {
         startTimer = 0
-        if (affordanceAllowed() && !reducedMotion.matches) idleOrbit.start()
+        if (!overview && affordanceAllowed() && !reducedMotion.matches) idleOrbit.start()
       }, idleSettings.startDelayMs)
     }
     // A press (or a tap) pauses the sway, holding the pose so a drag takes
     // over from what is on screen, but keeps the hint: a click that turns
     // nothing should not blink it out. Moving hides it; only an actual turn
     // counts as discovery.
+    let dragDistance = 0
     const onControlsStart = () => {
       pressing = true
       dragging = false
+      dragDistance = controls.getDistance()
       dragStart.azimuth = controls.getAzimuthalAngle()
       dragStart.polar = controls.getPolarAngle()
       window.clearTimeout(startTimer)
@@ -382,6 +428,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     const onControlsChange = () => {
       if (!pressing) return
       const moved = Math.max(Math.abs(controls.getAzimuthalAngle() - dragStart.azimuth), Math.abs(controls.getPolarAngle() - dragStart.polar))
+      if (moved > DRAG_START_RADIANS || Math.abs(controls.getDistance() - dragDistance) > dragDistance * 0.001) explored = true
       if (!dragging && moved > DRAG_START_RADIANS) {
         dragging = true
         // Hide the layer so marker projection cannot reveal it mid-drag.
@@ -396,7 +443,19 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         updateAffordance()
       }
     }
+    type CameraModel = NonNullable<InspectorGeometry['overview']>['composition']['model']
+    const pendingCameraModels: CameraModel[] = []
     const onControlsEnd = () => {
+      if (import.meta.env.DEV && overview && destination && !focus.ownsCamera()) {
+        const zoomed = Math.abs(controls.getDistance() - dragDistance) > dragDistance * .001
+        const commit = layoutStore.getState().compositionPreview?.onOrbitCommit
+        if (commit && (dragging || zoomed)) {
+          const model = overview.modelFromOrbit(destination.result, zoomed)
+          pendingCameraModels.push(model)
+          if (pendingCameraModels.length > 32) pendingCameraModels.shift()
+          commit(model)
+        }
+      }
       pressing = false
       dragging = false
       if (hiddenAnchors) hiddenAnchors.hidden = false
@@ -408,7 +467,35 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     controls.addEventListener('change', onControlsChange)
     controls.addEventListener('end', onControlsEnd)
     const unsubscribeAffordanceSettle = stage.onSettle(updateAffordance)
+    stage.setPaused(layoutStore.getState().exiting)
     const unsubscribeLayout = layoutStore.subscribe((layout, previous) => {
+      if (layout.exiting !== previous.exiting) {
+        stage.setPaused(layout.exiting)
+        updateAffordance()
+      }
+      // The editor can clear its preview while the map is fading this canvas out.
+      if (layout.exiting) return
+      if (import.meta.env.DEV && layout.compositionPreview !== previous.compositionPreview) {
+        const next = layout.compositionPreview
+        const current = previous.compositionPreview
+        const matches = (model: CameraModel) => next
+          && next.composition.model.scale === model.scale
+          && next.composition.model.rotation.every((angle, axis) => angle === model.rotation[axis])
+        const captured = pendingCameraModels.findLastIndex(matches)
+        const fromCamera = captured >= 0
+        if (fromCamera) pendingCameraModels.splice(0, captured + 1)
+        if (next && current && destination && next.profile === current.profile && next.reset === current.reset
+          && (fromCamera || matches(current.composition.model))) {
+          destination.result = { ...destination.result, composition: next.composition }
+          if (!fromCamera && overviewHotspots) session.notifyOverview()
+        } else {
+          pendingCameraModels.length = 0
+          if (anatomyStore.getState().selectedPartId) anatomyStore.getState().returnToInstrument()
+          else resetOverview()
+        }
+      }
+      if (layout.safeArea !== previous.safeArea || layout.playbackHeight !== previous.playbackHeight) resize()
+      if (layout.interactionExclusion !== previous.interactionExclusion) stage.requestRender()
       if (layout.exploreSettled !== previous.exploreSettled) updateAffordance()
       if (layout.contextualMap === previous.contextualMap && layout.safeArea === previous.safeArea
         && layout.playbackHeight === previous.playbackHeight && layout.headerHeight === previous.headerHeight) return
@@ -523,12 +610,21 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       overlayMeasurements = createOverlayMeasurements()
       hintPlacement = ''
       startRelayout()
-      // Aspect just changed, so re-frame against it every time, not only
-      // once at load — otherwise a resize that changes the aspect a lot
-      // (e.g. a phone rotating between portrait and landscape) could leave
-      // the model cropped or oddly small instead of re-fit to its frame.
-      framing.reframe()
-
+      if (!overview) {
+        framing.reframe()
+        return
+      }
+      const layout = layoutStore.getState()
+      const { width, height } = stage.size()
+      const profile = overview.profileFor(layout)
+      const key = JSON.stringify([width, height, footerInset, layout.safeArea, profile])
+      if (key !== lastFrameKey) {
+        lastFrameKey = key
+        if (!explored || destination?.result.profile !== profile) resetOverview()
+        else framing.applyViewShift()
+      }
+      if (focus.ownsCamera()) framing.applyViewShift()
+      stage.requestRender()
     }
 
     // Camera focus follows the anatomy store's selection.
@@ -576,10 +672,15 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         }
         return true
       },
-      // Clicking the bare canvas (not a dot — those are separate overlay
-      // buttons the click never reaches) while a part is focused zooms back
-      // out, same as Back.
-      onClick: () => {
+      onClick: event => {
+        const layout = layoutStore.getState()
+        const anatomy = anatomyStore.getState()
+        if (onEmptyCanvasClick && modelReady && model && layout.exploreSettled && !layout.exiting
+          && !debug && !layout.compositionPreview?.onOrbitCommit && !anatomy.demonstrationOpen && !anatomy.performanceOpen
+          && !pickModelPoint(event, renderer.domElement, camera, model)) {
+          onEmptyCanvasClick()
+          return
+        }
         if (focus.focusedPartId() !== null) anatomyStore.getState().returnToInstrument()
       },
     })
@@ -614,7 +715,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       const next = view.getModelFrame()
       if (next === appliedFrame) return
       appliedFrame = next
-      framing.reframe()
+      if (!overview) framing.reframe()
     })
 
     const observer = new ResizeObserver(resize)
@@ -622,19 +723,30 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     const labelObserver = new ResizeObserver(stage.requestRender)
     const noteText = anatomyLabelRef.current?.querySelector('.instrument-anatomy-label__text')
     if (noteText) labelObserver.observe(noteText)
-    const unregisterGeometry = session.setGeometryReader(() => {
+    const readGeometry = (overviewCoordinates = false): Omit<InspectorGeometry, 'selectedPartId'> => {
       const origin = inspectorRoot.getBoundingClientRect()
       const hostRect = host.getBoundingClientRect()
       const size = stage.size()
       const scaleX = size.width > 0 ? hostRect.width / size.width : 1
       const scaleY = size.height > 0 ? hostRect.height / size.height : 1
       const screen = modelReady ? objectBounds?.measure(camera, size)?.screen : undefined
-      const local = (rect: DOMRect) => ({
+      // The overview snapshot is in destination coordinates even when the
+      // host is holding its model wrapper in a scaled entry pose.
+      const local = (rect: DOMRect) => overviewCoordinates ? {
+        left: (rect.left - hostRect.left) / (scaleX || 1), top: (rect.top - hostRect.top) / (scaleY || 1),
+        width: rect.width / (scaleX || 1), height: rect.height / (scaleY || 1),
+      } : {
         left: rect.left - origin.left, top: rect.top - origin.top,
         width: rect.width, height: rect.height,
-      })
+      }
+      const viewport = overviewCoordinates ? size : origin
       return {
-        settled: modelReady && settled,
+        overview: destination?.result,
+        overviewReady: Boolean(overviewHotspots),
+        overviewHotspots,
+        firstFrame: modelReady,
+        settled: modelReady && settled && !visibilityFrame,
+        stageOrigin: { left: origin.left, top: origin.top },
         modelBounds: screen ? {
           left: hostRect.left - origin.left + screen.left * scaleX,
           top: hostRect.top - origin.top + screen.top * scaleY,
@@ -642,25 +754,30 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         } : null,
         hotspots: markers.all().map(({ id }) => {
           const element = anchorElements.current.get(id)
-          const projected = element?.getBoundingClientRect()
-          const onStage = projected && projected.right > origin.left && projected.left < origin.right
-            && projected.bottom > origin.top && projected.top < origin.bottom
-          const occluded = element?.style.visibility === 'hidden'
+          const projected = element ? local(element.getBoundingClientRect()) : undefined
+          const onStage = projected && projected.left + projected.width > 0 && projected.left < viewport.width
+            && projected.top + projected.height > 0 && projected.top < viewport.height
+          const presentationExcluded = element?.hasAttribute('data-presentation-excluded')
+          const occluded = element?.style.visibility === 'hidden' && !presentationExcluded
           const visible = Boolean(onStage && element?.style.visibility === 'visible'
             && !element.closest('[hidden]') && Number(getComputedStyle(element).opacity) > 0)
           const marker = visible ? element?.querySelector('.instrument-anchor__surface') : undefined
           return {
             id, visible, occluded,
+            ...(presentationExcluded && projected ? { presentationExcluded: true, projectedTarget: projected } : {}),
             markerBounds: marker ? local(marker.getBoundingClientRect()) : null,
-            interactionBounds: visible && projected && !element?.closest('[inert]') ? local(projected) : null,
+            interactionBounds: visible && projected && (overviewCoordinates || !element?.closest('[inert]')) ? projected : null,
           }
         }),
       }
-    })
+    }
+    const unregisterGeometry = session.setGeometryReader(readGeometry)
+    session.setOverviewReset(resetOverview)
     void stage.loadModel(url, loadedModel => {
       model = loadedModel
       objectBounds = createObjectBounds(model)
       placeModel(rotation)
+      if (!debug) overview = createInspectorOverview(stage, model, instrumentId, initialCamera)
       markers.attach(model)
       syncHotspots()
       resize()
@@ -680,6 +797,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     return () => {
       disposed = true
       unregisterGeometry()
+      session.setOverviewReset(undefined)
       if (hiddenAnchors) hiddenAnchors.hidden = false
       hiddenAnchors = null
       cancelAnimationFrame(visibilityFrame)
@@ -708,9 +826,10 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       model?.removeFromParent()
       stage.dispose()
     }
-  }, [allowZoom, anatomyStore, debug, debugBridge, hotspotStore, initialCamera, instrumentId, layoutStore, onError, onReady, rotation, session, url, view])
+  }, [allowZoom, anatomyStore, debug, debugBridge, hotspotStore, initialCamera, instrumentId, layoutStore, onEmptyCanvasClick, onError, onReady, rotation, session, url, view])
 
   return <div ref={hostRef} className="instrument-explore__model-canvas relative isolate block size-full">
+    <div ref={safeAreaRef} aria-hidden="true" className="inspector-safe-area" />
     {status === 'loading' && <output className="instrument-explore__status absolute top-1/2 left-1/2 m-0 text-[#aaa9a3] text-[0.72rem] tracking-[0.08em] uppercase [transform:translate(-50%,-50%)]">Loading {name} model</output>}
     {status === 'error' && <p className="instrument-explore__status absolute top-1/2 left-1/2 m-0 text-[#aaa9a3] text-[0.72rem] tracking-[0.08em] uppercase [transform:translate(-50%,-50%)]" role="alert">{name} model unavailable</p>}
     <div ref={spotlightRef} className="instrument-explore__spotlight pointer-events-none absolute inset-0 z-[1] opacity-0" aria-hidden="true" />

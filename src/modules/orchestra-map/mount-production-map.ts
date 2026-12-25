@@ -8,9 +8,10 @@ import { bindCompositionContent } from './CompositionContent'
 import { bindFramingGuides, bindUIPlaceholders } from './diagnostics/debug-overlay'
 import { bindIllustrations } from './illustrations/illustrations'
 import { bindExploreTransition } from './explore-transition'
+import { anchorPoint } from './art-direction/typography'
 import { contentProjection } from './composition/protected-framing'
 import type { MapFrame } from './composition/framing'
-import type { InstrumentSelection, MapLayout, MapMountOptions, ProductionRouteView } from './contracts'
+import type { MapInspection, MapLayout, MapMountOptions, ProductionRouteView } from './contracts'
 import { mapSelection } from './navigation/selection'
 import type { EnsembleController } from './ensemble/ensemble'
 
@@ -30,10 +31,10 @@ export function mountProductionMap({
   host: HTMLDivElement
   placeholders: HTMLDivElement | null
   guides: SVGSVGElement | null
-}, { connectRoute, exploration, ensemble, onLayout, setExperience, mounted, failed }: Pick<MapMountOptions, 'connectRoute' | 'exploration'> & {
+}, { connectRoute, exploration, ensemble, onLayout, onCaption, setExperience, mounted, failed }: Pick<MapMountOptions, 'connectRoute' | 'exploration' | 'onCaption'> & {
   ensemble: EnsembleController
   onLayout: (layout: MapLayout) => void
-  setExperience: (selection: InstrumentSelection | undefined) => void
+  setExperience: (selection: MapInspection | undefined) => void
   mounted: (scene: OrchestraScene | null) => void
   failed: () => void
 }) {
@@ -73,7 +74,7 @@ export function mountProductionMap({
       }, illustrations.setExperiment) : undefined
     if (monitor) resources.push(() => monitor.dispose())
     scene.setMapIllustrationIntent(illustrations.intent)
-    const block = bindCompositionContent(content, () => scene.refreshMapCaptionFrame(), ensemble, exploration)
+    const block = bindCompositionContent(content, () => scene.refreshMapCaptionFrame(), ensemble, exploration, onCaption)
     resources.push(() => block.dispose())
     scene.setMapCaptionMeasurement(block.measure)
     const heading = title
@@ -87,11 +88,24 @@ export function mountProductionMap({
     let panelPortrait = false
     const resizePanel = new ResizeObserver(([entry]) => {
       const size = entry.borderBoxSize[0]
-      if (!panelBounds || !size) return
-      scene.setMapEnsembleExtent(panelPortrait, panelPortrait ? size.blockSize : size.inlineSize)
+      // Landscape width is assigned by the frame. Feeding it back as a
+      // measured minimum would carry the last viewport's reservation forward.
+      if (!panelBounds || !size || !panelPortrait) return
+      scene.setMapEnsembleExtent(true, size.blockSize)
     })
     resizePanel.observe(panel)
     resources.push(() => resizePanel.disconnect())
+    const publishLayout = (frame: MapFrame) => {
+      const rect = ({ x, y, width, height }: Rect) => ({ left: x, top: y, width, height })
+      const caption = frame.navigation.level === 'orchestra' ? undefined : contentProjection(frame, {
+        x: frame.position[0], y: frame.position[1], z: frame.position[2],
+      })
+      const attachment = caption && anchorPoint({ x: 0, y: 0, width: 1, height: 1 }, caption.content.elementPoint)
+      onLayout({ selection: frame.navigation, viewport: rect(frame.viewport), safeArea: rect(frame.safe),
+        ensemble: rect(frame.ensemble), playback: rect(frame.playback),
+        captionAnchor: caption && attachment && { x: caption.x, y: caption.y, alignX: attachment.x, alignY: attachment.y } })
+    }
+    if (onCaption) scene.setContextualMapLayout(publishLayout)
     let lastLayoutFrame: MapFrame | undefined
     scene.setMapArtwork((frame, position, travelProgress) => {
       if (frame !== lastLayoutFrame) {
@@ -100,25 +114,20 @@ export function mountProductionMap({
         const portrait = viewport.width <= viewport.height
         // The portrait panel measures its natural height against a cap
         // independent of the last measurement, so content can also shrink.
-        const panelHeight = portrait ? (playback.y - ensemble.y) * .27 : ensemble.height
-        if (!panelBounds || panelBounds.x !== ensemble.x || panelBounds.y !== ensemble.y
+        const panelTop = portrait ? ensemble.y : viewport.y
+        const panelHeight = portrait ? (playback.y - ensemble.y) * .27 : viewport.height
+        if (!panelBounds || panelBounds.x !== ensemble.x || panelBounds.y !== panelTop
           || panelBounds.width !== ensemble.width || panelBounds.height !== panelHeight || panelPortrait !== portrait) {
-          panelBounds = { ...ensemble, height: panelHeight }
+          panelBounds = { ...ensemble, y: panelTop, height: panelHeight }
           panelPortrait = portrait
           ensembleHost.dataset.orientation = portrait ? 'portrait' : 'landscape'
           ensembleHost.dataset.ready = ''
           Object.assign(ensembleHost.style, {
-            left: `${ensemble.x}px`, top: `${ensemble.y}px`,
+            left: `${ensemble.x}px`, top: `${panelTop}px`,
             width: `${ensemble.width}px`, height: `${panelHeight}px`,
           })
         }
-        const rect = ({ x, y, width, height }: Rect) => ({ left: x, top: y, width, height })
-        const caption = frame.navigation.level === 'orchestra' ? undefined : contentProjection(frame, {
-          x: frame.position[0], y: frame.position[1], z: frame.position[2],
-        })
-        onLayout({ selection: frame.navigation, viewport: rect(frame.viewport), safeArea: rect(frame.safe),
-          ensemble: rect(frame.ensemble), playback: rect(frame.playback),
-          captionAnchor: caption && { x: caption.x, y: caption.y } })
+        publishLayout(frame)
       }
       if (frame !== lastTitleFrame && frame.navigation.level === 'orchestra' && frame.viewport.width <= frame.viewport.height) {
         const ensembleBottom = frame.ensemble.y + frame.ensemble.height
@@ -150,24 +159,47 @@ export function mountProductionMap({
         block.draw(frame, position, travelProgress)
       }
     })
-    const transition = bindExploreTransition(root, host, captions, explorer, scene)
+    const transition = bindExploreTransition(root, host, captions, explorer, ensembleHost, scene)
     resources.push(() => transition.dispose())
     let exploring = false
+    let handoff = 0
+    let focusFrame = 0
+    resources.push(() => cancelAnimationFrame(focusFrame))
     const showExperience = (open: boolean, instant: boolean, restoreFocus = true) => {
       const selection = mapSelection.getSnapshot()
       if (open && (!exploration?.render || selection.level !== 'instrument')) return
+      cancelAnimationFrame(focusFrame)
       exploring = open
       ensembleHost.setAttribute('data-handoff', '')
-      if (open && selection.level === 'instrument') setExperience(selection)
-      transition.transition(open, instant, () => {
-        if (open) {
-          exploration?.settled?.()
-        } else {
+      if (onCaption) content.inert = true
+      const request = ++handoff
+      const onSettled = () => {
+        if (onCaption) content.inert = false
+        if (open) exploration?.settled?.()
+        else {
           setExperience(undefined)
           ensembleHost.removeAttribute('data-handoff')
-          if (restoreFocus) content?.querySelector<HTMLElement>('[aria-label^="Explore "]')?.focus({ preventScroll: true })
+          if (restoreFocus) {
+            const focusExplore = () => content.querySelector<HTMLElement>('[aria-label^="Explore "]')?.focus({ preventScroll: true })
+            if (onCaption) focusFrame = requestAnimationFrame(focusExplore)
+            else focusExplore()
+          }
         }
-      })
+      }
+      if (open && selection.level === 'instrument') {
+        transition.prepare(instant)
+        setExperience({
+          selection,
+          ready: () => {
+            if (request === handoff && !cancelled) transition.transition(true, instant, onSettled, exploration?.placeCaption)
+          },
+          failed: () => {
+            if (request === handoff && !cancelled) transition.showFailure()
+          },
+        })
+      } else {
+        transition.transition(false, instant, onSettled)
+      }
     }
     let controls: ReturnType<NonNullable<typeof tools>['bindCameraCalibration']> | undefined
     const view: ProductionRouteView = {

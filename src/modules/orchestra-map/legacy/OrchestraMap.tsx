@@ -7,7 +7,7 @@ import { instrumentDescriptions } from '../../../domain/instrument-descriptions'
 import { artworkStyle, tintMatrix } from '../art-direction/render'
 import { type Orientation, type ResolvedComposition } from '../art-direction/model'
 import type { CompositionFrame } from '../composition/composition'
-import { BackArrow } from '../components/BackArrow'
+import { BackArrow } from '../../../components/BackArrow'
 import { labelCornerFor } from '../utils/entity-layout'
 import {
   useCallback, useEffect, useId, useLayoutEffect, useRef, useState,

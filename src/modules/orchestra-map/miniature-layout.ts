@@ -4,6 +4,7 @@ export const experienceTiming = {
   duration: 0.9,
   mapTravelStart: 0.05,
   mapTravelDuration: 0.88,
+  modelEntryDelay: 0.2,
   modelRevealDuration: 0.3,
   textEntryDelay: 0.4,
   textEntryDuration: 0.35,

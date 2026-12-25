@@ -1,30 +1,25 @@
-import { useLayoutEffect, useRef, useSyncExternalStore, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import { createRoot } from 'react-dom/client'
 import type { Vector3 } from 'three'
 import { navigateTo } from './navigation/navigation-store'
 import type { EnsembleController } from './ensemble/ensemble'
-import type { MapExploration } from './contracts'
-import { ActionIcon, ActionSurface } from '../../components/ActionIcon'
+import type { MapExploration, MapMountOptions } from './contracts'
+import { InstrumentCaption, type InstrumentCaptionView } from '../../components/instrument-caption/InstrumentCaption'
 import { anchorPoint } from './art-direction/typography'
 import { contentSizes, contentStyle, fitContentTitle } from './composition/content-sizing'
 import { instrumentCatalog } from './catalog'
-import { BackArrow } from './components/BackArrow'
 import { orchestraSceneConfig } from './config'
 import { back, familyName, familySections, sameNavigation } from './navigation/navigation'
 import { navigationPath } from './navigation/navigation-path'
 import { mapComposition } from './composition/compositions'
 import type { MapFrame } from './composition/framing'
-import { contentProjection, inside, overlaps, protectedRects } from './composition/protected-framing'
+import { contentProjection } from './composition/protected-framing'
 import './composition-content.css'
 
 type Selection = Exclude<MapFrame['navigation'], { level: 'orchestra' }>
 
-function Content({ selection, frame, ensemble, exploration }: {
-  selection: Selection; frame: MapFrame; ensemble: EnsembleController; exploration?: MapExploration
-}) {
-  const titleRef = useRef<HTMLHeadingElement>(null)
-  const entries = useSyncExternalStore(ensemble.subscribe, ensemble.getSnapshot)
+function captionView(selection: Selection, frame: MapFrame, ensemble: EnsembleController, exploration?: MapExploration): InstrumentCaptionView {
   const landscape = frame.viewport.width > frame.viewport.height
   const family = familyName(orchestraSceneConfig, selection.familyId)
   const instrument = selection.level === 'instrument' ? instrumentCatalog.find(item => item.instrument === selection.instrumentId) : undefined
@@ -33,36 +28,12 @@ function Content({ selection, frame, ensemble, exploration }: {
   const displayTitle = multilineTitle ? title.replace(' ', '\n') : title
   const parent = instrument ? family : 'Orchestra'
   const color = instrument?.color ?? orchestraSceneConfig.sections[familySections(selection.familyId)[0]].color
-  const pinned = entries.some(({ group }) => sameNavigation(group, selection))
   const { width, height } = frame.virtual
   const sizes = contentSizes(width, height, landscape, frame.contentArea.width, frame.contentArea.height)
   const touchTarget = Math.max(contentStyle.minimumTouchTarget, sizes.diameter)
   const titleLimit = Math.max(1, frame.safe.width)
   const titleSize = selection.level === 'family'
     ? Math.max(contentStyle.minimumTitle, sizes.title * contentStyle.familyTitleScale) : sizes.title
-
-  useLayoutEffect(() => {
-    const node = titleRef.current!
-    const fit = () => {
-      node.style.fontSize = `${titleSize}px`
-      node.style.maxWidth = 'none'
-      node.style.whiteSpace = multilineTitle ? 'pre' : 'nowrap'
-      const text = document.createRange()
-      text.selectNodeContents(node)
-      const measured = text.getBoundingClientRect().width
-      const fontSize = fitContentTitle(titleSize, measured, titleLimit)
-      node.style.fontSize = `${fontSize}px`
-      const needsWrap = measured * fontSize / titleSize > titleLimit
-      node.toggleAttribute('data-title-wrap', needsWrap)
-      if (needsWrap) {
-        node.style.maxWidth = `${titleLimit}px`
-        node.style.whiteSpace = multilineTitle ? 'pre-wrap' : 'normal'
-      }
-    }
-    fit()
-    document.fonts.addEventListener('loadingdone', fit)
-    return () => document.fonts.removeEventListener('loadingdone', fit)
-  }, [displayTitle, multilineTitle, titleSize, titleLimit])
 
   const style = {
     '--content-breadcrumb': `${sizes.breadcrumb}px`, '--content-diameter': `${sizes.diameter}px`,
@@ -75,25 +46,17 @@ function Content({ selection, frame, ensemble, exploration }: {
     '--content-parent-leading': contentStyle.breadcrumbLineHeight,
     '--content-parent-tracking': `${contentStyle.breadcrumbLetterSpacingEm}em`,
   } as CSSProperties
-  const pin = <button type="button" className="circular-action" aria-pressed={pinned} aria-label={`Pin ${title} to Personal Ensemble`}
-    title={pinned ? `Unpin ${title}` : `Pin ${title}`} onClick={() => ensemble.setPinned(selection, !pinned)}><ActionSurface><ActionIcon media="pin" filled={pinned} /></ActionSurface></button>
-  return <section className="map-composition-content" data-level={selection.level} style={style} aria-label={title}>
-    <button className="map-content-parent" type="button" onClick={() => navigateTo(back(selection))}><BackArrow />{parent}</button>
-    <div className="map-content-heading">
-      <h1 ref={titleRef} data-title={displayTitle}><span>{displayTitle}</span></h1>
-    </div>
-    <div className="map-content-actions">{pin}
-      <button type="button" className="circular-action" aria-label={`Read about ${title}`} disabled>
-        <ActionSurface><ActionIcon media="discover" /></ActionSurface>
-      </button>{selection.level === 'instrument' && exploration?.available(selection) &&
-      <button type="button" className="circular-action" title={`Explore ${title}`} aria-label={`Explore ${title}`}
-        onClick={() => exploration.request(selection)}><ActionSurface><ActionIcon media="inspect" /></ActionSurface></button>}
-    </div>
-  </section>
+  const selected = () => ensemble.getSnapshot().some(({ group }) => sameNavigation(group, selection))
+  return { level: selection.level, title, displayTitle, parent, multilineTitle, style, titleSize, titleLimit,
+    fitTitle: fitContentTitle,
+    back: () => navigateTo(back(selection)),
+    pin: { subscribe: ensemble.subscribe, selected, toggle: () => ensemble.setPinned(selection, !selected()) },
+    explore: selection.level === 'instrument' && exploration?.available(selection) ? () => exploration.request(selection) : undefined,
+  }
 }
 
-export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () => void, ensemble: EnsembleController, exploration?: MapExploration) {
-  const root = createRoot(host)
+export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () => void, ensemble: EnsembleController, exploration?: MapExploration, present?: MapMountOptions['onCaption']) {
+  const root = present ? undefined : createRoot(host)
   const departing = new Map<string, {
     element: HTMLDivElement; opacity: number; from: number; tracking: number; fromTracking: number
   }>()
@@ -110,7 +73,6 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
   let force = false
   let projectedFrame: MapFrame | undefined
   let projectedAtDestination = false
-  let blocked = false
 
   const prepare = (frame: MapFrame, synchronous = false) => {
     const { navigation, viewport } = frame
@@ -152,9 +114,11 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
       rendered.contentArea.height === frame.contentArea.height) return
     rendered = frame
     measured = undefined
-    const render = () => root.render(visible
-      ? <Content key={navigation.level === 'family' ? navigation.familyId : navigation.instrumentId} selection={navigation} frame={frame} ensemble={ensemble} exploration={exploration} />
-      : null)
+    const view = visible ? captionView(navigation, frame, ensemble, exploration) : undefined
+    const render = () => {
+      if (present) present(view ? { host, view, selection: navigation } : undefined)
+      else root?.render(view ? <InstrumentCaption view={view} /> : null)
+    }
     if (synchronous && visible) flushSync(render)
     else render()
   }
@@ -164,7 +128,7 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
     return rect && { width: rect.width, height: rect.height }
   }
   const observer = new ResizeObserver(() => {
-    if (!measured || host.hidden) return
+    if (!measured || host.hidden || host.dataset.captionPlacement === 'explore') return
     const size = readSize()
     if (!size || (Math.abs(size.width - measured.width) < .01 && Math.abs(size.height - measured.height) < .01)) return
     measured = size
@@ -209,13 +173,10 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
             const projected = contentProjection(frame, atDestination ? target : camera)
             const anchor = anchorPoint({ x: 0, y: 0, width: 100, height: 100 }, projected.content.elementPoint)
             host.style.transform = `translate(${projected.x}px, ${projected.y}px) translate(${-anchor.x}%, ${-anchor.y}%)`
-            const rects = frame.protectedFit && protectedRects(frame, target, projected)
-            blocked = Boolean(rects && rects.caption &&
-              (!inside(rects.caption, frame.safe) || overlaps(rects.caption, rects.nodes)))
             projectedFrame = frame
             projectedAtDestination = atDestination
           }
-          opacity = blocked ? 0 : fromOpacity + (1 - fromOpacity) * progress
+          opacity = fromOpacity + (1 - fromOpacity) * progress
           tracking = fromTracking + (1 - fromTracking) * progress
           host.style.opacity = String(opacity)
           host.style.setProperty('--content-title-tracking-progress', String(tracking))
@@ -234,7 +195,7 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
       observer.disconnect()
       for (const { element } of departing.values()) element.remove()
       departing.clear()
-      queueMicrotask(() => root.unmount())
+      if (root) queueMicrotask(() => root.unmount())
     },
   }
 }

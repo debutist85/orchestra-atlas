@@ -110,7 +110,7 @@ export const instrumentExplorerConfig = {
     environmentIntensity: 1,
   },
   controls: {
-    enableZoom: false,
+    enableZoom: true,
     dampingFactor: 0.08,
     // Keeps the view within a front/side arc — a view from directly above or
     // below shows only a thin edge of the instrument.

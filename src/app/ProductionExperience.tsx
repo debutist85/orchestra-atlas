@@ -1,11 +1,41 @@
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react'
-import ProductionMap, { createMapActivitySource, type MapExploration, type ProductionMapHandle } from '../modules/orchestra-map'
+import { inspectorCompositionFor, type InspectorProfile } from '../modules/instrument-inspector/composition/definitions'
+import { loadInspectorWorkspace } from '../dev/composition-editor/inspector-workspace'
+import type { CaptionCalibrationFrame } from './layout/useCaptionPlacement'
+import type { InspectorLayout } from '../modules/instrument-inspector'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react'
+import { createPortal } from 'react-dom'
+import ProductionMap, { createMapActivitySource, type MapCaptionSlot, type MapExploration, type ProductionMapHandle } from '../modules/orchestra-map'
 import { listeningEngine } from '../modules/audio-engine'
 import { PlaybackControls } from '../components/playback-controls/PlaybackControls'
 import { FullOrchestraLock } from '../components/playback-controls/FullOrchestraLock'
 import { connectListeningEngine } from './listening-policy/listening-policy'
 import { connectProductionRoute } from './routing/navigation-route'
+import { InstrumentCaption } from '../components/instrument-caption/InstrumentCaption'
+import { InformationOverlay } from '../components/information-overlay/InformationOverlay'
+import { canExplore, instrumentExperience } from '../modules/instrument-inspector/content/explorable-instruments'
+import type { InspectorHandle } from '../modules/instrument-inspector'
+import { ModelCredits } from '../modules/instrument-inspector/rendering/ModelCredits'
+import { useExperienceStore } from './routing/experience-store'
+import { useCaptionPlacement } from './layout/useCaptionPlacement'
+import { ExplorePresentation } from './transitions/explore-presentation'
 import './layout/production-transport.css'
+
+const InspectorCalibration = import.meta.env.DEV
+  ? lazy(() => import('../dev/composition-editor/InspectorCalibration')) : null
+
+const ExploreScreen = lazy(() => import('./transitions/ExploreScreen'))
+
+const exploration: MapExploration = {
+  available: canExplore,
+  request: () => { useExperienceStore.getState().enterExplore() },
+  render({ selection, ready, failed }) {
+    const experience = instrumentExperience(selection)
+    return experience && <Suspense fallback={null}>
+      <ExploreScreen key={experience.instrumentId} experience={experience} animated onModelReady={ready} onModelFailure={failed} />
+    </Suspense>
+  },
+  settled: () => useExperienceStore.getState().setExploreSettled(true),
+}
 
 function ProductionTransport({ footer }: { footer: Ref<HTMLElement> }) {
   const { status } = useSyncExternalStore(listeningEngine.subscribeLoad, listeningEngine.loadSnapshot)
@@ -16,11 +46,60 @@ function ProductionTransport({ footer }: { footer: Ref<HTMLElement> }) {
   </footer>
 }
 
-export function ProductionExperience({ exploration }: { exploration: MapExploration }) {
+export function ProductionExperience({ compositionPreview, onCalibrationFrame, showInspectorCaptionOutline }: {
+  compositionPreview?: InspectorLayout['compositionPreview']
+  showInspectorCaptionOutline?: boolean
+  onCalibrationFrame?: (frame: CaptionCalibrationFrame) => void
+} = {}) {
   const map = useRef<ProductionMapHandle>(null)
   const footer = useRef<HTMLElement>(null)
   const [playbackHeight, setPlaybackHeight] = useState<number>()
   const [activitySource] = useState(() => createMapActivitySource(listeningEngine.activity.read))
+  const mode = useExperienceStore(state => state.experienceMode)
+  const captionReady = useExperienceStore(state => state.exploreCaptionReady)
+  const [captionSlot, setCaptionSlot] = useState<MapCaptionSlot>()
+  const caption = useRef<HTMLElement>(null)
+  const informationButton = useRef<HTMLButtonElement>(null)
+  const inspector = useRef<InspectorHandle>(null)
+  const [informationKey, setInformationKey] = useState<string>()
+  const [anatomyPart, setAnatomyPart] = useState<{ title: string; description: string }>()
+  const onSelection = useCallback((part: string | null) => {
+    setAnatomyPart(part ? inspector.current?.getPartInformation() : undefined)
+  }, [])
+  const experience = captionSlot && instrumentExperience(captionSlot.selection)
+  const ownerKey = experience && `${mode}:${experience.instrumentId}`
+  const informationOpen = Boolean(ownerKey && informationKey === ownerKey)
+  const [calibration, setCalibration] = useState<InspectorLayout['compositionPreview']>()
+  const [calibrationFrame, setCalibrationFrame] = useState<CaptionCalibrationFrame>()
+  const liveCalibration = import.meta.env.DEV && !onCalibrationFrame && mode === 'explore'
+  const captionAnchor = useCallback((profile: InspectorProfile) => {
+    const preview = compositionPreview ?? calibration
+    if (preview?.profile === profile) return preview.composition.caption?.position
+    if (!experience) return
+    const id = experience.instrumentId
+    const draft = import.meta.env.DEV && !onCalibrationFrame ? loadInspectorWorkspace().draft[id]?.[profile] : undefined
+    return (draft ?? inspectorCompositionFor(id, profile)).caption?.position
+  }, [calibration, compositionPreview, experience, onCalibrationFrame])
+  const { captureMapPosition, onLayout, onViewSettled, onOverviewSettled, exclusion } = useCaptionPlacement(captionSlot, mode === 'explore' && captionReady, inspector, caption, captionAnchor,
+    onCalibrationFrame ?? (liveCalibration && calibration ? setCalibrationFrame : undefined))
+  const mapExploration = useMemo(() => ({
+    ...exploration,
+    placeCaption() {
+      captureMapPosition()
+      useExperienceStore.setState({ exploreCaptionReady: true })
+    },
+    request(selection: Parameters<MapExploration['request']>[0]) {
+      captureMapPosition()
+      exploration.request(selection)
+    },
+  }), [captureMapPosition])
+  const closeInformation = useCallback(() => {
+    setInformationKey(undefined)
+    informationButton.current?.focus({ preventScroll: true })
+  }, [])
+  // Closing on a route change also prevents reopening when it is revisited.
+  if (informationKey !== undefined && informationKey !== ownerKey) setInformationKey(undefined)
+
 
   useLayoutEffect(() => {
     const element = footer.current!
@@ -53,10 +132,38 @@ export function ProductionExperience({ exploration }: { exploration: MapExplorat
     }
   }, [])
 
+  useEffect(() => {
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.repeat || event.defaultPrevented
+        || document.querySelector('dialog[open]')) return
+      if (informationOpen) closeInformation()
+      else if (mode !== 'explore' || !inspector.current?.back()) return
+      event.preventDefault()
+      event.stopPropagation()
+    }
+    window.addEventListener('keydown', escape, true)
+    return () => window.removeEventListener('keydown', escape, true)
+  }, [closeInformation, informationOpen, mode])
+
   const style = playbackHeight === undefined ? undefined : { '--atlas-playback-height': `${playbackHeight}px` } as CSSProperties
-  return <div className="production-experience" style={style}>
-    <ProductionMap ref={map} connectRoute={connectProductionRoute} exploration={exploration}
-      activitySource={activitySource} playbackHeight={playbackHeight} />
+  return <div className="production-experience" style={style} data-inspector-caption-outline={showInspectorCaptionOutline || undefined}>
+    <ExplorePresentation.Provider value={{ inspector, exclusion, onSelection, onViewSettled, onOverviewSettled, playbackHeight, compositionPreview: compositionPreview ?? (liveCalibration ? calibration : undefined) }}>
+      <ProductionMap ref={map} connectRoute={connectProductionRoute} exploration={mapExploration}
+        onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight} />
+    </ExplorePresentation.Provider>
+    {captionSlot && createPortal(<InstrumentCaption view={captionSlot.view} mode={mode === 'explore' && captionReady ? 'explore' : 'map'}
+      onBack={useExperienceStore.getState().exitExplore} elementRef={caption} informationRef={informationButton} informationOpen={informationOpen}
+      information={experience && (experience.description || experience.modelAttribution)
+        ? () => setInformationKey(ownerKey) : undefined}
+      performance={experience?.performance ? () => inspector.current?.openPerformance() : undefined} />, captionSlot.host)}
+    {informationOpen && experience && <InformationOverlay title={experience.name} description={experience.description}
+      part={mode === 'explore' ? anatomyPart : undefined}
+      credits={experience.modelAttribution && <ModelCredits attribution={experience.modelAttribution} />}
+      onClose={closeInformation} />}
+    {liveCalibration && InspectorCalibration && experience && <Suspense fallback={null}>
+      <InspectorCalibration key={experience.instrumentId} instrumentId={experience.instrumentId}
+        frame={calibrationFrame} captionElement={caption} setPreview={setCalibration} />
+    </Suspense>}
     <ProductionTransport footer={footer} />
   </div>
 }

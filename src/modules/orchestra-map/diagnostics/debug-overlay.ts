@@ -2,13 +2,21 @@ import type { Vector3 } from 'three'
 import type { MapFrame } from '../composition/framing'
 import type { Rect } from '../composition/composition'
 import { rectUnion } from '../art-direction/typography'
-import { inside, overlaps, protectedRects } from '../composition/protected-framing'
+import { fitProtectedComposition, inside, overlaps, protectedRects } from '../composition/protected-framing'
 import { mapComposition } from '../composition/compositions'
 
 export function bindFramingGuides(svg: SVGSVGElement) {
   const [viewport, virtual, safe, selection, ensemble, mirror] = svg.querySelectorAll('rect')
   const protectedOutline = svg.querySelector<SVGPathElement>('[data-protected-bounds]')!
   const constraint = svg.querySelector<SVGTextElement>('[data-framing-constraint]')!
+  const authored = svg.querySelector<SVGPathElement>('[data-caption-authored]')!
+  const adapted = svg.querySelector<SVGPathElement>('[data-caption-adapted]')!
+  const displacement = svg.querySelector<SVGPathElement>('[data-caption-displacement]')!
+  const correction = svg.querySelector<SVGTextElement>('[data-framing-correction]')!
+  const outline = ({ x, y, width, height }: Rect) => `M${x} ${y}h${width}v${height}h${-width}Z`
+  const availableOutline = svg.querySelector<SVGPathElement>('[data-portrait-available]')!
+  const surplus = svg.querySelector<SVGPathElement>('[data-portrait-surplus]')!
+  const portraitReadout = svg.querySelector<SVGTextElement>('[data-portrait-framing]')!
   const target = svg.querySelector<SVGPathElement>('[data-camera-target]')!
   const playbackOutline = svg.querySelector<SVGPathElement>('[data-playback-outline]')!
   const setRect = (element: SVGRectElement, rect: Rect) => {
@@ -31,6 +39,25 @@ export function bindFramingGuides(svg: SVGSVGElement) {
       svg.setAttribute('viewBox', `0 0 ${frame.viewport.width} ${frame.viewport.height}`)
       setRect(viewport, { x: .5, y: .5, width: frame.viewport.width - 1, height: frame.viewport.height - 1 })
       setRect(virtual, frame.virtual)
+      const available = frame.portraitAvailable
+      if (available) {
+        const { virtual: cinematic } = frame
+        const upper = Math.max(0, cinematic.y - available.y)
+        const lower = Math.max(0, available.y + available.height - cinematic.y - cinematic.height)
+        const constrained = upper + lower > .01 ? 'width' : 'height'
+        const rulerX = available.x + 8
+        const ruler = (top: number, bottom: number) => `M${rulerX - 3} ${top}h6m-3 0V${bottom}m-3 0h6`
+        availableOutline.setAttribute('d', outline(available))
+        if (upper + lower > .01) surplus.setAttribute('d', ruler(available.y, cinematic.y) + ruler(cinematic.y + cinematic.height, available.y + available.height))
+        else surplus.removeAttribute('d')
+        portraitReadout.textContent = `Available ${available.height.toFixed(1)} px · cinematic ${cinematic.height.toFixed(1)} px · above ${upper.toFixed(1)} / below ${lower.toFixed(1)} px · ${constrained}-constrained`
+        svg.dataset.portraitFraming = JSON.stringify({ available, upper, lower, offset: upper, constrained })
+      } else {
+        availableOutline.removeAttribute('d')
+        surplus.removeAttribute('d')
+        portraitReadout.textContent = ''
+        delete svg.dataset.portraitFraming
+      }
       setRect(safe, frame.safe)
       setRect(ensemble, frame.ensemble)
       const { x, y, width, height } = frame.playback
@@ -53,6 +80,31 @@ export function bindFramingGuides(svg: SVGSVGElement) {
     const projectY = (worldY: number) => frame.viewport.height / 2 - (worldY - y) * scale
     setRect(selection, { x: projectX(group.left), y: projectY(group.top),
       width: (group.right - group.left) * scale, height: (group.top - group.bottom) * scale })
+    // Calibration keeps the editable pose raw, but shows where runtime
+    // would place the caption for that same camera and viewport.
+    const preview = editingContent ? { ...frame, position: [x, y, z] as MapFrame['position'] } : frame
+    if (editingContent) fitProtectedComposition(preview)
+    const adaptive = preview.adaptiveFraming
+    if (adaptive) {
+      const { preferred, resolved, reason, valid } = adaptive
+      const dx = resolved.x - preferred.x, dy = resolved.y - preferred.y
+      svg.dataset.adaptive = JSON.stringify({ ...adaptive, dx, dy, cameraCorrection: 0, raw: Boolean(editingContent) })
+      correction.textContent = `${frame.viewport.width} × ${frame.viewport.height} (${(frame.viewport.width / frame.viewport.height).toFixed(2)}:1) · frame ${Math.round(frame.safe.width)} × ${Math.round(frame.safe.height)} · ${reason} · Δ ${dx.toFixed(1)}, ${dy.toFixed(1)} px`
+      if (dx || dy) {
+        authored.setAttribute('d', outline(preferred))
+        adapted.setAttribute('d', outline(resolved))
+        displacement.setAttribute('d', `M${preferred.x} ${preferred.y}L${resolved.x} ${resolved.y}`)
+      } else {
+        authored.removeAttribute('d')
+        adapted.removeAttribute('d')
+        displacement.removeAttribute('d')
+      }
+      correction.dataset.valid = String(valid)
+    } else {
+      delete svg.dataset.adaptive
+      correction.textContent = ''
+      for (const path of [authored, adapted, displacement]) path.removeAttribute('d')
+    }
     if (frame.captionSize) {
       const { nodes, caption } = protectedRects(frame, camera)
       const bounds = caption ? rectUnion([nodes, caption]) : nodes

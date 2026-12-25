@@ -1,3 +1,4 @@
+import { calibrationKey } from '../../../shared/utilities/calibration-key'
 import { mapComposition } from '../composition/compositions'
 import { contentProjection } from '../composition/protected-framing'
 import './camera-calibration.css'
@@ -216,9 +217,8 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
   }
 
   const onKey = (event: KeyboardEvent) => {
-    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
-        (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))) return
-    const keyPressed = event.key.toLowerCase()
+    const keyPressed = calibrationKey(event)
+    if (!keyPressed) return
     if (keyPressed === 'c') toggle()
     if (!enabled) return
     if (keyPressed === 'p') host.parentElement?.toggleAttribute('data-calibration-preview')

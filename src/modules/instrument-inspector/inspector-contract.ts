@@ -1,3 +1,4 @@
+import type { InspectorComposition, InspectorProfile } from './composition/definitions'
 import type { CssPixelRect, OrchestraInstrument } from '../../domain/orchestra'
 import type { Ref } from 'react'
 
@@ -8,12 +9,37 @@ export type InspectorLayout = {
   headerHeight?: number
   playbackHeight?: number
   safeArea?: { top: number; right: number; bottom: number; left: number }
+  /** Development editor override. Production uses the authoritative definitions. */
+  compositionPreview?: { profile: InspectorProfile; composition: InspectorComposition; reset: number; onOrbitCommit?: (model: InspectorComposition['model']) => void }
   /** Settled miniature map rectangle in viewport (client) CSS pixels. */
   contextualMap?: CssPixelRect | null
+  /** Overlay exclusion in Inspector stage CSS pixels. */
+  interactionExclusion?: CssPixelRect | null
+}
+
+export type InspectorOverview = {
+  revision: number
+  profile: InspectorProfile
+  composition: InspectorComposition
+  frame: CssPixelRect
+  bounds: CssPixelRect
+  distance: number
+  width: number
+  height: number
+  playback: number
+  preparationMs?: number
+  fitMs?: number
 }
 
 export type InspectorGeometry = {
+  overview?: InspectorOverview
+  /** Initial geometry and hotspot visibility are settled, independently of later orbit. */
+  overviewReady?: boolean
+  overviewHotspots?: InspectorGeometry['hotspots']
+  firstFrame?: boolean
   /** All rectangles are stage-local CSS pixels with the stage's top-left as origin. */
+  /** Stage origin in viewport CSS pixels. */
+  stageOrigin?: { left: number; top: number }
   modelBounds: CssPixelRect | null
   /** The existing renderer's latest frame has come to rest. */
   settled: boolean
@@ -22,6 +48,8 @@ export type InspectorGeometry = {
     id: string
     visible: boolean
     occluded: boolean
+    presentationExcluded?: boolean
+    projectedTarget?: CssPixelRect
     markerBounds: CssPixelRect | null
     interactionBounds: CssPixelRect | null
   }[]
@@ -40,6 +68,9 @@ export type InspectorMediaIntent = {
 export type InspectorHandle = {
   back(): boolean
   retry(): void
+  resetOverview(): void
+  openPerformance(): void
+  getPartInformation(): { title: string; description: string } | undefined
   getGeometry(): InspectorGeometry
 }
 
@@ -49,9 +80,16 @@ export type InstrumentInspectorProps = {
   layout?: InspectorLayout
   /** Set false while the host is presenting its entry transition. */
   presented?: boolean
-  /** Enable host-requested dolly zoom, including in the standalone lab. */
+  /** Hold the last rendered model frame while the host fades it out. */
+  exiting?: boolean
+  /** Override the host’s dolly-zoom policy. Zoom is enabled by default. */
   allowZoom?: boolean
+  /** The host supplies the visible identity and information presentation. */
+  externalPresentation?: boolean
+  onOverviewSettled?: () => void
+  onViewSettled?: () => void
   onStatus?: (status: InspectorStatus) => void
+  onEmptyCanvasClick?: () => void
   onFirstFrame?: () => void
   onSelection?: (partId: string | null) => void
   onMediaIntent?: (intent: InspectorMediaIntent) => void

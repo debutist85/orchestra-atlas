@@ -21,6 +21,8 @@ type Options = {
   orbitWhileFocused: boolean
   // A composed view for a part, if it has one (anatomy-camera.ts, hotspot JSON).
   cameraPreset: (marker: Marker, orientation: Orientation) => CameraPreset | undefined
+  overviewDestination?: () => { position: THREE.Vector3; shift: { x: number; y: number } } | undefined
+  onOverviewReturn?: () => void
   onFocusStart: (partId: string) => void
   // The destination pose changed: overlays laid out against it re-measure.
   onDestinationChange: () => void
@@ -38,7 +40,7 @@ const FOCUS_DISTANCE_FRACTION = 0.22
 // knows the two top-level stage modes). Killing any in-flight tween before
 // starting a new one handles rapid re-selection and Back-during-transition
 // without stacked timelines or inconsistent state.
-export function createPartFocus({ stage, framing, markers, rig, spotlight, orbitWhileFocused, cameraPreset, onFocusStart, onDestinationChange }: Options) {
+export function createPartFocus({ stage, framing, markers, rig, spotlight, orbitWhileFocused, cameraPreset, overviewDestination, onOverviewReturn, onFocusStart, onDestinationChange }: Options) {
   const { camera, controls } = stage
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   const worldPosition = new THREE.Vector3()
@@ -127,9 +129,12 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
         spotlightState.opacity = 0
         writeSpotlight()
         spotlightPartId = null
-        framing.flushPendingReframe()
+        if (onOverviewReturn) onOverviewReturn()
+        else framing.flushPendingReframe()
       }
-      if (previous) tweenCamera(previous.position, previous.target, framing.frameShift(), instant, undefined, landed)
+      const destination = overviewDestination?.()
+      if (destination) tweenCamera(destination.position, new THREE.Vector3(), destination.shift, instant, undefined, landed)
+      else if (previous) tweenCamera(previous.position, previous.target, framing.frameShift(), instant, undefined, landed)
       else landed()
       return
     }

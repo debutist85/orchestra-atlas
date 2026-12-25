@@ -21,11 +21,13 @@ type Props = {
   experience: InstrumentExperience
   layout: InspectorLayout
   allowZoom?: boolean
+  externalPresentation?: boolean
+  onEmptyCanvasClick?: () => void
   onModelError: (error: unknown) => void
   onModelReady: () => void
 }
 
-export function InstrumentExplore({ experience, layout, allowZoom, onModelError, onModelReady }: Props) {
+export function InstrumentExplore({ experience, layout, allowZoom, externalPresentation, onEmptyCanvasClick, onModelError, onModelReady }: Props) {
   const [InstrumentModel] = useState(() => lazy(() => import('./rendering/InstrumentModel').then(module => ({ default: module.InstrumentModel }))))
   const panelOpen = useAnatomyStore(state => state.demonstrationOpen || state.performanceOpen)
   const performanceOpen = useAnatomyStore(state => state.performanceOpen)
@@ -56,13 +58,14 @@ export function InstrumentExplore({ experience, layout, allowZoom, onModelError,
                 initialCamera={experience.initialCamera}
                 view={view}
                 allowZoom={allowZoom}
+                onEmptyCanvasClick={onEmptyCanvasClick}
                 onReady={onModelReady}
                 onError={onModelError}
               />
             </Suspense></ModelBoundary>
           : !experience.modelUrl && <p className="instrument-explore__status absolute top-1/2 left-1/2 m-0 text-[#aaa9a3] text-[0.72rem] tracking-[0.08em] uppercase [transform:translate(-50%,-50%)]">3D model coming soon</p>}
       </div>
-      <div className="instrument-explore__chrome pointer-events-none absolute inset-0 z-[2] opacity-0">
+      <div data-external-presentation={externalPresentation || undefined} inert={externalPresentation} aria-hidden={externalPresentation || undefined} className="instrument-explore__chrome pointer-events-none absolute inset-0 z-[2] opacity-0">
         <SpatialTypography
           instrumentId={experience.instrumentId}
           familyName={experience.familyName}

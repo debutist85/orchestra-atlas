@@ -1,0 +1,38 @@
+.inspector-calibration {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  pointer-events: none;
+}
+
+[data-calibration-target="caption"] {
+  pointer-events: auto !important;
+  cursor: grab;
+  touch-action: none;
+}
+
+[data-calibration-target="caption"] button { pointer-events: none; }
+
+[data-calibration-target="caption"]:active { cursor: grabbing; }
+
+.inspector-calibration__status {
+  position: absolute;
+  z-index: 7;
+  right: 12px;
+  top: 8px;
+  max-width: 62%;
+  padding: 4px 6px;
+  color: #ddd;
+  background: #17181ae8;
+  font: 11px/1.35 system-ui, sans-serif;
+  pointer-events: none;
+}
+
+
+[data-caption-outline],
+[data-inspector-caption-outline] [data-caption-mode='explore'] {
+  outline: 1px solid #f4a8c6;
+}

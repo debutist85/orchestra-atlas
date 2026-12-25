@@ -38,7 +38,7 @@ export function frameMap(
   const portraitHeight = portraitWidth && portraitWidth / preferredPortraitAspectRatio
   const virtual = available && portraitWidth && portraitHeight ? {
     x: available.x + (available.width - portraitWidth) / 2,
-    y: measuredPlaybackHeight === undefined ? available.y + (available.height - portraitHeight) / 2 : playback.y - portraitHeight,
+    y: available.y + (available.height - portraitHeight) / 2,
     width: portraitWidth, height: portraitHeight,
   } : { ...fitViewport, x: landscapeInset + fitViewport.x,
     y: measuredPlaybackHeight === undefined ? topInset + fitViewport.y : playback.y - fitViewport.height }
@@ -98,8 +98,9 @@ export function frameMap(
   } : undefined
   return { captionSize: undefined as Pick<Rect, 'width' | 'height'> | undefined,
     captionOffset: undefined as { x: number; y: number } | undefined,
+    adaptiveFraming: undefined as { preferred: Rect; resolved: Rect; nodes: Rect; reason: string; valid: boolean } | undefined,
     protectedFit: false, fitConstraint: undefined as string | undefined,
-    glowBounds, calibration, viewport, virtual, contentArea, safe: shift(placement?.limits ?? padded), selected, navigation, renderFov,
+    glowBounds, calibration, viewport, virtual, portraitAvailable: available, contentArea, safe: shift(placement?.limits ?? padded), selected, navigation, renderFov,
     ensemble: portraitAreas?.ensemble ?? shift(ensemble), playback,
     mirroredEnsemble: portrait ? null : { ...ensemble, x: width - virtual.x - ensemble.x - ensemble.width, y: virtual.y + ensemble.y },
     position: fit.position, center: fit.center, bounds: shift(fit.bounds) }

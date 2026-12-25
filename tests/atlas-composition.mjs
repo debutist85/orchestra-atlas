@@ -136,6 +136,62 @@ try {
   assert.equal(fittedTitleScale(400, 200), .5)
 
   const { frameMap } = await server.ssrLoadModule('/src/modules/orchestra-map/composition/framing.ts')
+  const { contentProjection, fitProtectedComposition, protectedRects, inside, overlaps } =
+    await server.ssrLoadModule('/src/modules/orchestra-map/composition/protected-framing.ts')
+  const adaptiveViewports = [[1024, 768], [1180, 820], [1280, 800], [1440, 900], [1920, 1080], [2560, 1080],
+    [844, 390], [640, 480], [768, 1024], [820, 1180], [390, 844], [390, 740], [360, 640],
+    ...Array.from({ length: 31 }, (_, i) => [1024 + i * 12, 768 + i * 4])]
+  let adaptations = 0, constraints = 0
+  for (const [width, height] of adaptiveViewports) {
+    for (const target of [...families, ...instruments]) {
+      const group = nodesForTarget(nodes, target)
+      const frame = frameMap(width, height, config.camera.fov, config.camera.desktopOccupancy,
+        nodes, groupBounds(group), target, undefined, groupBounds(group, 1.35))
+      frame.captionSize = { width: Math.min(width * .36, 230), height: 110 }
+      const [x, y, z] = frame.position
+      const pose = { x, y, z }
+      const before = protectedRects(frame, pose)
+      fitProtectedComposition(frame)
+      const after = protectedRects(frame, pose)
+      assert.deepEqual(frame.position, [x, y, z])
+      assert.deepEqual(after.nodes, before.nodes)
+      if (inside(before.caption, frame.safe) && !overlaps(before.caption, before.nodes)) {
+        assert.deepEqual(after.caption, before.caption, 'valid caption placement should be preserved')
+      }
+      if (!frame.fitConstraint) {
+        assert.ok(inside(after.caption, frame.safe) && inside(after.nodes, frame.safe) && !overlaps(after.caption, after.nodes))
+      } else constraints++
+      if (frame.captionOffset) adaptations++
+      fitProtectedComposition(frame)
+      assert.deepEqual(protectedRects(frame, pose), after, 'resolving twice should not accumulate an offset')
+    }
+  }
+  console.log(`Caption-only framing matrix passed: ${adaptiveViewports.length * (families.length + instruments.length)} cases, ${adaptations} translations, ${constraints} constrained cases.`)
+
+  const portraitSizes = [[390,650], [390,740], [390,844], [390,932], [390,1000],
+    [375,667], [360,640], [393,852], [430,932], [768,1024], [820,1180]]
+  for (const [width, height] of portraitSizes) {
+    for (const target of [targets[0], ...families, ...instruments]) {
+      const group = nodesForTarget(nodes, target)
+      const bounds = groupBounds(group)
+      for (const [ensemble, playback, insets] of [[undefined, 53, undefined],
+        [100, 68, { left: 8, right: 12, top: 24, bottom: 14 }],
+        [Infinity, 90, { left: 0, right: 0, top: 45, bottom: 24 }]]) {
+        const frame = frameMap(width, height, config.camera.fov, config.camera.desktopOccupancy,
+          nodes, bounds, target, insets, groupBounds(group, 1.35), undefined, ensemble, playback)
+        const { virtual, portraitAvailable: available } = frame
+        const upper = virtual.y - available.y
+        const lower = available.y + available.height - virtual.y - virtual.height
+        assert.ok(Math.abs(upper - lower) < 1e-8 && upper >= -1e-8)
+        assert.ok(Math.abs(available.y - frame.ensemble.y - frame.ensemble.height) < 1e-8)
+        assert.ok(Math.abs(available.y + available.height - frame.playback.y) < 1e-8)
+        if (virtual.width < available.width - 1e-8) assert.ok(Math.abs(upper) < 1e-8)
+        assert.ok(inside(frame.bounds, frame.safe))
+      }
+    }
+  }
+  console.log(`Portrait centering passed ${portraitSizes.length * (1 + families.length + instruments.length) * 3} target and reservation combinations.`)
+
   const mapViewports = [[2520, 1080], [1920, 1080], [1440, 900], [1024, 768], [390, 844]]
   for (const [width, height] of mapViewports) {
     for (const target of [targets[0], strings, instruments[0]]) {
@@ -143,10 +199,12 @@ try {
       const args = [width, height, config.camera.fov, config.camera.desktopOccupancy, nodes, group, target]
       const frame = frameMap(...args)
       assert.deepEqual(frameMap(...args), frame)
-      assert.ok(Math.abs(frame.virtual.y + frame.virtual.height - frame.playback.y) < 1e-8)
-      const nominal = cinematicViewport(width, frame.playback.y)
-      assert.equal(frame.virtual.width, nominal.width)
-      assert.equal(frame.virtual.height, nominal.height)
+      if (frame.portraitAvailable) {
+        const { virtual, portraitAvailable: available } = frame
+        assert.ok(Math.abs(virtual.y + virtual.height / 2 - available.y - available.height / 2) < 1e-8)
+      } else {
+        assert.deepEqual(frame.virtual, cinematicViewport(width, frame.playback.y))
+      }
       assert.ok(Math.abs(frame.bounds.width / frame.bounds.height -
         (group.right - group.left) / (group.top - group.bottom)) < 1e-8)
       const { safe, bounds } = frame
@@ -192,7 +250,6 @@ try {
   const expectedContent = structuredClone(original)
   expectedContent.instruments.horn.portrait.content = { ...expectedContent.instruments.horn.portrait.content, ...blockMove }
   assert.deepEqual(contentExport, expectedContent)
-  const { contentProjection } = await server.ssrLoadModule('/src/modules/orchestra-map/CompositionContent.tsx')
   let landscapeAnchor
   for (const [width, height] of mapViewports) {
     const frame = frameMap(width, height, config.camera.fov, config.camera.desktopOccupancy, nodes, hornBounds, calibrationTarget)

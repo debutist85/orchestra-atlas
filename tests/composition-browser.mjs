@@ -10,6 +10,10 @@ import sharp from 'sharp'
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds))
 let child, directory, browser, page, targetId
 const stage45DevRoutes = process.argv.includes('--stage-45-dev-routes')
+const captionTween = process.argv.includes('--inspector-caption-tween')
+const inspectorCanvasBack = process.argv.includes('--inspector-canvas-back')
+const inspectorHotkeys = process.argv.includes('--inspector-hotkeys')
+const stage65Inspector = process.argv.includes('--stage-65-inspector')
 const stageFiveInspector = process.argv.includes('--stage-five-inspector')
 const stageFourAudio = process.argv.includes('--stage-four-audio')
 const stageThreeAudio = process.argv.includes('--stage-three-audio')
@@ -25,7 +29,10 @@ const illustrationLoading = process.argv.includes('--illustration-loading')
 const navigationPerformance = process.argv.includes('--navigation-performance')
 const percussionTitles = process.argv.includes('--percussion-titles')
 const orchestraCamera = process.argv.includes('--orchestra-camera')
+const portraitCentering = process.argv.includes('--portrait-centering')
 const portraitFraming = process.argv.includes('--portrait-framing')
+const adaptiveFraming = process.argv.includes('--adaptive-framing')
+const adaptiveFramingEditor = process.argv.includes('--adaptive-framing-editor')
 const landscapeFraming = process.argv.includes('--landscape-framing')
 
 function connect(url) {
@@ -65,7 +72,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -80,7 +87,8 @@ try {
   if (!info) throw Error('Composition preview tab unavailable')
   page = await connect(info.webSocketDebuggerUrl)
   const evaluate = async expression => {
-    const { result } = await page.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    const { result, error } = await page.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })
+    if (!result) throw Error(error?.message ?? 'Chromium evaluation returned no result')
     if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description)
     return result.result.value
   }
@@ -89,8 +97,11 @@ try {
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 
   const until = async (expression, message) => {
-    for (let attempt = 0; attempt < 75; attempt++) {
-      const value = await evaluate(expression)
+    for (let attempt = 0; attempt < (stage65Inspector || inspectorHotkeys || captionTween ? 250 : 75); attempt++) {
+      const value = await evaluate(expression).catch(error => {
+        if (stage65Inspector && /context|navigat/i.test(error.message)) return undefined
+        throw error
+      })
       if (value) return value
       await wait(100)
     }
@@ -193,6 +204,146 @@ try {
       })()`, `Expected illustration did not render for ${route}`)
     }
     console.log('Passed responsive baked tint, neutral fallback, Percussion, and Timpani artwork.')
+  } else if (adaptiveFramingEditor) {
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    const press = key => evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}' }))`)
+    const guide = "document.querySelector('.production-orchestra-map__guides')"
+    const horn = { zoom: .409, x: .532, y: .679 }
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const count = Number(new URL(location.href).searchParams.get('entries'))
+      const groups = [
+        ...['strings', 'woodwinds', 'brass', 'percussion', 'pitched-percussions', 'unpitched-percussions', 'other']
+          .map(familyId => ({ level: 'family', familyId })),
+        ...['violin', 'viola', 'cello', 'contrabass', 'harp']
+          .map(instrumentId => ({ level: 'instrument', familyId: 'strings', instrumentId })),
+      ]
+      localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify(groups.slice(0, count).map(group => ({group, muted: false}))))
+      localStorage.setItem('orchestra-atlas.camera-calibration.v1', JSON.stringify({ orchestra: {}, families: {},
+        instruments: { horn: { landscape: { camera: ${JSON.stringify(horn)} } } } }))
+    ` })
+    for (const count of [1, 4, 12]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+      await page.send('Page.navigate', { url: origin + '/brass/horn?entries=' + count })
+      await until(`Boolean(document.querySelector('.production-map-ensemble li') &&
+        document.querySelector('.production-orchestra-map__canvas canvas') &&
+        document.querySelector('.production-map-content h1')?.textContent === 'Horn')`, 'Pinned Horn view did not mount')
+      await press('d')
+      await until(`JSON.parse(${guide}.dataset.adaptive ?? 'null')?.valid`, 'Landscape caption with pinned ensemble did not fit').catch(async error => {
+        throw new Error(`${error.message}: ${JSON.stringify(await evaluate(`({ guide: ${guide}?.dataset.adaptive, focus: ${guide}?.dataset.focus })`))}`)
+      })
+      const saved = await evaluate("localStorage.getItem('orchestra-atlas.camera-calibration.v1')")
+      await press('c')
+      await until(`JSON.parse(${guide}.dataset.adaptive ?? 'null')?.raw`, 'Calibration did not show the raw pose')
+      await press('e')
+      const exported = await until(`document.querySelector('[aria-label="Exported camera JSON"]')?.value`, 'Calibration export unavailable')
+      const { zoom, x, y } = JSON.parse(exported).instruments.horn.landscape.camera
+      assert.deepEqual({ zoom, x, y }, horn)
+      await press('c')
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: false })
+      await until(`${guide}.getAttribute('viewBox') === '0 0 390 844' &&
+        JSON.parse(${guide}.dataset.adaptive ?? 'null')?.valid`, 'Portrait caption with pinned ensemble did not fit')
+      const portrait = await evaluate(`JSON.parse(${guide}.dataset.portraitFraming)`)
+      assert.ok(Math.abs(portrait.upper - portrait.lower) < .15, 'Pinned ensemble should keep the portrait frame centered')
+      assert.equal(await evaluate("localStorage.getItem('orchestra-atlas.camera-calibration.v1')"), saved)
+      if (count === 12) assert.ok(await evaluate(`(() => {
+        const list = document.querySelector('.atlas-ensemble-list')
+        return list.scrollWidth > list.clientWidth
+      })()`), 'The many-entry fixture should overflow the portrait panel')
+    }
+    console.log('Passed pinned and overflowing ensemble framing, raw calibration export, orientation change, and draft preservation.')
+  } else if (adaptiveFraming) {
+    const { writeFile, mkdir } = await import('node:fs/promises')
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    const output = process.env.ATLAS_FRAMING_CAPTURE
+    const baseline = process.env.ATLAS_FRAMING_BASELINE === '1'
+    if (output) await mkdir(output, { recursive: true })
+    const storage = 'orchestra-atlas.camera-calibration.v1'
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      localStorage.setItem('${storage}', JSON.stringify({ orchestra: {}, families: {}, instruments: {
+        horn: { landscape: { camera: { zoom: .409, x: .532, y: .679 } } }
+      } }))
+    ` })
+    const matrix = [[1024, 768], [1180, 820], [1280, 800], [1440, 900], [1920, 1080], [2560, 1080], [844, 390], [640, 480],
+      [768, 1024], [820, 1180], [390, 844], [390, 740], [360, 640]]
+    const measurement = `(() => {
+      const guides = document.querySelector('.production-orchestra-map__guides')
+      const host = document.querySelector('.production-map-content')
+      const caption = host?.firstElementChild
+      if (!guides?.dataset.focus || !caption || !guides.querySelector('[data-protected-bounds]').hasAttribute('d')) return
+      const [viewport, frame, safe, nodes] = [...guides.querySelectorAll('rect')].map(rect =>
+        ['x', 'y', 'width', 'height'].map(attribute => Number(rect.getAttribute(attribute))))
+      const { x, y, width, height } = caption.getBoundingClientRect()
+      return { viewport, frame, safe, nodes, caption: [x, y, width, height],
+        visible: getComputedStyle(host).visibility === 'visible',
+        warning: guides.querySelector('[data-framing-constraint]').textContent,
+        adaptive: guides.dataset.adaptive && JSON.parse(guides.dataset.adaptive) }
+    })()`
+    const results = []
+    const resize = (width, height) => page.send('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: width <= 390 ? 2 : 1, mobile: false,
+    })
+    for (const [instrument, path] of [['horn', '/brass/horn'], ['contrabass', '/strings/contrabass'], ['trombone', '/brass/trombone']]) {
+      await resize(1024, 768)
+      await page.send('Page.navigate', { url: origin + path })
+      await until(`Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))`, 'Map unavailable')
+      await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
+      const saved = await evaluate(`localStorage.getItem('${storage}')`)
+      const settle = async (width, height) => {
+        await resize(width, height)
+        await until(`${measurement}?.viewport[2] === ${width - 1} && ${measurement}?.viewport[3] === ${height - 1}`, 'Framing viewport did not settle')
+        await wait(140)
+        return evaluate(measurement)
+      }
+      const sizes = baseline ? [[1024, 768], [1440, 900]] : matrix
+      for (const [width, height] of sizes) {
+        const rendered = await settle(width, height)
+        results.push({ instrument, width, height, ...rendered })
+        if (!baseline) {
+          const [sx, sy, sw, sh] = rendered.safe
+          const [cx, cy, cw, ch] = rendered.caption
+          assert.ok(rendered.visible && cx >= sx - .2 && cy >= sy - .2 &&
+            cx + cw <= sx + sw + .2 && cy + ch <= sy + sh + .2, JSON.stringify(results.at(-1)))
+          assert.ok(rendered.adaptive && rendered.adaptive.cameraCorrection === 0)
+          if (rendered.adaptive.valid) {
+            assert.ok(!rendered.warning, JSON.stringify(results.at(-1)))
+            const { nodes: n } = rendered.adaptive
+            assert.ok(cx + cw <= n.x + .2 || n.x + n.width <= cx + .2 ||
+              cy + ch <= n.y + .2 || n.y + n.height <= cy + .2, 'Caption should clear the protected nodes')
+          } else {
+            assert.ok(rendered.warning && instrument !== 'horn', JSON.stringify(results.at(-1)))
+          }
+        }
+        if (output && (width === 1024 || width === 1440)) {
+          const capture = await page.send('Page.captureScreenshot', { format: 'png' })
+          await writeFile(join(output, `${instrument}-${width}x${height}.png`), Buffer.from(capture.result.data, 'base64'))
+        }
+      }
+      if (!baseline && instrument === 'horn') {
+        const first = await settle(1024, 768)
+        for (let step = 1; step <= 16; step++) {
+          const sample = await settle(1024 + step * 26, 768 + Math.round(step * 8.25))
+          assert.ok(sample.adaptive?.valid, JSON.stringify(sample))
+        }
+        const again = await settle(1024, 768)
+        assert.ok(again.caption.every((value, i) => Math.abs(value - first.caption[i]) < .2))
+      }
+      assert.equal(await evaluate(`localStorage.getItem('${storage}')`), saved)
+    }
+    if (output) {
+      await page.send('Page.navigate', { url: origin + '/brass/horn' })
+      await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Map unavailable')
+      await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'c' }))")
+      for (const [width, height] of [[1024, 768], [1440, 900]]) {
+        await resize(width, height)
+        await until(`${measurement}?.viewport[2] === ${width - 1} && ${measurement}?.viewport[3] === ${height - 1}`, 'Raw calibration viewport did not settle')
+        await wait(140)
+        results.push({ instrument: 'horn', rawCalibration: true, width, height, ...await evaluate(measurement) })
+        const capture = await page.send('Page.captureScreenshot', { format: 'png' })
+        await writeFile(join(output, `horn-raw-${width}x${height}.png`), Buffer.from(capture.result.data, 'base64'))
+      }
+    }
+    if (output) await writeFile(join(output, 'measurements.json'), JSON.stringify(results, null, 2) + '\n')
+    console.log(JSON.stringify(results))
   } else if (landscapeFraming) {
     await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
     await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
@@ -261,6 +412,63 @@ try {
     })()`, 'The development guide did not report an impossible fit')
     assert.equal(await evaluate(storage), saved)
     console.log('Passed compact, tablet, desktop and ultrawide landscape framing, device insets, and shared caption sizing.')
+  } else if (portraitCentering) {
+    const { writeFile, mkdir } = await import('node:fs/promises')
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    const output = process.env.ATLAS_PORTRAIT_CAPTURE
+    const baseline = process.env.ATLAS_FRAMING_BASELINE === '1'
+    if (output) await mkdir(output, { recursive: true })
+    const measure = `(() => {
+      const guides = document.querySelector('.production-orchestra-map__guides')
+      if (!guides?.dataset.focus) return null
+      const [viewport, frame, safe, nodes, ensemble] = Array.from(guides.querySelectorAll('rect'), rect =>
+        ['x', 'y', 'width', 'height'].map(attribute => Number(rect.getAttribute(attribute))))
+      const availableBottom = Number(guides.querySelector('[data-playback-outline]').getAttribute('d')?.match(/^M[^ ]+ ([^H]+)/)?.[1])
+      const [x, y, width, height] = frame
+      return { viewport, frame, safe, nodes, ensemble, focus: guides.dataset.focus,
+        upper: y - ensemble[1] - ensemble[3], lower: availableBottom - y - height,
+        warning: guides.querySelector('[data-framing-constraint]').textContent }
+    })()`
+    const resize = (width, height) => page.send('Emulation.setDeviceMetricsOverride', {
+      width, height, deviceScaleFactor: width < 500 ? 2 : 1, mobile: false,
+    })
+    const results = []
+    const sizes = [[390,650], [390,740], [390,844], [390,932], [390,1000],
+      [375,667], [360,640], [393,852], [430,932], [768,1024], [820,1180]]
+    const routes = [['orchestra','/'], ['horn','/brass/horn'], ['strings','/strings'], ['brass','/brass'],
+      ['violin','/strings/violin'], ['contrabass','/strings/contrabass'], ['trombone','/brass/trombone']]
+    for (const [instrument, path] of baseline ? routes.slice(0, 2) : routes) {
+      await resize(390, 650)
+      await page.send('Page.navigate', { url: origin + path })
+      await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas') && document.querySelector('.production-map-ensemble[data-ready]'))", 'Map did not mount')
+      await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
+      const storage = "localStorage.getItem('orchestra-atlas.camera-calibration.v1')"
+      const saved = await evaluate(storage)
+      const sample = async (width, height) => {
+        await resize(width, height)
+        await until(`${measure}?.viewport[2] === ${width - 1} && ${measure}?.viewport[3] === ${height - 1}`, 'Portrait frame did not resize')
+        await wait(120)
+        const result = await evaluate(measure)
+        if (!baseline) assert.ok(Math.abs(result.upper - result.lower) < .15, JSON.stringify(result))
+        return result
+      }
+      for (const [width, height] of baseline ? [[390,650], [390,1000]] : sizes) {
+        results.push({ instrument, width, height, ...await sample(width, height) })
+        if (output && (instrument === 'orchestra' || instrument === 'horn') && width === 390 && [650,1000].includes(height)) {
+          const capture = await page.send('Page.captureScreenshot', { format: 'png' })
+          await writeFile(join(output, `${instrument}-${width}x${height}.png`), Buffer.from(capture.result.data, 'base64'))
+        }
+      }
+      if (!baseline && instrument === 'orchestra') {
+        const first = await sample(390, 650)
+        for (let h = 675; h <= 1000; h += 25) await sample(390, h)
+        const again = await sample(390, 650)
+        assert.deepEqual(again.frame, first.frame)
+      }
+      assert.equal(await evaluate(storage), saved)
+    }
+    if (output) await writeFile(join(output, 'measurements.json'), JSON.stringify(results, null, 2) + '\n')
+    console.log(`Captured ${results.length} portrait measurements`)
   } else if (portraitFraming) {
     await until("Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))", 'Production map unavailable')
     const press = key => evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${key}' }))`)
@@ -453,6 +661,375 @@ try {
       assert.equal(await evaluate("Boolean(document.querySelector('.production-orchestra-map'))"), false)
     }
     console.log('Relocated style preview, Liquid Orb study and activity review mounted at their existing URLs.')
+  } else if (captionTween) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const fetchModel = window.fetch
+      window.fetch = (input, options) => {
+        if (new URL(input instanceof Request ? input.url : input, location.href).pathname.endsWith('.glb')) {
+          window.modelHeld = true
+          return new Promise(resolve => { window.releaseModel = () => resolve(fetchModel(input, options)) })
+        }
+        return fetchModel(input, options)
+      }
+      localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify([
+        { group: { level: 'instrument', familyId: 'percussion', instrumentId: 'unpitchedPercussion' }, muted: false },
+      ]))
+      localStorage.setItem('atlas.inspector-composition-editor.v1', JSON.stringify({
+        draft: { trombone: { portrait: { model: { rotation: [0, 0, -42], scale: 1 }, caption: { position: [.40, .72] } } } }
+      }));
+    ` })
+    await page.send('Page.navigate', { url: origin + '/brass/trombone' })
+    const caption = "document.querySelector('.production-map-caption-slot .map-composition-content')"
+    const explore = `document.querySelector('button[aria-label="Explore Trombone"]')`
+    await until(`Boolean(${explore} && ${caption}?.checkVisibility({ visibilityProperty: true }))`, 'Map caption did not become visible')
+    const panel = "document.querySelector('.production-map-ensemble')"
+    await until(`Boolean(${panel}?.hasAttribute('data-ready') && ${panel}.querySelector('li button span'))`, 'Saved ensemble entry did not appear')
+    const style = await evaluate(`(() => {
+      const row = ${panel}.querySelector('li')
+      const label = row.querySelector('span')
+      const style = getComputedStyle(label)
+      return { heading: Boolean(${panel}.querySelector('h2')), actions: row.querySelectorAll('button').length,
+        wrap: style.whiteSpace, overflow: style.textOverflow, clipped: label.scrollWidth > label.clientWidth }
+    })()`)
+    assert.deepEqual(style, { heading: false, actions: 1, wrap: 'nowrap', overflow: 'ellipsis', clipped: true })
+    const panelRect = () => evaluate(`${panel}.getBoundingClientRect().toJSON()`)
+    const portraitPanel = await panelRect()
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await until("!matchMedia('(prefers-reduced-motion: reduce)').matches", 'Chromium did not enable motion')
+    await evaluate(`(async () => {
+      const url = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/three.js'))?.name
+      const { Scene } = await import(url)
+      const update = Scene.prototype.updateMatrixWorld
+      window.nodeAlphaBuffers = new Set()
+      Scene.prototype.updateMatrixWorld = function (...args) {
+        if (!window.nodeAlphaBuffers.size) this.traverse(object => {
+          const light = object.geometry?.getAttribute('orbLight')
+          if (light) window.nodeAlphaBuffers.add(light)
+        })
+        return update.apply(this, args)
+      }
+    })()`)
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 105, y: 205 })
+    await until(`window.nodeAlphaBuffers.size > 0`, 'Could not read the miniature node attributes')
+    await wait(300)
+    await evaluate(`(() => {
+      const node = ${caption}
+      const getPosition = () => { const { left, top } = node.getBoundingClientRect(); return [left, top] }
+      window.captionTween = { from: getPosition(), positions: [], writes: [], modelOpacity: [], modelScales: [], mapScales: [], finished: false }
+      const observer = new MutationObserver(() => {
+        if (window.captionTween.finished) return observer.disconnect()
+        const x = parseFloat(node.parentElement.style.getPropertyValue('--explore-caption-x'))
+        const y = parseFloat(node.parentElement.style.getPropertyValue('--explore-caption-y'))
+        if (Number.isFinite(x) && Number.isFinite(y)) window.captionTween.writes.push([x, y])
+      })
+      observer.observe(node.parentElement, { attributes: true, attributeFilter: ['style'] })
+      const measure = () => {
+        if (!window.captionTween.finished) {
+          window.captionTween.positions.push(getPosition())
+          window.captionTween.modelOpacity.push(Number(getComputedStyle(document.querySelector('.production-orchestra-map__explorer')).opacity))
+          const canvas = document.querySelector('.instrument-explore__model-canvas canvas')
+          window.captionTween.modelScales.push(canvas ? Number(getComputedStyle(canvas).scale) : null)
+          window.captionTween.mapScales.push(window.miniScale())
+          requestAnimationFrame(measure)
+        }
+      }
+      requestAnimationFrame(measure)
+      window.inactiveNodes = [...window.nodeAlphaBuffers].flatMap(buffer =>
+        Array.from({ length: buffer.count }, (_, index) => ({ buffer, index })).filter(({ buffer, index }) => buffer.getW(index) === 0)
+      )
+      window.inactiveAlpha = () => Math.max(...window.inactiveNodes.map(({ buffer, index }) => buffer.getW(index)))
+      window.miniScale = () => {
+        const canvas = document.querySelector('.production-orchestra-map__canvas')
+        return canvas.getBoundingClientRect().width / canvas.clientWidth
+      }
+      const recordFade = () => {
+        if (window.inactiveAlpha() > .001) window.contextFadeScale ??= window.miniScale()
+        else requestAnimationFrame(recordFade)
+      }
+      requestAnimationFrame(recordFade)
+      ${explore}.click()
+    })()`)
+    await until(`window.modelHeld && ${panel}.getBoundingClientRect().bottom <= 1 &&
+      Number(getComputedStyle(document.querySelector('.production-orchestra-artwork')).opacity) === 0`,
+    'The ensemble and illustration did not leave while the model loaded')
+    assert.deepEqual(await evaluate(`(() => {
+      const { left, top } = ${caption}.getBoundingClientRect()
+      return [left, top]
+    })()`), await evaluate('window.captionTween.from'))
+    assert.equal(await evaluate('window.miniScale()'), 1)
+    assert.equal(await evaluate('window.inactiveAlpha()'), 0)
+    assert.equal(await evaluate(`getComputedStyle(document.querySelector('.production-orchestra-map__explorer')).visibility`), 'hidden')
+    await evaluate('window.releaseModel()')
+    await until(`(() => {
+      const node = ${caption};
+      const { left, top } = node?.getBoundingClientRect() ?? {};
+      const playback = document.querySelector('.atlas-transport')?.getBoundingClientRect().top;
+      return node?.dataset.captionMode === 'explore' && Math.abs(left - 156) < 1 && Math.abs(top - playback * .72) < 1;
+    })()`, 'Caption did not finish at the authored anchor').catch(async error => {
+      const state = await evaluate(`({
+        positions: window.captionTween?.positions.slice(-6), reduced: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        text: document.body.innerText, tween: Boolean(document.querySelector('[data-caption-tween]'))
+      })`)
+      throw new Error(`${error.message}: ${JSON.stringify(state)}`)
+    })
+    await until(`Number(getComputedStyle(document.querySelector('.production-orchestra-map__explorer')).opacity) > .99 &&
+      !document.querySelector('.atlas-explore-status')`, 'The prepared model was not revealed after the caption')
+    const result = await evaluate(`(() => {
+      const tween = window.captionTween
+      tween.finished = true
+      const { left, top } = ${caption}.getBoundingClientRect()
+      const playback = document.querySelector('.atlas-transport').getBoundingClientRect().top
+      return { ...tween, to: [left, top], authored: [390 * .40, playback * .72] }
+    })()`)
+    const distance = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1])
+    assert.ok(distance(result.from, result.to) > 20, `The fixture needs distinct map and Inspector positions: ${JSON.stringify({ from: result.from, to: result.to, authored: result.authored })}`)
+    assert.ok(distance(result.positions[0], result.from) < 1, 'The caption should start at its visible map position')
+    assert.ok([...result.positions, ...result.writes].some(position => distance(position, result.from) > 3 && distance(position, result.to) > 3),
+      `The caption should visit intermediate positions: ${JSON.stringify({ from: result.from, to: result.to, frames: result.positions.slice(-8), writes: result.writes.slice(-12) })}`)
+    assert.ok(distance(result.to, result.authored) < 1, 'The caption should settle at the saved Inspector anchor')
+    assert.ok(result.mapScales.some((scale, index) => scale < .999 && result.modelOpacity[index] === 0),
+      'The map should start pulling back before the model appears')
+    assert.ok(result.modelScales.some(scale => scale > .96 && scale < 1), 'The model should scale up during its reveal')
+    const miniature = await until(`window.contextFadeScale && window.inactiveAlpha() > .01 && document.querySelector('.atlas-miniature-return') && window.miniScale() < .9 &&
+      ({ appear: window.contextFadeScale, settled: window.miniScale(), opacity: window.inactiveAlpha() })`, 'Inactive map nodes did not fade into the miniature').catch(async error => {
+      const state = await evaluate(`({ count: window.inactiveNodes.length, alpha: window.inactiveAlpha(), appear: window.contextFadeScale, scale: window.miniScale() })`)
+      throw new Error(`${error.message}: ${JSON.stringify(state)}`)
+    })
+    assert.ok(miniature.appear - miniature.settled < .1, 'Inactive nodes should appear late in the map pullback')
+    assert.ok(miniature.opacity > .01 && miniature.opacity < 1, `Unexpected miniature node opacity ${miniature.opacity}`)
+    await until(`${panel}.getBoundingClientRect().bottom <= 1 && ${panel}.querySelector('.atlas-ensemble').inert`,
+      'The portrait ensemble panel did not slide above the viewport')
+    await until(`Boolean(document.querySelector('.atlas-miniature-return'))`, 'The miniature return button did not mount')
+    assert.equal(await evaluate("Boolean(document.querySelector('.atlas-explore-back'))"), false)
+    assert.equal(await evaluate(`${caption}.querySelector('.map-content-parent').textContent.trim()`), 'Back')
+    await evaluate(`(() => {
+      window.returnPositions = []
+      window.returnModelScales = []
+      const measure = () => {
+        const { left, top } = ${caption}.getBoundingClientRect()
+        window.returnPositions.push([left, top])
+        const canvas = document.querySelector('.instrument-explore__model-canvas canvas')
+        if (canvas) window.returnModelScales.push(Number(getComputedStyle(canvas).scale))
+        if (document.querySelector('.production-orchestra-map').hasAttribute('data-exploring')) requestAnimationFrame(measure)
+      }
+      requestAnimationFrame(measure)
+    })()`)
+    const miniTarget = await evaluate(`(() => {
+      const button = document.querySelector('.atlas-miniature-return')
+      const { left, top, width, height } = button.getBoundingClientRect()
+      const x = left + width / 2, y = top + height / 2
+      return { x, y, hit: document.elementFromPoint(x, y) === button }
+    })()`)
+    assert.equal(miniTarget.hit, true, 'The miniature must receive clicks directly')
+    const miniRect = await evaluate("document.querySelector('.atlas-miniature-return').getBoundingClientRect().toJSON()")
+    assert.ok(Math.abs(miniRect.top - miniRect.left) < 1, 'The miniature should have equal top and left gaps')
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('.instrument-explore__model-canvas canvas')).scale"), '1')
+    const { x, y } = miniTarget
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 })
+    await until(`!document.querySelector('.production-orchestra-map').hasAttribute('data-exploring') && window.inactiveAlpha() === 0`,
+      'Inactive nodes did not return to transparent on the map')
+    await until(`Math.abs(${panel}.getBoundingClientRect().top - ${portraitPanel.top}) < 1 &&
+      !${panel}.querySelector('.atlas-ensemble').inert`, 'The portrait ensemble panel did not return')
+    const reverse = await evaluate(`(() => {
+      const { left, top } = ${caption}.getBoundingClientRect()
+      return { positions: window.returnPositions, end: [left, top] }
+    })()`)
+    assert.ok(await evaluate('window.returnModelScales.some(scale => Math.abs(scale - .96) < .001)'), 'The model should scale down to its entry size')
+    assert.ok(reverse.positions.some(position => distance(position, result.to) > 3 && distance(position, result.from) > 3),
+      'The returning caption should visit intermediate positions')
+    assert.ok(distance(reverse.end, result.from) < 1, 'The returning caption should reach its original map position')
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false })
+    await until(`${panel}.dataset.orientation === 'landscape' && Boolean(${explore})`, 'Landscape map did not settle')
+    const landscapePanel = await panelRect()
+    const landscapeEnsemble = await evaluate(`${panel}.querySelector('.atlas-ensemble').getBoundingClientRect().toJSON()`)
+    for (const { top, bottom } of [landscapePanel, landscapeEnsemble]) {
+      assert.ok(Math.abs(top) < 1 && Math.abs(bottom - 768) < 1, 'The landscape panel should span the viewport height')
+    }
+    await evaluate(`${explore}.click()`)
+    await until(`${panel}.getBoundingClientRect().left >= innerWidth - 1 && ${panel}.querySelector('.atlas-ensemble').inert`,
+      'The landscape ensemble panel did not slide off to the right')
+    await until(`Boolean(document.querySelector('.atlas-miniature-return'))`, 'The landscape miniature return button did not mount')
+    await evaluate(`${caption}.querySelector('.map-content-parent').click()`)
+    await until(`Math.abs(${panel}.getBoundingClientRect().left - ${landscapePanel.left}) < 1 &&
+      !${panel}.querySelector('.atlas-ensemble').inert`, 'The landscape ensemble panel did not return')
+    console.log('Passed the first-frame-gated handoff, miniature opacity, single-line ensemble labels, and panel slides in both orientations.')
+  } else if (inspectorCanvasBack) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false })
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    await page.send('Page.navigate', { url: origin + '/brass/trombone/explore' })
+    await until("Boolean(document.querySelector('.atlas-miniature-return'))", 'The Inspector did not settle')
+    const emptyCanvas = await evaluate(`(() => {
+      const canvas = document.querySelector('.instrument-explore__model-canvas canvas')
+      for (const x of [990, 970, 950]) for (const y of [230, 340, 450]) {
+        if (document.elementFromPoint(x, y) === canvas) return { x, y }
+      }
+      return null
+    })()`)
+    assert.ok(emptyCanvas, 'An empty part of the landscape canvas should receive pointer input')
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...emptyCanvas, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: emptyCanvas.x - 25, y: emptyCanvas.y, buttons: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...emptyCanvas, buttons: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...emptyCanvas, button: 'left', clickCount: 1 })
+    assert.ok(await evaluate("Boolean(document.querySelector('.atlas-miniature-return'))"), 'An orbit gesture must keep the Inspector open')
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...emptyCanvas, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...emptyCanvas, button: 'left', clickCount: 1 })
+    await until("location.pathname === '/brass/trombone' && !document.querySelector('.atlas-miniature-return')",
+      'An empty canvas click did not return to the map')
+    console.log('Passed Inspector canvas click and orbit gesture navigation.')
+  } else if (inspectorHotkeys) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    await page.send('Page.navigate', { url: origin + '/brass/trombone/explore' })
+    const key = value => evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${value}', bubbles: true }))`)
+    const guide = "document.querySelector('.inspector-calibration')"
+    await until("Boolean(document.querySelector('.instrument-explore canvas') && document.querySelector('.instrument-anchor'))", 'Published Trombone did not mount')
+    await until(`performance.getEntriesByType('resource').some(entry => new URL(entry.name).pathname.endsWith('/InspectorCalibration.tsx'))`, 'Inline calibrator did not load')
+    await wait(250)
+    await key('c')
+    await until(`Boolean(${guide})`, 'C did not open inline calibration').catch(async error => {
+      const state = await evaluate(`({ text: document.body.innerText })`)
+      throw new Error(`${error.message}: ${JSON.stringify(state)}`)
+    })
+    assert.equal(await evaluate("Boolean(document.querySelector('.composition-editor'))"), false)
+    const rotation = `JSON.parse(localStorage.getItem('atlas.inspector-composition-editor.v1') ?? '{}').draft?.trombone?.portrait?.model.rotation`
+    const modelGuide = `document.querySelector('.inspector-calibration rect[stroke="#91eebc"]')?.outerHTML`
+    const boundsBeforeDrag = await evaluate(modelGuide)
+    const resolvedCaption = () => evaluate(`document.querySelector('[data-calibration-target="caption"]').getBoundingClientRect().toJSON()`)
+    const captionBeforeDrag = await resolvedCaption()
+    const savedBeforeDrag = await evaluate(`localStorage.getItem('atlas.inspector-composition-editor.v1')`)
+    await evaluate(`(() => {
+      const style = document.createElement('style')
+      style.textContent = '.instrument-anchors, .instrument-rotate-hint { opacity: 0 !important }'
+      document.head.append(style)
+    })()`)
+    await evaluate(`(async () => {
+      const url = performance.getEntriesByType('resource').find(entry => new URL(entry.name).pathname.endsWith('/three.js'))?.name
+      const { PerspectiveCamera } = await import(url)
+      const update = PerspectiveCamera.prototype.updateMatrixWorld
+      PerspectiveCamera.prototype.updateMatrixWorld = function (...args) {
+        if (this.fov === 28 && this.view?.fullWidth === 390) window.calibrationCamera = {
+          distance: this.position.length(), position: this.position.toArray(), orientation: this.quaternion.toArray(),
+        }
+        return update.apply(this, args)
+      }
+    })()`)
+    const orbitStart = await evaluate(`(() => {
+      for (const y of [465, 525, 615]) for (const x of [90, 155, 215, 260])
+        if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return { x, y };
+      return null;
+    })()`)
+    assert.ok(orbitStart, 'Orbit needs a starting point on the live canvas')
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...orbitStart, button: 'left', clickCount: 1 })
+    const capture = async () => (await page.send('Page.captureScreenshot', { clip: { x: 0, y: 200, width: 390, height: 525, scale: 1 } })).result.data
+    let previous = await capture()
+    for (const [dx, dy] of [[25, 10], [45, 25], [65, 45], [90, 65]]) {
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: orbitStart.x + dx, y: orbitStart.y + dy, buttons: 1 })
+      await wait(100)
+      const next = await capture()
+      assert.notEqual(previous, next, 'The orbit camera should keep moving within the held drag')
+      previous = next
+      assert.equal(await evaluate(modelGuide), boundsBeforeDrag, 'The authored guides should remain fixed while orbiting')
+      assert.deepEqual(await resolvedCaption(), captionBeforeDrag, 'The caption should remain stationary while orbiting')
+    }
+    assert.equal(await evaluate(`localStorage.getItem('atlas.inspector-composition-editor.v1')`), savedBeforeDrag)
+    await wait(1400)
+    const beforeRelease = await evaluate("window.calibrationCamera")
+    assert.ok(beforeRelease, "Expected the live Inspector perspective camera")
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: orbitStart.x + 90, y: orbitStart.y + 65, button: 'left', clickCount: 1 })
+    await until(`(${rotation})?.some((value, i) => value !== [0, 0, -42][i])`, 'Releasing the pointer did not save the orbital pose')
+    assert.equal(await evaluate(modelGuide), boundsBeforeDrag, 'Saving the pose should not reframe the model')
+    await wait(200)
+    const afterRelease = await evaluate("window.calibrationCamera")
+    assert.ok(Math.abs(afterRelease.distance - beforeRelease.distance) < .00001,
+      `Mouse release changed the live camera distance: ${beforeRelease.distance} to ${afterRelease.distance}`)
+    assert.ok(afterRelease.position.every((value, axis) => Math.abs(value - beforeRelease.position[axis]) < afterRelease.distance * .01),
+      `Mouse release moved the live camera: ${beforeRelease.position} to ${afterRelease.position}`)
+    const draft = `JSON.parse(localStorage.getItem('atlas.inspector-composition-editor.v1')).draft.trombone.portrait`
+    const wheelPoint = await evaluate(`(() => {
+      for (const y of [640, 690, 540, 575]) for (const x of [25, 45, 70, 90])
+        if (document.elementFromPoint(x, y)?.tagName === 'CANVAS') return { x, y };
+      return null;
+    })()`)
+    assert.ok(wheelPoint, 'Native wheel zoom needs a point on the live canvas')
+    for (let step = 0; step < 8; step++) {
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseWheel', ...wheelPoint, deltaX: 0, deltaY: 400 })
+      await wait(60)
+    }
+    await until(`window.calibrationCamera.distance > ${afterRelease.distance} * 2`, 'Native wheel zoom did not change the live camera')
+    await until(`(${draft}).model.scale < 1`, 'Native wheel zoom did not save the framing scale')
+    assert.equal(await evaluate(modelGuide), boundsBeforeDrag, 'Saving native zoom should not reframe the model')
+    const captionSelector = '[data-calibration-target="caption"]'
+    const captionRect = () => evaluate(`document.querySelector(${JSON.stringify(captionSelector)}).getBoundingClientRect().toJSON()`)
+    const caption = await captionRect()
+    const x = caption.left + caption.width / 2, y = caption.top + caption.height / 2
+    assert.ok(await evaluate(`document.elementFromPoint(${x}, ${y})?.closest(${JSON.stringify(captionSelector)}) !== null`),
+      'The visible caption should receive the drag')
+    const outlineRect = () => evaluate(`document.querySelector('[data-caption-outline]').getBoundingClientRect().toJSON()`)
+    assert.equal(await evaluate(`${guide}.querySelectorAll('rect[stroke="#ffc8a7"]').length`), 0)
+    const outlineBefore = await outlineRect()
+    const beforeCaption = await evaluate(`(${draft}).caption.position`)
+    await page.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 })
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x - 12, y: y + 15, buttons: 1 })
+    const moved = await captionRect()
+    assert.ok(Math.abs(moved.left - caption.left + 12) < .1 && Math.abs(moved.top - caption.top - 15) < .1,
+      'The actual caption should follow the pointer during the drag')
+    const outlineMoved = await outlineRect()
+    assert.ok(Math.abs(outlineMoved.left - outlineBefore.left + 12) < .1 &&
+      Math.abs(outlineMoved.top - outlineBefore.top - 15) < .1, 'The caption outline should follow the same drag')
+    assert.deepEqual(await evaluate(`(${draft}).caption.position`), beforeCaption, 'A held caption drag should not write local storage')
+    await page.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x - 12, y: y + 15, button: 'left', clickCount: 1 })
+    const releasedCaption = await captionRect()
+    assert.ok(Math.abs(releasedCaption.left - moved.left) < 1 && Math.abs(releasedCaption.top - moved.top) < 1,
+      'Releasing the caption should keep it at the dropped position')
+    await until(`(${draft}).caption.position[1] > ${beforeCaption[1]}`, 'Releasing the caption did not save its preferred anchor')
+    await key('p')
+    await until(`!${guide}`, 'P did not clear the calibration guides')
+    await key('p')
+    await until(`Boolean(${guide})`, 'P did not restore calibration')
+    const savedDraft = await evaluate(draft)
+    await key('c')
+    await until(`!${guide}`, 'C did not exit calibration')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await until("!matchMedia('(prefers-reduced-motion: reduce)').matches", 'Chromium did not enable the return fade')
+    await wait(300)
+    const exitPose = await evaluate(`(() => {
+      const explorer = document.querySelector('.production-orchestra-map__explorer')
+      const canvas = explorer.querySelector('canvas')
+      const pose = window.calibrationCamera
+      window.inspectorFadeFrames = []
+      const sample = () => {
+        if (!canvas.isConnected) return
+        const opacity = Number(getComputedStyle(explorer).opacity)
+        if (opacity > 0 && opacity < 1) window.inspectorFadeFrames.push({ pose: window.calibrationCamera, opacity })
+        requestAnimationFrame(sample)
+      }
+      requestAnimationFrame(sample)
+      document.querySelector('.atlas-miniature-return').click()
+      return pose
+    })()`)
+    await until(`!document.querySelector('.atlas-miniature-return') && Boolean(document.querySelector('[aria-label="Explore Trombone"]'))`, 'Did not return to the map')
+    const fadeFrames = await until('window.inspectorFadeFrames.length && window.inspectorFadeFrames',
+      'The returning model should fade through intermediate opacity')
+    for (const { pose } of fadeFrames) assert.deepEqual(pose, exitPose, 'The return fade should hold the last orbit and zoom')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await evaluate(`window.calibrationCamera = undefined; document.querySelector('[aria-label="Explore Trombone"]').click()`)
+    await until(`window.calibrationCamera?.distance > ${beforeRelease.distance} * 1.1 && Boolean(document.querySelector('.instrument-anchor'))`,
+      'Re-entering inspection did not apply the saved camera before calibration')
+    assert.equal(await evaluate(`Boolean(${guide})`), false)
+    assert.deepEqual(await evaluate(draft), savedDraft)
+    await key('c')
+    await until(`Boolean(${guide})`, 'Could not reopen calibration after the map round trip')
+    await key('r')
+    assert.deepEqual(await until(`(${rotation})?.[0] === 0 && (${rotation})`, 'R did not restore the checked-in pose'), [0, 0, -42])
+    await key('c')
+    await until(`!${guide}`, 'C did not exit calibration')
+    console.log('Passed inline Inspector calibration shortcuts, direct manipulation, local saving and clean preview.')
+  } else if (stage65Inspector) {
+    const { verifyInspectorCompositionBrowser } = await import('./inspector-composition-browser.mjs')
+    await verifyInspectorCompositionBrowser({ page, evaluate, until, wait })
   } else if (stageFiveInspector) {
     await page.send('Network.enable')
     await page.send('Network.setBlockedURLs', { urls: ['https://*'] })
@@ -485,6 +1062,29 @@ try {
     assert.equal(bounds.expected.width, 44)
     const hidden = bounds.geometry.hotspots.find(point => point.id === 'Anchor_Chinrest')
     assert.deepEqual(hidden, { id: 'Anchor_Chinrest', visible: false, occluded: true, markerBounds: null, interactionBounds: null })
+    const previousOverview = await evaluate(`${geometry}.overview`)
+    const plannedTarget = bounds.geometry.overviewHotspots.find(point => point.id === 'Anchor_Bow').interactionBounds
+    await evaluate(`(() => {
+      const wrapper = document.querySelector('.instrument-explore__model')
+      wrapper.style.transform = 'translateY(12px) scale(.8)'
+      wrapper.inert = true
+      ${fixture}.stage.resetOverview()
+    })()`)
+    await until(`${geometry}.overviewReady && ${geometry}.overview.revision > ${previousOverview.revision}`, 'Hidden destination geometry did not settle')
+    const destination = await evaluate(`(() => {
+      const { hotspots, overviewHotspots } = ${geometry}
+      const bow = point => point.id === 'Anchor_Bow'
+      return { planned: overviewHotspots.find(bow).interactionBounds, live: hotspots.find(bow).interactionBounds }
+    })()`)
+    assert.equal(destination.live, null)
+    for (const axis of ['left', 'top', 'width', 'height']) {
+      assert.ok(Math.abs(destination.planned[axis] - plannedTarget[axis]) < 0.1, 'Destination geometry follows the untransformed stage')
+    }
+    await evaluate(`(() => {
+      const wrapper = document.querySelector('.instrument-explore__model')
+      wrapper.style.transform = ''
+      wrapper.inert = false
+    })()`)
     await evaluate(`document.querySelector('.instrument-anchor[aria-label=Bow]').click()`)
     await until(`${geometry}?.selectedPartId === 'Anchor_Bow'`, 'Hotspot focus was not selected')
     assert.equal(await evaluate(`${fixture}.stage.back()`), true)
@@ -558,8 +1158,8 @@ try {
     const pin = "document.querySelector('.production-map-content button[aria-pressed]')"
     const selectionCount = await evaluate('window.productionAudio.selections')
     await evaluate(`${pin}.click()`)
-    await until(`Boolean(document.querySelector('[aria-label="Remove Cello from Personal Ensemble"]'))`, 'Pinned Cello did not appear')
-    await evaluate(`document.querySelector('[aria-label="Remove Cello from Personal Ensemble"]').click()`)
+    await until(`Boolean(document.querySelector('.atlas-ensemble [aria-label="Explore Cello"]'))`, 'Pinned Cello did not appear')
+    await evaluate(`${pin}.click()`)
     assert.equal(await evaluate('window.productionAudio.selections'), selectionCount, 'Pinning changed audio policy')
 
     const range = `${footer}.querySelector('input[type=range]')`
@@ -577,12 +1177,12 @@ try {
     await evaluate(`${toggle}.click()`)
     await until("window.fixtureSources.some(source => !source.stopped && source.buffer.id.includes('/full_orchestra/'))", 'Resume did not schedule the bed')
     await evaluate("document.querySelector('.production-map-content [aria-label^=Explore]').click()")
-    await until("document.activeElement?.classList.contains('atlas-explore-back')", 'Explorer did not settle')
+    await until("document.activeElement?.classList.contains('atlas-miniature-return')", 'Explorer did not settle')
     const before = await evaluate('window.productionAudio.reads')
     await evaluate('window.fixtureClock += 1')
     await wait(180)
     assert.equal(await evaluate('window.productionAudio.reads'), before, 'Settled miniature sampled activity')
-    await evaluate("document.querySelector('.atlas-explore-back').click()")
+    await evaluate("document.querySelector('.atlas-miniature-return').click()")
     await until("window.productionAudio.reads > " + before, 'Returning to map did not wake its activity reader')
     assert.equal(await state('engine.transportSnapshot().status'), 'playing')
     assert.equal(await state('engine.transportSnapshot().epoch'), 2)
@@ -709,7 +1309,7 @@ try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false })
     const panel = "document.querySelector('.production-map-ensemble .atlas-ensemble')"
     const pin = "document.querySelector('.production-map-content button[aria-pressed]')"
-    const remove = `${panel}.querySelector('[aria-label="Remove Cello from Personal Ensemble"]')`
+    const entry = `${panel}.querySelector('[aria-label="Explore Cello"]')`
     const selectCello = `import('/src/modules/orchestra-map/index.ts').then(({ mapSelection }) =>
       mapSelection.navigate({ level: 'instrument', familyId: 'strings', instrumentId: 'cello' }))`
     await until(`Boolean(${panel} && document.querySelector('.production-orchestra-map__canvas canvas'))`, 'Independent map did not mount')
@@ -719,9 +1319,9 @@ try {
     assert.equal(await evaluate("performance.getEntriesByType('resource').some(entry => entry.name.includes('/audio-engine/listening-engine.ts'))"),
       false, 'Standalone map imported the Audio Engine')
     await evaluate(`${pin}.click()`)
-    await until(`Boolean(${remove}) && ${pin}.getAttribute('aria-pressed') === 'true'`, 'Pin did not update both views')
+    await until(`Boolean(${entry}) && ${pin}.getAttribute('aria-pressed') === 'true'`, 'Pin did not update both views')
     await page.send('Page.reload')
-    await until(`Boolean(${panel} && ${remove})`, 'Pin did not survive reload')
+    await until(`Boolean(${panel} && ${entry})`, 'Pin did not survive reload')
     await evaluate(selectCello)
     await until(`${pin}?.getAttribute('aria-pressed') === 'true'`, 'Restored pin action is out of sync')
     for (const [width, height] of [[1024, 768], [844, 390], [390, 844]]) {
@@ -744,8 +1344,8 @@ try {
       const { writeFile } = await import('node:fs/promises')
       await writeFile(process.env.ATLAS_MAP_SCREENSHOT, Buffer.from(screenshot.result.data, 'base64'))
     }
-    await evaluate(`${remove}.click()`)
-    await until(`!${remove} && ${pin}.getAttribute('aria-pressed') === 'false'`, 'Removal did not update the pin action')
+    await evaluate(`${pin}.click()`)
+    await until(`!${entry} && ${pin}.getAttribute('aria-pressed') === 'false'`, 'Removal did not update the pin action')
 
     // Mount a fresh consumer in an empty same-origin document so no Atlas
     // shell, preview, or Inspector is present during mount/dispose checks.
@@ -1486,7 +2086,7 @@ try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 520, deviceScaleFactor: 0.75, mobile: false })
     await goTo('/strings/violin')
     const explore = `document.querySelector('button[aria-label="Explore Violin"]')`
-    const back = "document.querySelector('.atlas-explore-back')"
+    const back = "document.querySelector('.atlas-miniature-return')"
     const canvas = "document.querySelector('.production-orchestra-map__canvas')"
     const scale = `(${canvas}.getBoundingClientRect().width / ${canvas}.clientWidth)`
     await until(`Boolean(${explore})`, 'Explore action unavailable')
@@ -1718,8 +2318,8 @@ try {
     await evaluate(`${pin}.click()`)
     await until(`${pin}.getAttribute('aria-pressed') === 'true'`, 'Instrument pin action did not update membership')
     await evaluate(`document.querySelector('.map-content-actions button[aria-label^="Explore"]').click()`)
-    await until("location.pathname === '/brass/horn/explore' && Boolean(document.querySelector('.atlas-explore-back'))", 'Explore action did not open the inspector')
-    await evaluate("document.querySelector('.atlas-explore-back').click()")
+    await until("location.pathname === '/brass/horn/explore' && Boolean(document.querySelector('.atlas-miniature-return'))", 'Explore action did not open the inspector')
+    await evaluate("document.querySelector('.atlas-miniature-return').click()")
     await until("location.pathname === '/brass/horn'", 'Explore did not restore the map selection')
     await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
     let shared

@@ -120,12 +120,9 @@ html:has(.production-orchestra-map:not([data-embedded])), body:has(.production-o
 .production-orchestra-map__explorer { z-index: 5; opacity: 0; visibility: hidden; }
 .production-orchestra-map__explorer .atlas-explore-screen,
 .production-orchestra-map__explorer .instrument-explore { background: transparent; }
-.production-orchestra-map__explorer .atlas-explore-back {
-  top: env(safe-area-inset-top, 0px);
-  left: max(.5rem, env(safe-area-inset-left, 0px));
-}
 .production-orchestra-map__captions,
 .production-orchestra-artwork { transition: opacity 160ms ease-out; }
+.production-orchestra-map[data-preparing-inspector] .production-orchestra-artwork,
 .production-orchestra-map[data-exploring] :is(.production-orchestra-map__captions, .production-orchestra-artwork) { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
   .production-orchestra-map__captions,
@@ -148,15 +145,32 @@ html:has(.production-orchestra-map:not([data-embedded])), body:has(.production-o
   pointer-events: none;
 }
 .production-map-ensemble:not([data-ready]),
-.production-map-ensemble[data-hidden],
-.production-map-ensemble[data-handoff] { visibility: hidden; }
+.production-map-ensemble[data-hidden] { visibility: hidden; }
 
 .production-map-ensemble .atlas-ensemble {
   position: relative;
   width: 100%;
   max-height: 100%;
 }
-.production-map-ensemble .atlas-ensemble li:has(.atlas-ensemble-remove) > button:first-child { padding-top: 44px; }
+.production-map-ensemble[data-orientation='landscape'] .atlas-ensemble {
+  height: 100%;
+  padding-block-start: max(clamp(0.5rem, 5cqh, 4rem), env(safe-area-inset-top));
+  padding-block-end: max(clamp(0.4rem, 1cqw, 1.2rem), env(safe-area-inset-bottom));
+}
 .production-map-ensemble:not([data-ready]) *,
 .production-map-ensemble[data-hidden] *,
 .production-map-ensemble[data-handoff] * { pointer-events: none; }
+
+.production-map-caption-slot {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.production-orchestra-map[data-exploring] .production-map-caption-slot { z-index: 6; }
+.production-orchestra-map[data-exploring] .production-map-caption-slot .production-map-caption-departing { visibility: hidden; }
+.production-map-content[data-caption-placement="explore"] {
+  transform: translate(var(--explore-caption-x), var(--explore-caption-y)) !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}

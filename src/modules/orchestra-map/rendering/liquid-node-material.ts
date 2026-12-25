@@ -69,7 +69,7 @@ export function createLiquidNodes(source: THREE.InstancedMesh, nodes: OrchestraP
   return {
     mesh, bloomMesh, discMesh, foreground,
     reset() { for (const envelope of tracks.values()) { envelope.intensity = 0; envelope.pulse = 0 } },
-    update(delta: number, state: SectionVisualState, reducedMotion: boolean, activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>, navigation: NavigationState = { level: 'orchestra' }, rootHighlighted = false, wavingInstrument?: OrchestraInstrument, inactiveOpacity = 1, suppression?: ReadonlyMap<string, number>) {
+    update(delta: number, state: SectionVisualState, reducedMotion: boolean, activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>, navigation: NavigationState = { level: 'orchestra' }, rootHighlighted = false, wavingInstrument?: OrchestraInstrument, inactiveOpacity = 1, suppression?: ReadonlyMap<string, number>, contextOpacity = 0) {
       const { filled, brightnessResponse } = liquidOrbConfig
       let changing = false
       let dirty = false
@@ -104,7 +104,10 @@ export function createLiquidNodes(source: THREE.InstancedMesh, nodes: OrchestraP
         // Only an explicit orchestra hover/idle target may boost root bloom.
         const highlight = (navigation.level === 'orchestra' ? Number(rootHighlighted) : THREE.MathUtils.clamp(hover, 0, 1))
           * (navigation.level === 'instrument' ? liquidOrbConfig.constellation.instrumentHighlightMultiplier : 1)
-        const fade = 1 + (liquidOrbConfig.states.dimmed.opacity - 1) * dim
+        const dimmedBrightness = 1 + (liquidOrbConfig.states.dimmed.opacity - 1) * dim
+        // Opacity reveals the context nodes, while lifting their fill keeps
+        // the navigation dimming from making them nearly black at miniature size.
+        const fade = THREE.MathUtils.lerp(dimmedBrightness, 1, contextOpacity)
         const brightness = filled.brightness * fade * idle.getX(i)
           * (selected ? liquidOrbConfig.states.selected.brightnessMultiplier : 1)
           * (1 + filled.activeBrightness * highlight) * (1 + filled.musicBrightness * signal)
@@ -114,7 +117,8 @@ export function createLiquidNodes(source: THREE.InstancedMesh, nodes: OrchestraP
         // including the envelope's release tail after their gate closes.
         const rimSignal = envelope.active && dim < .001 ? signal : 0
         const x = Math.fround(brightness), y = Math.fround(rimSignal)
-        const z = Math.fround(bloom), w = Math.fround(state.opacity * (1 + (inactiveOpacity - 1) * dim) * (suppression?.get(node.id) ?? 1))
+        const mapOpacity = state.opacity * (1 + (inactiveOpacity - 1) * dim) * (suppression?.get(node.id) ?? 1)
+        const z = Math.fround(bloom), w = Math.fround(Math.max(mapOpacity, contextOpacity))
         if (light.getX(i) !== x || light.getY(i) !== y || light.getZ(i) !== z || light.getW(i) !== w) {
           light.setXYZW(i, x, y, z, w)
           dirty = true

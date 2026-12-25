@@ -10,6 +10,7 @@ type ExperienceStore = {
   // True once the map-to-Explore transition has settled (the instrument has
   // finished entering); false during either transition and on the map.
   exploreSettled: boolean
+  exploreCaptionReady: boolean
   setExploreSettled: (settled: boolean) => void
   enterExplore: () => boolean
   exitExplore: () => void
@@ -18,11 +19,12 @@ type ExperienceStore = {
 export const useExperienceStore = create<ExperienceStore>((set) => ({
   experienceMode: 'map',
   exploreSettled: false,
+  exploreCaptionReady: false,
   setExploreSettled: settled => set({ exploreSettled: settled }),
   enterExplore: () => {
     if (!canExplore(useNavigationStore.getState().navigation)) return false
-    set({ experienceMode: 'explore' })
+    set({ experienceMode: 'explore', exploreCaptionReady: false })
     return true
   },
-  exitExplore: () => set({ experienceMode: 'map', exploreSettled: false }),
+  exitExplore: () => set({ experienceMode: 'map', exploreSettled: false, exploreCaptionReady: false }),
 }))

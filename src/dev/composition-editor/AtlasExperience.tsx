@@ -148,7 +148,7 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
               ensemble: rects.ensemble, playback: { x: 0, y: height - playbackHeight, width, height: playbackHeight },
             })} />}
             {ready && (reserved || exiting.length > 0) && <PersonalEnsemble entries={ensemble} exiting={exiting}
-              style={zoneStyle(rects.ensemble)} onExplore={navigateTo} onRemove={group => ensembleController.setPinned(group, false)} />}
+              style={zoneStyle(rects.ensemble)} onExplore={navigateTo} />}
           </div>
           {experience && <ExploreScreen key={experience.instrumentId} experience={experience} />}
         </div>

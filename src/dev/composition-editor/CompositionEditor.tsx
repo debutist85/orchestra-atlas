@@ -4,24 +4,22 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import finalized from '../../modules/orchestra-map/art-direction/definitions.json'
 import { inheritedValues, numeric, readDefinitions, resolveComposition, sections, targetKey, type Definitions, type Orientation, type PreviewProfile, type Section } from '../../modules/orchestra-map/art-direction/model'
 import { measureArtwork, migrateMask, type MaskGuide } from '../../modules/orchestra-map/art-direction/render'
-import { instrumentCatalog } from '../../modules/orchestra-map/catalog'
 import { orchestraSceneConfig } from '../../modules/orchestra-map/config'
 import { familyIds, familyName, type NavigationState } from '../../modules/orchestra-map/navigation/navigation'
 import { navigationPath } from '../../modules/orchestra-map/navigation/navigation-path'
 import type { FocusDiagnostics, Rect } from '../../modules/orchestra-map/composition/composition'
 import { cinematicViewport, landscapeFramingDefaults, readLandscapeFraming } from '../../modules/orchestra-map/composition/cinematic-viewport'
+import { InspectorEditor } from './InspectorEditor'
+import { exportComposition, instrumentTargets, loadWorkspace, navigationStorageKey as storageKey, presets, saveWorkspace } from './workspace'
 import './composition-editor.css'
 
 const draggableElements = compositionElements.filter(id => id !== 'actions' && id !== 'parent')
 
-const storageKey = 'atlas.composition-editor.v1'
 const initial = readDefinitions(finalized)
-const presets = [['Widescreen', 1920, 1080], ['Laptop', 1440, 900], ['Ultrawide', 2560, 1080], ['Tablet landscape', 1024, 768],
-  ['Square', 1000, 1000], ['Tablet portrait', 768, 1024], ['Mobile portrait', 390, 844], ['Cinema (21:9)', 2520, 1080], ['Super ultrawide', 3840, 1080]] as const
 const targets: { name: string; state: NavigationState }[] = [
   { name: 'Orchestra', state: { level: 'orchestra' } },
   ...familyIds.map(familyId => ({ name: familyName(orchestraSceneConfig, familyId), state: { level: 'family' as const, familyId } })),
-  ...instrumentCatalog.map(group => ({ name: group.name, state: { level: 'instrument' as const, familyId: group.familyId, instrumentId: group.instrument } })),
+  ...instrumentTargets,
 ]
 const titles: Record<Section, string> = { treatment: 'Illustration treatment', illustration: 'Illustration composition',
   gradient: 'Gradient mask', illustrationMask: 'Illustration suppression', typographyMask: 'Typography suppression',
@@ -36,7 +34,7 @@ const defaultWorkspace = {
 
 function load() {
   try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    const saved = loadWorkspace(storageKey) as { draft: unknown; saved: unknown; workspace: typeof defaultWorkspace } | null
     if (saved) {
       const current = saved.workspace
       const validSize = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 320 && value <= 4096
@@ -63,6 +61,20 @@ function load() {
 }
 
 export default function CompositionEditor() {
+  const [mode, setMode] = useState(() => new URLSearchParams(location.search).get('composition-editor') === 'inspector' ? 'inspector' : 'navigation')
+  const modeControl = <label>Composition mode <select value={mode} onChange={event => {
+    const next = event.target.value
+    const url = new URL(location.href)
+    url.searchParams.set('composition-editor', next === 'inspector' ? 'inspector' : '')
+    history.replaceState(history.state, '', url)
+    setMode(next)
+  }}>
+    <option value="navigation">Navigation</option><option value="inspector">Inspector</option>
+  </select></label>
+  return mode === 'inspector' ? <InspectorEditor modeControl={modeControl} /> : <NavigationEditor modeControl={modeControl} />
+}
+
+function NavigationEditor({ modeControl }: { modeControl: React.ReactNode }) {
   const [loaded] = useState(load)
   const [history, setHistory] = useState({ past: [] as Definitions[], present: loaded.draft, future: [] as Definitions[] })
   const [saved, setSaved] = useState(loaded.saved)
@@ -97,7 +109,7 @@ export default function CompositionEditor() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved) || JSON.stringify(settings) !== JSON.stringify(savedWorkspace)
   function saveSettings() {
     try {
-      localStorage.setItem(storageKey, JSON.stringify({ draft, saved: draft, workspace: settings }))
+      saveWorkspace(storageKey, { draft, saved: draft, workspace: settings })
       setSaved(draft)
       setSavedWorkspace(settings)
       setMessage('Settings saved in this browser.')
@@ -142,7 +154,7 @@ export default function CompositionEditor() {
   }, [])
   useEffect(() => { if (connected) send({ type: 'atlas-drafts', drafts: draft, profile, freeAspect, framing, sizing }) }, [connected, draft, profile, freeAspect, framing, sizing])
   useEffect(() => {
-    try { localStorage.setItem(storageKey, JSON.stringify({ draft, saved, workspace: savedWorkspace })) }
+    try { saveWorkspace(storageKey, { draft, saved, workspace: savedWorkspace }) }
     catch { setMessage('Local draft storage is unavailable. Export the JSON to keep your work.') }
   }, [draft, saved, savedWorkspace])
 
@@ -293,6 +305,7 @@ export default function CompositionEditor() {
     <button className="composition-editor-toggle" type="button" onClick={() => setVisible(value => !value)}>{visible ? 'Hide editor' : 'Show editor'}</button>
     {visible && <aside className="composition-editor" aria-label="Composition Editor">
       <h1>Composition Editor</h1>
+      {modeControl}
       <output>{dirty ? 'Unsaved changes' : 'Saved'}</output>
       {message && <p role="status">{message}</p>}
       <label>Target <select value={editingDefaults ? 'default' : navigationPath(navigation)} onChange={event => {
@@ -377,11 +390,7 @@ export default function CompositionEditor() {
         <button disabled={!history.past.length} onClick={() => setHistory(current => ({ past: current.past.slice(0, -1), present: current.past.at(-1)!, future: [current.present, ...current.future] }))}>Undo</button>
         <button disabled={!history.future.length} onClick={() => setHistory(current => ({ past: [...current.past, current.present], present: current.future[0], future: current.future.slice(1) }))}>Redo</button>
         <button type="button" onClick={saveSettings}>Save Settings</button>
-        <button onClick={() => {
-          const url = URL.createObjectURL(new Blob([JSON.stringify(draft, null, 2) + '\n'], { type: 'application/json' }))
-          const link = document.createElement('a'); link.href = url; link.download = 'definitions.json'; link.click()
-          setTimeout(() => URL.revokeObjectURL(url), 1000)
-        }}>Export JSON</button>
+        <button onClick={() => exportComposition('definitions.json', draft)}>Export JSON</button>
       </div>
       <label>Import JSON <input type="file" accept=".json,application/json" onChange={async event => {
         const input = event.currentTarget, file = input.files?.[0]

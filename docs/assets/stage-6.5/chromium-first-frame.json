@@ -1,0 +1,62 @@
+[
+  {
+    "model": "strings/violin",
+    "profile": "legacy",
+    "ms": 1491
+  },
+  {
+    "model": "strings/violin",
+    "profile": "authored",
+    "ms": 1420
+  },
+  {
+    "model": "strings/violin",
+    "profile": "legacy",
+    "ms": 1434
+  },
+  {
+    "model": "strings/violin",
+    "profile": "authored",
+    "ms": 1541
+  },
+  {
+    "model": "strings/violin",
+    "profile": "legacy",
+    "ms": 1414
+  },
+  {
+    "model": "strings/violin",
+    "profile": "authored",
+    "ms": 1437
+  },
+  {
+    "model": "brass/trombone",
+    "profile": "legacy",
+    "ms": 2436
+  },
+  {
+    "model": "brass/trombone",
+    "profile": "authored",
+    "ms": 2313
+  },
+  {
+    "model": "brass/trombone",
+    "profile": "legacy",
+    "ms": 2350
+  },
+  {
+    "model": "brass/trombone",
+    "profile": "authored",
+    "ms": 2328
+  },
+  {
+    "model": "brass/trombone",
+    "profile": "legacy",
+    "ms": 2300
+  },
+  {
+    "model": "brass/trombone",
+    "profile": "authored",
+    "ms": 2298
+  }
+]

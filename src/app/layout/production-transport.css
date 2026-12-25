@@ -17,3 +17,8 @@
   .production-experience .atlas-transport .playback__progress { height: 44px; }
   .production-experience .atlas-transport .full-orchestra-lock { min-width: 44px; justify-content: center; }
 }
+
+
+.production-experience:has(.instrument-explore[data-demo-open='true']) .production-map-caption-slot .production-map-content {
+  visibility: hidden !important;
+}

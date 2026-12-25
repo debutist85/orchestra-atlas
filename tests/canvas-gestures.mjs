@@ -4,7 +4,7 @@ export async function verifyCanvasGestures(server) {
   const { createCanvasGestures } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/canvas-gestures.ts')
 
   const element = new EventTarget()
-  const pointer = (type, pointerId, x, y) => Object.assign(new Event(type), { pointerId, clientX: x, clientY: y })
+  const pointer = (type, pointerId, x, y) => Object.assign(new Event(type), { pointerId, clientX: x, clientY: y, button: 0 })
   const taps = []
   let clicks = 0
   let consume = false
@@ -18,6 +18,9 @@ export async function verifyCanvasGestures(server) {
   gesture([pointer('pointerdown', 1, 100, 100), pointer('pointerup', 1, 140, 100)])
   assert.equal(taps.length, 1, 'an orbit drag is not a tap')
   assert.equal(clicks, 1, 'nor does its trailing click count')
+
+  gesture([pointer('pointerdown', 1, 100, 100), pointer('pointermove', 1, 150, 100), pointer('pointerup', 1, 100, 100)])
+  assert.equal(clicks, 1, 'an orbit back to the starting point is still a drag')
 
   gesture([pointer('pointerdown', 1, 100, 100), pointer('pointerdown', 2, 200, 200), pointer('pointerup', 2, 200, 200), pointer('pointerup', 1, 100, 100)])
   assert.equal(taps.length, 1, 'a pinch never counts as a tap, even if neither finger moved')

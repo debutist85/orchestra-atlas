@@ -53,5 +53,14 @@ export async function verifyAnatomyStore(server) {
   store().returnToInstrument()
   assert.deepEqual(state(), { selectedPartId: null, selectedActionId: null, demonstrationOpen: false }, 'returnToInstrument clears everything')
 
+  for (const [part, technique] of [['hotspot-1', 'harmonics'], ['hotspot-2', 'pizzicato'], ['hotspot-3', 'arco']]) {
+    store().selectAnatomyPart(part)
+    store().selectAction(technique, 'violin', 'audio')
+    assert.equal(state().selectedPartId, part, 'the authored hotspot identity is retained')
+    assert.equal(state().selectedActionId, technique)
+    store().selectAnatomyPart(part)
+    store().selectAction(technique, 'viola', 'audio')
+    assert.equal(state().selectedActionId, null, 'the alias is scoped to the Violin')
+  }
   console.log('Passed anatomy-store selection, part-action validity, demonstration availability, and reset transitions.')
 }

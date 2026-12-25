@@ -21,3 +21,13 @@
 }
 .atlas-explore-back:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
 .atlas-explore-status { position: absolute; inset: 50% 0 auto; z-index: 6; text-align: center; pointer-events: none; }
+
+.atlas-miniature-return {
+  position: absolute;
+  z-index: 5;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.atlas-miniature-return:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.atlas-explore-recovery { pointer-events: auto; }

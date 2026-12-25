@@ -1,0 +1,106 @@
+import { Euler, Matrix4, Quaternion, Vector3, MathUtils, type Object3D } from 'three'
+import type { CameraPreset } from '../content/anatomy-camera'
+import type { InspectorLayout, InspectorOverview } from '../inspector-contract'
+import type { InstrumentStage } from '../scene/instrument-stage'
+import { fitOverview, framingFill, inspectorFrame, overviewVertices } from './overview-fit'
+import { inspectorCompositionFor, type InspectorProfile } from './definitions'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
+
+export function createInspectorOverview(stage: InstrumentStage, model: Object3D, id: OrchestraInstrument, initialCamera?: CameraPreset) {
+  const { camera } = stage
+  const started = import.meta.env.DEV ? performance.now() : 0
+  const basePosition = model.position.clone()
+  const baseRotation = model.quaternion.clone()
+  const direction = initialCamera
+    ? new Vector3(...initialCamera.position).sub(new Vector3(...initialCamera.target)).normalize()
+    : new Vector3(0, 0, 1)
+  if (direction.lengthSq() === 0) direction.z = 1
+  const basis = camera.clone()
+  basis.position.copy(direction)
+  basis.lookAt(0, 0, 0)
+  const inverse = basis.quaternion.clone().invert()
+  const points = overviewVertices(model, new Matrix4().makeRotationFromQuaternion(inverse))
+  const preparationMs = import.meta.env.DEV ? performance.now() - started : 0
+  let cameraPoints = points
+  let posedPoints: typeof points | undefined
+  const delta = new Quaternion()
+  const euler = new Euler()
+  const point = new Vector3()
+  let previousRotation: readonly number[] | undefined
+  let revision = 0
+
+  const profileFor = (layout: InspectorLayout): InspectorProfile => (import.meta.env.DEV ? layout.compositionPreview?.profile : undefined) ?? stage.orientation()
+  return {
+    profileFor,
+    resolve(layout: InspectorLayout, playback: number, safe: InspectorLayout['safeArea']) {
+      const { width, height } = stage.size()
+      if (!width || !height) return
+      const started = import.meta.env.DEV ? performance.now() : 0
+      const profile = profileFor(layout)
+      const composition = (import.meta.env.DEV ? layout.compositionPreview?.composition : undefined) ?? inspectorCompositionFor(id, profile)
+      const rotation = composition.model.rotation
+      if (!previousRotation || rotation.some((angle, axis) => angle !== previousRotation?.[axis])) {
+        euler.set(MathUtils.degToRad(rotation[0]), MathUtils.degToRad(rotation[1]), MathUtils.degToRad(rotation[2]), 'XYZ')
+        const pose = new Quaternion().setFromEuler(euler)
+        delta.copy(basis.quaternion).multiply(pose).multiply(inverse)
+        model.position.copy(basePosition).applyQuaternion(delta)
+        model.quaternion.copy(delta).multiply(baseRotation)
+        model.updateMatrixWorld(true)
+        cameraPoints = points
+        if (rotation.some(angle => angle !== 0)) {
+          cameraPoints = posedPoints ??= new Float32Array(points.length)
+          for (let i = 0; i < points.length; i += 3) {
+            point.fromArray(points, i).applyQuaternion(pose).toArray(cameraPoints, i)
+          }
+        }
+        previousRotation = rotation
+      }
+      const frame = inspectorFrame(width, height, safe, playback)
+      const focal = height / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)))
+      const fit = fitOverview(cameraPoints, frame, focal, camera.near, composition.model.scale)
+      if (!fit) return
+      const result: InspectorOverview = {
+        revision: ++revision, profile, composition, frame, bounds: fit.bounds, distance: fit.distance,
+        playback, width, height, ...(import.meta.env.DEV && { preparationMs, fitMs: performance.now() - started }),
+      }
+      return {
+        result, position: direction.clone().multiplyScalar(fit.distance),
+        shift: { x: width / 2 - fit.offset.x, y: height / 2 - fit.offset.y },
+      }
+    },
+    modelFromOrbit(current: InspectorOverview, zoomed: boolean) {
+      // Express the camera-relative pose in the authored overview basis.
+      const orbit = camera.quaternion.clone().invert().multiply(delta).multiply(basis.quaternion)
+      const angles = new Euler().setFromQuaternion(orbit, 'XYZ')
+      const degrees = (radians: number) => Math.round(MathUtils.radToDeg(radians) * 1000) / 1000
+      let scale = current.composition.model.scale
+      if (zoomed && points.length) {
+        const distance = stage.controls.getDistance()
+        const focal = current.height / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)))
+        let left = Infinity, bottom = Infinity, right = -Infinity, top = -Infinity
+        // This is a draft scale estimate. Reviewed overview fitting still
+        // checks the full geometry, and wheel events keep this pass bounded.
+        const stride = 3 * Math.max(1, Math.ceil(points.length / (3 * 12000)))
+        for (let i = 0; i < points.length; i += stride) {
+          point.fromArray(points, i).applyQuaternion(orbit)
+          const depth = Math.max(camera.near, distance - point.z)
+          const x = point.x * focal / depth, y = point.y * focal / depth
+          left = Math.min(left, x); right = Math.max(right, x)
+          bottom = Math.min(bottom, y); top = Math.max(top, y)
+        }
+        // The stored opening must fit. Native zoom can still crop the live view.
+        const fill = Math.max((right - left) / current.frame.width, (top - bottom) / current.frame.height) / framingFill
+        scale = Math.round(MathUtils.clamp(fill, .1, 1) * 1000) / 1000
+      }
+      return { rotation: [degrees(angles.x), degrees(angles.y), degrees(angles.z)] as const, scale }
+    },
+    transformPreset(preset: CameraPreset | undefined): CameraPreset | undefined {
+      if (!preset) return
+      return {
+        ...preset,
+        position: new Vector3(...preset.position).applyQuaternion(delta).toArray(),
+        target: new Vector3(...preset.target).applyQuaternion(delta).toArray(),
+      }
+    },
+  }
+}

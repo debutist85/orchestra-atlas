@@ -1,5 +1,5 @@
 import { compositionCamera } from '../art-direction/space'
-import { anchorPoint, rectUnion } from '../art-direction/typography'
+import { anchorPoint } from '../art-direction/typography'
 import type { Rect } from './composition'
 import { mapComposition } from './compositions'
 import type { MapFrame } from './framing'
@@ -42,83 +42,84 @@ export function overlaps(a: Rect, b: Rect) {
   return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
 }
 
-const clamp = (value: number, min: number, max: number) => Math.min(Math.max(min, max), Math.max(min, value))
+const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max))
+const gap = 4
+
+function placeIn(rect: Rect, area: Rect): Rect {
+  return { ...rect, x: clamp(rect.x, area.x, area.x + area.width - rect.width),
+    y: clamp(rect.y, area.y, area.y + area.height - rect.height) }
+}
+
+function captionBeside(caption: Rect, nodes: Rect, safe: Rect, clearance = gap) {
+  const fitted = placeIn(caption, safe)
+  if (!overlaps(fitted, nodes)) return fitted
+  const bottom = nodes.y + nodes.height + clearance, right = nodes.x + nodes.width + clearance
+  const slots = [
+    { ...safe, height: nodes.y - clearance - safe.y },
+    { ...safe, y: bottom, height: safe.y + safe.height - bottom },
+    { ...safe, width: nodes.x - clearance - safe.x },
+    { ...safe, x: right, width: safe.x + safe.width - right },
+  ]
+  let best: Rect | undefined
+  let distance = Infinity
+  for (const slot of slots) {
+    if (caption.width > slot.width + 1e-8 || caption.height > slot.height + 1e-8) continue
+    const candidate = placeIn(caption, slot)
+    const shift = Math.hypot(candidate.x - caption.x, candidate.y - caption.y)
+    if (shift < distance) {
+      best = candidate
+      distance = shift
+    }
+  }
+  return best
+}
+
+function leastOverlap(caption: Rect, nodes: Rect, safe: Rect) {
+  const preferred = placeIn(caption, safe)
+  const overlapArea = (rect: Rect) =>
+    Math.max(0, Math.min(rect.x + rect.width, nodes.x + nodes.width) - Math.max(rect.x, nodes.x)) *
+    Math.max(0, Math.min(rect.y + rect.height, nodes.y + nodes.height) - Math.max(rect.y, nodes.y))
+  let best = preferred
+  let area = overlapArea(best)
+  let distance = Math.hypot(best.x - caption.x, best.y - caption.y)
+  for (const x of [safe.x, preferred.x, safe.x + safe.width - caption.width]) {
+    for (const y of [safe.y, preferred.y, safe.y + safe.height - caption.height]) {
+      const candidate = { ...caption, x, y }
+      const next = overlapArea(candidate)
+      const shift = Math.hypot(x - caption.x, y - caption.y)
+      if (next < area || (next === area && shift < distance)) {
+        best = candidate
+        area = next
+        distance = shift
+      }
+    }
+  }
+  return best
+}
 
 export function fitProtectedComposition(frame: MapFrame) {
   if (!frame.captionSize) return
+  frame.captionOffset = undefined
+  frame.fitConstraint = undefined
   const [x, y, z] = frame.position
-  const { depth } = frame.selected
   const { safe } = frame
-  if (frame.captionSize.width >= safe.width || frame.captionSize.height >= safe.height) {
-    frame.fitConstraint = 'Caption exceeds the safe area at its readable size'
-    return
+  const { nodes, caption } = protectedRects(frame, { x, y, z })
+  if (!caption) return
+  const fits = caption.width <= safe.width && caption.height <= safe.height
+  const overlap = overlaps(nodes, caption)
+  const authoredFits = inside(caption, safe) && !overlap
+  const resolved = !fits ? undefined : authoredFits ? caption
+    : captionBeside(caption, nodes, safe) ?? captionBeside(caption, nodes, safe, 0)
+  const destination = resolved || (fits ? leastOverlap(caption, nodes, safe) : placeIn(caption, safe))
+  const valid = Boolean(resolved) && inside(nodes, safe)
+  const reason = !fits ? 'Caption exceeds the safe area at its readable size'
+    : !resolved ? 'Safe area cannot separate the caption from the active nodes'
+    : !valid ? 'Active nodes exceed safe framing'
+    : destination === caption ? 'Authored composition fits'
+    : overlap ? 'Caption avoids active nodes' : 'Caption fits safe frame'
+  if (destination.x !== caption.x || destination.y !== caption.y) {
+    frame.captionOffset = { x: destination.x - caption.x, y: destination.y - caption.y }
   }
-  const centerX = frame.viewport.width / 2, centerY = frame.viewport.height / 2
-  const projectedCaption = contentProjection(frame, { x, y, z })
-  const { nodes: authoredNodes, caption: authoredCaption } = protectedRects(frame, { x, y, z }, projectedCaption)
-  if (!authoredCaption) return
-  const atScale = (factor: number) => {
-    const nodes = {
-      x: centerX + (authoredNodes.x - centerX) * factor,
-      y: centerY + (authoredNodes.y - centerY) * factor,
-      width: authoredNodes.width * factor,
-      height: authoredNodes.height * factor,
-    }
-    const caption = {
-      ...authoredCaption,
-      x: authoredCaption.x + (projectedCaption.x - centerX) * (factor - 1),
-      y: authoredCaption.y + (projectedCaption.y - centerY) * (factor - 1),
-    }
-    return { nodes, caption, bounds: rectUnion([nodes, caption]) }
-  }
-  let factor = 1
-  let layout = atScale(factor)
-  if (inside(layout.bounds, safe) && !overlaps(layout.nodes, layout.caption)) return
-
-  if (layout.bounds.width > safe.width || layout.bounds.height > safe.height) {
-    // At zero scale the node bounds collapse into the caption anchor. The
-    // envelope grows convexly from there, so bisection finds the largest fit.
-    let low = 0, high = 1
-    for (let step = 0; step < 20; step++) {
-      const probe = (low + high) / 2
-      const { bounds } = atScale(probe)
-      if (bounds.width <= safe.width && bounds.height <= safe.height) low = probe
-      else high = probe
-    }
-    factor = Math.max(low, 1e-6)
-    layout = atScale(factor)
-  }
-
-  if (overlaps(layout.nodes, layout.caption)) {
-    // Keep authored anchoring when it can separate the two boxes. Where it
-    // cannot, choose the closest adjacent slot at the largest usable scale.
-    const nodes = authoredNodes, caption = authoredCaption
-    const gap = 4
-    const vertical = Math.min(1, (safe.height - caption.height - gap) / nodes.height, safe.width / nodes.width)
-    const horizontal = Math.min(1, (safe.width - caption.width - gap) / nodes.width, safe.height / nodes.height)
-    if (Math.max(vertical, horizontal) <= 0) {
-      frame.fitConstraint = 'Safe area cannot separate the caption from the active nodes'
-      return
-    }
-    const useVertical = vertical >= horizontal
-    factor = Math.max(1e-6, useVertical ? vertical : horizontal)
-    layout = atScale(factor)
-    const { nodes: n, caption: c } = layout
-    const before = useVertical ? c.y + c.height / 2 < n.y + n.height / 2 : c.x + c.width / 2 < n.x + n.width / 2
-    const dx = useVertical
-      ? clamp(c.x, n.x + n.width - safe.width, n.x + safe.width - c.width) - c.x
-      : before ? n.x - c.width - gap - c.x : n.x + n.width + gap - c.x
-    const dy = useVertical
-      ? before ? n.y - c.height - gap - c.y : n.y + n.height + gap - c.y
-      : clamp(c.y, n.y + n.height - safe.height, n.y + safe.height - c.height) - c.y
-    frame.captionOffset = { x: dx, y: dy }
-    layout.bounds = rectUnion([n, { ...c, x: c.x + dx, y: c.y + dy }])
-  }
-
-  const scale = compositionCamera(frame.viewport, frame.renderFov, { x, y, z }, depth).scale * factor
-  const { bounds } = layout
-  const dx = clamp(0, safe.x - bounds.x, safe.x + safe.width - bounds.x - bounds.width)
-  const dy = clamp(0, safe.y - bounds.y, safe.y + safe.height - bounds.y - bounds.height)
-  frame.position = [x - dx / scale, y + dy / scale, depth + (z - depth) / factor]
-  frame.center = [frame.position[0], frame.position[1], depth]
+  if (!valid) frame.fitConstraint = reason
+  if (import.meta.env.DEV) frame.adaptiveFraming = { preferred: caption, resolved: destination, nodes, reason, valid }
 }

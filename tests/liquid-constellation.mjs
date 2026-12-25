@@ -89,6 +89,16 @@ try {
   focus.setX(0, 1)
   orbs.update(0, { ...state, emphasis: -1 }, false, empty)
   assert.ok(light.getX(0) < base, 'unrelated nodes dim')
+  const dimmedBrightness = light.getX(0)
+  const suppressed = new Map(nodes.map(node => [node.id, 0]))
+  const dimmed = { ...state, emphasis: -1, opacity: .43 }
+  const overview = { level: 'orchestra' }
+  orbs.update(0, dimmed, false, empty, overview, false, undefined, .33, suppressed, .62)
+  assert.ok(light.getX(0) > base * .6 && light.getX(0) < base, 'Miniature context restores most of the fill brightness')
+  assert.ok(Math.abs(light.getW(0) - .62) < 1e-6, 'Miniature context independently reveals suppressed nodes')
+  orbs.update(0, dimmed, false, empty, overview, false, undefined, .33, suppressed)
+  assert.equal(light.getX(0), dimmedBrightness, 'Returning restores normal navigation dimming')
+  assert.equal(light.getW(0), 0, 'Returning restores node suppression')
   orbs.update(0, { ...state, opacity: 0 }, false, empty)
   assert.equal(light.getW(0), 0, 'reveal opacity applies to both passes')
   orbs.update(1, state, true, music)

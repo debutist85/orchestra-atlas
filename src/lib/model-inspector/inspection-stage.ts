@@ -64,12 +64,13 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
   const settleListeners = new Set<() => void>()
   let disposed = false
   let preparing = true
+  let paused = false
   let frame = 0
   let looping = false
   let forceRender = true
   let settlePending = false
   const tick = () => {
-    if (disposed || preparing) { looping = false; return }
+    if (disposed || preparing || paused) { looping = false; return }
     const moved = controls.update()
     if (moved || forceRender) {
       forceRender = false
@@ -92,7 +93,7 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
     frame = requestAnimationFrame(tick)
   }
   const wake = () => {
-    if (disposed || looping) return
+    if (disposed || looping || paused) return
     looping = true
     frame = requestAnimationFrame(tick)
   }
@@ -130,6 +131,7 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
     // Matches the canvas and camera aspect to the host; false while the
     // host has no size yet (nothing to frame against).
     resize() {
+      if (paused) return false
       const width = host.clientWidth, height = host.clientHeight
       measured = true
       if (!width || !height) {
@@ -149,6 +151,14 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
     },
     beginPreparation() { preparing = true },
     finishPreparation() { preparing = false; requestRender() },
+    setPaused(value: boolean) {
+      if (paused === value) return
+      paused = value
+      if (paused) {
+        cancelAnimationFrame(frame)
+        looping = false
+      } else requestRender()
+    },
     requestRender,
     // After each rendered frame / once after the camera has come to rest.
     onRender: listen(renderListeners),

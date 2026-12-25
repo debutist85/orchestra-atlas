@@ -105,6 +105,13 @@ const instrumentSources: Partial<Record<OrchestraInstrument, Record<string, Part
   },
 }
 
+// These authored Violin hotspots identify the same parts as the older GLB anchors.
+const violinTechniqueParts: Partial<Record<string, string>> = {
+  'hotspot-1': 'Anchor_Fingerboard',
+  'hotspot-2': 'Anchor_Bridge',
+  'hotspot-3': 'Anchor_Bow',
+}
+
 export type PartAction = { kind: 'technique'; id: string; title: string; technique: Technique; media: readonly ActionMedia[] }
 
 export type Demonstration = { id: string; type: ActionMedia; title: string; src: string; poster?: string }
@@ -116,7 +123,9 @@ export function partActions(
   partId: string,
   config: Partial<Record<OrchestraInstrument, InstrumentPartActions>> = instrumentPartActions,
 ): PartAction[] {
-  const configured = config[instrumentId]?.[partId] ?? {}
+  const parts = config[instrumentId]
+  const alias = instrumentId === 'violin' ? violinTechniqueParts[partId] : undefined
+  const configured = parts?.[partId] ?? (alias ? parts?.[alias] : undefined) ?? {}
   return Object.entries(configured).flatMap(([techniqueId, media]) => {
     const technique = techniques[techniqueId]
     return technique ? [{ kind: 'technique' as const, id: technique.id, title: technique.title, technique, media }] : []

@@ -1,8 +1,5 @@
 import { lazy, Suspense } from 'react'
 import ProductionMap from '../modules/orchestra-map'
-import { useExperienceStore } from './routing/experience-store'
-import { canExplore, instrumentExperience } from '../modules/instrument-inspector/content/explorable-instruments'
-import type { MapExploration } from '../modules/orchestra-map'
 import { isActivityReview, isLiquidOrbPreview, isStylePreview } from './entry-mode'
 
 const ProductionExperience = lazy(() => import('./ProductionExperience').then(module => ({ default: module.ProductionExperience })))
@@ -26,19 +23,7 @@ const ActivityReview = import.meta.env.DEV
 const CompositionEditor = import.meta.env.DEV ? lazy(() => import('../dev/composition-editor/CompositionEditor')) : null
 const CompositionPreview = import.meta.env.DEV ? lazy(() => import('../dev/composition-editor/CompositionPreview')) : null
 
-const ExploreScreen = lazy(() => import('./transitions/ExploreScreen'))
-
-const mapExploration: MapExploration = {
-  available: canExplore,
-  request: () => { useExperienceStore.getState().enterExplore() },
-  render(selection) {
-    const experience = instrumentExperience(selection)
-    return experience && <Suspense fallback={null}>
-      <ExploreScreen key={experience.instrumentId} experience={experience} animated />
-    </Suspense>
-  },
-  settled: () => useExperienceStore.getState().setExploreSettled(true),
-}
+const InspectorCompositionPreview = import.meta.env.DEV ? lazy(() => import('../dev/composition-editor/InspectorCompositionPreview')) : null
 
 export function App() {
   if (import.meta.env.DEV) {
@@ -47,6 +32,7 @@ export function App() {
     if (query.has('audio-engine') && AudioLab) return <Suspense fallback={null}><AudioLab /></Suspense>
     if (query.has('standalone-map')) return <ProductionMap />
     if (query.has('composition-editor') && CompositionEditor) return <Suspense fallback={null}><CompositionEditor /></Suspense>
+    if (query.has('inspector-composition-preview') && InspectorCompositionPreview) return <Suspense fallback={null}><InspectorCompositionPreview /></Suspense>
     if (query.has('composition-preview') && CompositionPreview) return <Suspense fallback={null}><CompositionPreview /></Suspense>
   }
   if (isActivityReview() && ActivityReview) {
@@ -58,5 +44,5 @@ export function App() {
   if (isStylePreview() && StylePreview) {
     return <Suspense fallback={<p role="status">Loading style preview</p>}><StylePreview /></Suspense>
   }
-  return <Suspense fallback={null}><ProductionExperience exploration={mapExploration} /></Suspense>
+  return <Suspense fallback={null}><ProductionExperience /></Suspense>
 }

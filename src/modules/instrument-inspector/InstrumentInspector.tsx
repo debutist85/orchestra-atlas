@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 
 import { InstrumentExplore } from './InstrumentExplore'
+import { anatomyDescription, anatomyLabel } from './content/instrument-anatomy'
 import { instrumentExperienceFor } from './content/explorable-instruments'
 import type { InstrumentInspectorProps } from './inspector-contract'
 import { createInspectorSession, InspectorSessionContext } from './inspector-session'
@@ -8,20 +9,22 @@ import { createInspectorSession, InspectorSessionContext } from './inspector-ses
 const defaultLayout = {}
 
 function InstrumentSession({
-  ref, instrumentId, layout = defaultLayout, presented = true, allowZoom,
-  onStatus, onFirstFrame, onSelection, onMediaIntent, retry,
+  ref, instrumentId, layout = defaultLayout, presented = true, exiting = false, allowZoom, externalPresentation, onViewSettled, onOverviewSettled,
+  onStatus, onFirstFrame, onSelection, onMediaIntent, onEmptyCanvasClick, retry,
 }: InstrumentInspectorProps & { retry: () => void }) {
   const experience = instrumentExperienceFor(instrumentId)
   const callbacks = useRef({ onStatus, onFirstFrame, onSelection, onMediaIntent })
-  const [session] = useState(() => createInspectorSession(layout, presented))
+  const [session] = useState(() => createInspectorSession(layout, presented, exiting))
   const { anatomyStore, layoutStore } = session
   useLayoutEffect(() => {
     callbacks.current = { onStatus, onFirstFrame, onSelection, onMediaIntent }
     session.setMediaListener(onMediaIntent)
-  }, [onStatus, onFirstFrame, onSelection, onMediaIntent, session])
+    session.setSettledListener(onViewSettled)
+    session.setOverviewListener(onOverviewSettled)
+  }, [onStatus, onFirstFrame, onSelection, onMediaIntent, onViewSettled, onOverviewSettled, session])
   useLayoutEffect(() => {
-    layoutStore.setState({ ...layout, exploreSettled: presented }, true)
-  }, [layout, layoutStore, presented])
+    layoutStore.setState({ ...layout, exploreSettled: presented, exiting }, true)
+  }, [exiting, layout, layoutStore, presented])
   const announced = useRef(false)
   useLayoutEffect(() => {
     if (announced.current) return
@@ -47,14 +50,32 @@ function InstrumentSession({
       return true
     },
     retry,
+    resetOverview() {
+      const anatomy = anatomyStore.getState()
+      if (anatomy.selectedPartId) anatomy.returnToInstrument()
+      session.resetOverview()
+    },
+    openPerformance() {
+      if (!experience?.performance) return
+      const anatomy = anatomyStore.getState()
+      if (anatomy.selectedPartId) anatomy.returnToInstrument()
+      anatomy.openPerformance()
+    },
+    getPartInformation() {
+      const id = anatomyStore.getState().selectedPartId
+      if (!id) return
+      const hotspot = session.hotspotStore.getState().hotspots.find(item => item.id === id)
+      const title = hotspot?.title || anatomyLabel(id)
+      if (title) return { title, description: hotspot?.description ?? anatomyDescription(id) ?? '' }
+    },
     getGeometry: () => ({
       ...session.getGeometry(),
       selectedPartId: anatomyStore.getState().selectedPartId,
     }),
-  }), [anatomyStore, retry, session])
+  }), [anatomyStore, experience, retry, session])
 
   return experience && <InspectorSessionContext.Provider value={session}>
-    <InstrumentExplore experience={experience} layout={layout} allowZoom={allowZoom} onModelReady={ready} onModelError={fail} />
+    <InstrumentExplore experience={experience} layout={layout} allowZoom={allowZoom} externalPresentation={externalPresentation} onEmptyCanvasClick={onEmptyCanvasClick} onModelReady={ready} onModelError={fail} />
   </InspectorSessionContext.Provider>
 }
 

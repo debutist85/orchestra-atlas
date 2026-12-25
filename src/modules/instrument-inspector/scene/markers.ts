@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 
+import type { CssPixelRect } from '../../../domain/orchestra'
 import type { Hotspot } from '../content/hotspots'
 import { anatomyLabel, anatomyPositionCorrection, isAnchorIntentionallyHidden } from '../content/instrument-anatomy'
 import { collectAnchors } from './instrument-model-resource'
@@ -18,6 +19,7 @@ export function createMarkers(camera: THREE.Camera) {
   let hotspotMarkers: Marker[] = []
   const hotspotObjects = new Map<string, THREE.Object3D>()
   const all = () => [...anchors, ...hotspotMarkers]
+  const targetHalfSize = 22
   const visibility = createPointVisibility(camera)
   const worldPosition = new THREE.Vector3()
 
@@ -67,19 +69,30 @@ export function createMarkers(camera: THREE.Camera) {
       })
       visibility.setPoints(all())
     },
+    invalidate: () => visibility.setPoints(all()),
     refreshOcclusion: visibility.refresh,
     // Positions each marker's DOM button over its projected point.
-    write(elements: Map<string, HTMLElement>, viewport: { width: number; height: number }) {
+    write(elements: Map<string, HTMLElement>, viewport: { width: number; height: number }, exclusion?: CssPixelRect | null) {
       for (const { id, object } of all()) {
         const element = elements.get(id)
         if (!element) continue
         // visibility (not unmounting) keeps the button out of the tab order
         // and accessibility tree while hidden behind the instrument.
-        if (!visibility.isVisible(id)) { element.style.visibility = 'hidden'; continue }
+        if (!visibility.isVisible(id)) {
+          if (element.inert) element.inert = false
+          element.removeAttribute('data-presentation-excluded')
+          element.style.visibility = 'hidden'
+          continue
+        }
         object.getWorldPosition(worldPosition)
         const { x, y } = projectToScreen(worldPosition, camera, viewport)
         element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translate(-50%, -50%)`
-        element.style.visibility = 'visible'
+        const excluded = Boolean(exclusion && x + targetHalfSize > exclusion.left
+          && y + targetHalfSize > exclusion.top && x - targetHalfSize < exclusion.left + exclusion.width
+          && y - targetHalfSize < exclusion.top + exclusion.height)
+        if (element.inert !== excluded) element.inert = excluded
+        element.toggleAttribute('data-presentation-excluded', excluded)
+        element.style.visibility = excluded ? 'hidden' : 'visible'
       }
     },
   }

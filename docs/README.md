@@ -17,6 +17,9 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 | [Stage 4.5 repository organization](modular-architecture-stage-4.5.md) | Source ownership, migration map, and verification |
 | [Stage 5 implementation](modular-architecture-stage-5.md) | Standalone Inspector, projected geometry and shell media policy |
 | [Stage 5.5 consolidation](modular-architecture-stage-5.5.md) | R2 inventory, copy results and cutover prerequisites |
+| [Stage 6 implementation](modular-architecture-stage-6.md) | Persistent caption, information overlay, adaptive Explore placement and browser verification |
+| [Stage 6.5 implementation](modular-architecture-stage-6.5.md) | Centered Inspector framing, independent compositions, editor and verification |
+| [Stage 6.5.1 implementation](modular-architecture-stage-6.5.1.md) | Caption-only adaptive map framing, diagnostics and resize validation |
 | [styling.md](styling.md) | Styling ownership, design tokens, and migration rules |
 | [agent-workflow.md](agent-workflow.md) | How humans and agents collaborate |
 | [instrument-model-exports.md](instrument-model-exports.md) | Blender instrument pack export workflow and validation limits |

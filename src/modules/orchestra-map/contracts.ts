@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { CssPixelRect, NavigationState } from '../../domain/orchestra'
 import type { OrchestraScene } from './rendering/OrchestraScene'
+import type { InstrumentCaptionView } from '../../components/instrument-caption/InstrumentCaption'
 import type { Insets } from './composition/composition'
 
 export type InstrumentSelection = Extract<NavigationState, { level: 'instrument' }>
@@ -20,17 +21,27 @@ export type MapLayout = {
   safeArea: CssPixelRect
   ensemble: CssPixelRect
   playback: CssPixelRect
-  captionAnchor?: { x: number; y: number }
+  captionAnchor?: { x: number; y: number; alignX: number; alignY: number }
+}
+
+export type MapInspection = {
+  selection: InstrumentSelection
+  ready: () => void
+  failed: () => void
 }
 
 export type MapExploration = {
   available: (selection: InstrumentSelection) => boolean
   request: (selection: InstrumentSelection) => void
-  render?: (selection: InstrumentSelection) => ReactNode
+  render?: (inspection: MapInspection) => ReactNode
+  placeCaption?: () => void
   settled?: () => void
 }
 
+export type MapCaptionSlot = { host: HTMLElement; view: InstrumentCaptionView; selection: NavigationState }
+
 export type MapMountOptions = {
+  onCaption?: (slot: MapCaptionSlot | undefined) => void
   connectRoute?: (view: ProductionRouteView) => () => void
   exploration?: MapExploration
   activitySource?: MapActivitySource

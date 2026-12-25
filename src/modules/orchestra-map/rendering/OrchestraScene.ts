@@ -129,6 +129,7 @@ export class OrchestraScene {
   #mapCadencePose?: { position: THREE.Vector3; rotation: THREE.Quaternion }
   #mapCadenceAutoReset = true
   #mapArtwork?: (frame: MapFrame, position: Readonly<THREE.Vector3>, travelProgress: number) => void
+  #onContextualMapLayout?: (frame: MapFrame) => void
   #mapDebug?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
   readonly #mapGroupBounds = new Map<string, { nodes: NonNullable<ReturnType<typeof groupBounds>>; glow: NonNullable<ReturnType<typeof groupBounds>> }>()
   #renderWidth = 0
@@ -164,6 +165,7 @@ export class OrchestraScene {
   #experienceCameraTimeline: gsap.core.Timeline | undefined
   #conductorPresence: gsap.core.Tween | undefined
   #experienceOverview = false
+  #miniatureContextOpacity = 0
   // Ghost twins' visibility for the Explore miniature: eased 1 → 0 as the
   // map shrinks into it and back as it returns, on the same timeline as the
   // camera, instead of switching off in one frame.
@@ -898,7 +900,10 @@ export class OrchestraScene {
       return
     }
     this.#applyResizedFocus(width, height)
-    this.#renderScene(true)
+    // Commit the final opacity to the instance buffers before the miniature
+    // sleeps. The last tween update may have queued a frame that was canceled.
+    if (!this.#active && this.#experienceOverview) this.#animateFrame(performance.now(), true)
+    else this.#renderScene(true)
   }
 
   #applyResizedFocus(width: number, height: number) {
@@ -1069,6 +1074,13 @@ export class OrchestraScene {
   overviewBounds(viewport: { width: number; height: number }) {
     return projectedNodeBounds(this.#positions, { level: 'orchestra' }, viewport,
       this.#camera.fov, this.#config.camera.desktopOccupancy)
+  }
+
+  // Presentation only. Picking and navigation still use the original suppression.
+  setMiniatureContextOpacity(opacity: number) {
+    if (this.#miniatureContextOpacity === opacity) return
+    this.#miniatureContextOpacity = opacity
+    this.#scheduleFrame()
   }
 
   // Explore mode is a visual overview only. The semantic navigation and its
@@ -1474,6 +1486,10 @@ export class OrchestraScene {
     this.#scheduleFrame()
   }
 
+  setContextualMapLayout(notify: (frame: MapFrame) => void) {
+    this.#onContextualMapLayout = notify
+  }
+
   setMapArtwork(draw: (frame: MapFrame, position: Readonly<THREE.Vector3>, travelProgress: number) => void) {
     this.#mapArtwork = draw
     if (this.#mapFrame) draw(this.#mapFrame, this.#camera.position, this.#travelProgress)
@@ -1577,6 +1593,7 @@ export class OrchestraScene {
           if (frame.protectedFit) fitProtectedComposition(frame)
         }
         this.#mapFrame = frame
+        if (this.#experienceOverview) this.#onContextualMapLayout?.(frame)
         this.#camera.fov = frame.renderFov
         this.#camera.updateProjectionMatrix()
         return { position: new THREE.Vector3(...frame.position), center: new THREE.Vector3(...frame.center) }
@@ -2369,7 +2386,7 @@ export class OrchestraScene {
       const family = sectionFamily(id)
       const rootHighlighted = this.#navigation.level === 'orchestra' && !!family
         && (idleHighlightFamily === family || [...this.#hoveredSections].some(section => sectionFamily(section) === family))
-      stateChanging = (this.#liquidNodes.get(id)?.update(delta, state, reducedMotion, this.#audibleActivity, this.#navigation, rootHighlighted, wavingInstrument ?? undefined, this.#composition?.settings.inactiveOpacity, opacity) ?? false) || stateChanging
+      stateChanging = (this.#liquidNodes.get(id)?.update(delta, state, reducedMotion, this.#audibleActivity, this.#navigation, rootHighlighted, wavingInstrument ?? undefined, this.#composition?.settings.inactiveOpacity, opacity, this.#miniatureContextOpacity) ?? false) || stateChanging
       if (legacyIdleEnabled) this.#sectionMaterials.get(id)?.setTime(this.#materialTime, amount)
       const ghosts = this.#ghosts.get(id)
       if (ghosts) {
@@ -2406,7 +2423,7 @@ export class OrchestraScene {
         audioHighlight.update(reducedMotion ? 0 : 1)
       }
     }
-    this.#renderScene(false)
+    this.#renderScene(!this.#active && this.#experienceOverview)
 
     if (navigationTick && this.#travelProgress < 1) return
     if (stateChanging || this.#pointerDirty || this.#canAnimateMaterial() || (this.#activityPlaying && !reducedMotion)) this.#scheduleFrame()

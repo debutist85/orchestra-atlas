@@ -1,0 +1,402 @@
+[
+  {
+    "id": "violin",
+    "width": 1440,
+    "height": 900,
+    "preparationMs": 2.6000000000931323,
+    "fitMs": 5.900000000139698,
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "occupancy": [
+      29,
+      94
+    ]
+  },
+  {
+    "id": "violin",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 2.300000000046566,
+    "fitMs": 7.400000000139698,
+    "rot": [
+      0,
+      0,
+      3
+    ],
+    "occupancy": [
+      92,
+      86
+    ]
+  },
+  {
+    "id": "contrabass",
+    "width": 1440,
+    "height": 900,
+    "preparationMs": 0.6999999999534339,
+    "fitMs": 3.1000000000931323,
+    "rot": [
+      0,
+      0,
+      -8
+    ],
+    "occupancy": [
+      24,
+      94
+    ]
+  },
+  {
+    "id": "contrabass",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 0.8000000000465661,
+    "fitMs": 2.9000000001396984,
+    "rot": [
+      0,
+      0,
+      7
+    ],
+    "occupancy": [
+      75,
+      94
+    ]
+  },
+  {
+    "id": "clarinet",
+    "width": 1440,
+    "height": 900,
+    "preparationMs": 0.6999999999534339,
+    "fitMs": 3.699999999953434,
+    "rot": [
+      0,
+      0,
+      -9
+    ],
+    "occupancy": [
+      31,
+      94
+    ]
+  },
+  {
+    "id": "clarinet",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 0.6999999999534339,
+    "fitMs": 3.4000000001396984,
+    "rot": [
+      0,
+      0,
+      14
+    ],
+    "occupancy": [
+      28,
+      94
+    ]
+  },
+  {
+    "id": "flute",
+    "width": 1440,
+    "height": 900,
+    "preparationMs": 5.399999999906868,
+    "fitMs": 10.599999999860302,
+    "rot": [
+      0,
+      0,
+      23
+    ],
+    "occupancy": [
+      91,
+      27
+    ]
+  },
+  {
+    "id": "flute",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 5.600000000093132,
+    "fitMs": 15.899999999906868,
+    "rot": [
+      0,
+      0,
+      -42
+    ],
+    "occupancy": [
+      64,
+      94
+    ]
+  },
+  {
+    "id": "bassoon",
+    "width": 1440,
+    "height": 900,
+    "preparationMs": 0.6999999999534339,
+    "fitMs": 3.699999999953434,
+    "rot": [
+      0,
+      0,
+      -8
+    ],
+    "occupancy": [
+      37,
+      94
+    ]
+  },
+  {
+    "id": "bassoon",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 0.6000000000931323,
+    "fitMs": 3.1000000000931323,
+    "rot": [
+      0,
+      0,
+      16
+    ],
+    "occupancy": [
+      42,
+      94
+    ]
+  },
+  {
+    "id": "trombone",
+    "width": 1440,
+    "height": 900,
+    "preparationMs": 1.8000000000465661,
+    "fitMs": 6.099999999860302,
+    "rot": [
+      0,
+      0,
+      24
+    ],
+    "occupancy": [
+      93,
+      40
+    ]
+  },
+  {
+    "id": "trombone",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 1.8000000000465661,
+    "fitMs": 6.100000000093132,
+    "rot": [
+      0,
+      0,
+      -42
+    ],
+    "occupancy": [
+      72,
+      94
+    ]
+  },
+  {
+    "id": "horn",
+    "width": 1440,
+    "height": 900,
+    "preparationMs": 2,
+    "fitMs": 2.7999999998137355,
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "occupancy": [
+      87,
+      84
+    ]
+  },
+  {
+    "id": "horn",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 2,
+    "fitMs": 5.899999999906868,
+    "rot": [
+      0,
+      0,
+      8
+    ],
+    "occupancy": [
+      94,
+      29
+    ]
+  },
+  {
+    "id": "timpani",
+    "width": 1440,
+    "height": 900,
+    "preparationMs": 0.6999999999534339,
+    "fitMs": 2.5999999998603016,
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "occupancy": [
+      42,
+      94
+    ]
+  },
+  {
+    "id": "timpani",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 0.7000000001862645,
+    "fitMs": 2.6000000000931323,
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "occupancy": [
+      94,
+      64
+    ]
+  },
+  {
+    "id": "harp",
+    "width": 1440,
+    "height": 900,
+    "preparationMs": 1.8000000000465661,
+    "fitMs": 4.599999999860302,
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "occupancy": [
+      27,
+      94
+    ]
+  },
+  {
+    "id": "harp",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 1.6999999999534339,
+    "fitMs": 4.7999999998137355,
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "occupancy": [
+      92,
+      94
+    ]
+  },
+  {
+    "id": "piano",
+    "width": 1440,
+    "height": 900,
+    "preparationMs": 2.3999999999068677,
+    "fitMs": 5.900000000139698,
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "occupancy": [
+      47,
+      94
+    ]
+  },
+  {
+    "id": "piano",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 2.300000000046566,
+    "fitMs": 5.099999999860302,
+    "rot": [
+      0,
+      0,
+      0
+    ],
+    "occupancy": [
+      94,
+      50
+    ]
+  },
+  {
+    "id": "trombone",
+    "width": 1024,
+    "height": 768,
+    "preparationMs": 1.8000000000465661,
+    "fitMs": 2.199999999953434,
+    "rot": [
+      0,
+      0,
+      24
+    ],
+    "occupancy": [
+      93,
+      34
+    ]
+  },
+  {
+    "id": "trombone",
+    "width": 844,
+    "height": 390,
+    "preparationMs": 1.8000000000465661,
+    "fitMs": 2.3999999999068677,
+    "rot": [
+      0,
+      0,
+      24
+    ],
+    "occupancy": [
+      93,
+      61
+    ]
+  },
+  {
+    "id": "trombone",
+    "width": 390,
+    "height": 844,
+    "preparationMs": 1.8000000000465661,
+    "fitMs": 2.800000000046566,
+    "rot": [
+      0,
+      0,
+      -42
+    ],
+    "occupancy": [
+      72,
+      94
+    ]
+  },
+  {
+    "id": "trombone",
+    "width": 390,
+    "height": 740,
+    "preparationMs": 1.8000000000465661,
+    "fitMs": 2.1000000000931323,
+    "rot": [
+      0,
+      0,
+      -42
+    ],
+    "occupancy": [
+      63,
+      94
+    ]
+  },
+  {
+    "id": "trombone",
+    "width": 320,
+    "height": 568,
+    "preparationMs": 1.8000000000465661,
+    "fitMs": 2.1000000000931323,
+    "rot": [
+      0,
+      0,
+      -42
+    ],
+    "occupancy": [
+      57,
+      94
+    ]
+  }
+]

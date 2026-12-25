@@ -4,3 +4,5 @@ export type { MapActivitySource, MapExploration, MapLayout, MapMountOptions, Pro
 export { createEnsembleController, type EnsembleController, type EnsembleSnapshot } from './ensemble/ensemble'
 export { createMapActivitySource } from './activity-visualization/activity-source'
 export { PersonalEnsemble } from './ensemble/PersonalEnsemble'
+
+export type { MapCaptionSlot } from './contracts'
