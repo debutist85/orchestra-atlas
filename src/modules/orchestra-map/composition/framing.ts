@@ -48,8 +48,8 @@ export function frameMap(
       insets: { left: 0, right: 0, top: 0, bottom: 0 },
     }, camera)
     // A compact frame can use smaller side reservations while keeping room for
-    // a touch target and padding. Wider and taller frames use the existing size.
-    const ensembleMinWidth = Math.min(compositionDefaults.ensembleMinWidth, Math.max(60, frameHeight * .22))
+    // a touch target and padding. Wider and taller frames use the shared panel minimum.
+    const ensembleMinWidth = Math.min(compositionDefaults.ensembleMinWidth, Math.max(54, frameHeight * .165))
     const settings = { ...compositionDefaults, ensembleMinWidth }
     return compositionRects(virtual.width, frameHeight, {
       settings, portrait, reserved: true, ensembleExtent,

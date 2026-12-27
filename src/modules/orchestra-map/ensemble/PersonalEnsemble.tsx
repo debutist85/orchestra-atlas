@@ -20,14 +20,17 @@ export function PersonalEnsemble({ entries, exiting, onExplore, style }: {
   onExplore: (group: GroupReference) => void
   style?: CSSProperties
 }) {
+  const departing = exiting.filter(({ group }) => !entries.some(({ group: active }) =>
+    active.familyId === group.familyId &&
+    (active.level === 'family' || group.level === 'family' || active.instrumentId === group.instrumentId)))
   return (
     <aside className="atlas-ensemble" style={style} aria-label="Personal ensemble">
       <ul className="atlas-ensemble-list">
-        {[...entries, ...exiting].map(({ group, muted }, index) => {
+        {[...entries, ...departing].map(({ group }, index) => {
           const closing = index >= entries.length
           const name = groupName(group)
           return (
-            <li key={navigationPath(group)} data-muted={muted} data-exiting={closing} inert={closing}>
+            <li key={navigationPath(group)} data-exiting={closing} inert={closing}>
               <button type="button" onClick={() => onExplore(group)} aria-label={`Explore ${name}`}>
                 <MiniatureConstellation group={group} />
                 <span>{name}</span>

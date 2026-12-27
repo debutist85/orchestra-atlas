@@ -28,7 +28,6 @@
 .atlas-ensemble-list:has(li) { pointer-events: auto; }
 .atlas-ensemble li { flex: none; animation: atlas-zone-in var(--atlas-transition) ease-out both; }
 .atlas-ensemble li[data-exiting='true'] { animation: atlas-zone-out var(--atlas-transition) ease-in both; }
-.atlas-ensemble li[data-muted='true'] { opacity: 0.45; }
 .atlas-ensemble button {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -59,7 +58,14 @@
   .atlas-ensemble, .atlas-ensemble li { animation: none; }
 }
 
-[data-orientation='landscape'] .atlas-ensemble button { font-size: clamp(0.75rem, 0.85cqw, 0.8rem); }
+[data-orientation='landscape'] .atlas-ensemble {
+  padding-inline: max(0px, min(clamp(0.4rem, 1cqw, 1.2rem), calc((100% - 44px - 0.4rem) / 2)));
+}
+
+[data-orientation='landscape'] .atlas-ensemble button {
+  padding-inline: 0.1rem;
+  font-size: clamp(0.75rem, 0.85cqw, 0.8rem);
+}
 
 .atlas-ensemble button > span {
   display: block;

@@ -43,6 +43,7 @@ const portraitCentering = process.argv.includes('--portrait-centering')
 const portraitFraming = process.argv.includes('--portrait-framing')
 const adaptiveFraming = process.argv.includes('--adaptive-framing')
 const adaptiveFramingEditor = process.argv.includes('--adaptive-framing-editor')
+const compactEnsemble = process.argv.includes('--compact-ensemble')
 const landscapeSymmetry = process.argv.includes('--landscape-symmetry')
 const landscapeFraming = process.argv.includes('--landscape-framing')
 
@@ -83,7 +84,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -239,7 +240,7 @@ try {
         ...['violin', 'viola', 'cello', 'contrabass', 'harp']
           .map(instrumentId => ({ level: 'instrument', familyId: 'strings', instrumentId })),
       ]
-      localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify(groups.slice(0, count).map(group => ({group, muted: false}))))
+      localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify((count === 19 ? groups.slice(5).filter(group => !['doubleBass', 'tuba', 'bassoon', 'piano'].includes(group.instrumentId)) : groups.slice(0, count)).map(group => ({group, muted: false}))))
       localStorage.setItem('orchestra-atlas.camera-calibration.v1', JSON.stringify({ orchestra: {}, families: {},
         instruments: { horn: { landscape: { camera: ${JSON.stringify(horn)} } } } }))
     ` })
@@ -366,6 +367,172 @@ try {
     }
     if (output) await writeFile(join(output, 'measurements.json'), JSON.stringify(results, null, 2) + '\n')
     console.log(JSON.stringify(results))
+  } else if (compactEnsemble) {
+    const { writeFile, mkdir } = await import('node:fs/promises')
+    const output = process.env.ATLAS_ENSEMBLE_CAPTURE
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    if (output) await mkdir(output, { recursive: true })
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['*.m4a*', '*.mp3*', '*.opus*', '*.wav*', '*.ogg*'] })
+    await installAudioFixture()
+    const fixture = await readFile(new URL('./fixtures/instrument-inspector.js', import.meta.url), 'utf8')
+    const model = fixture.slice(fixture.indexOf('const positions'), fixture.indexOf('const fetchOriginal'))
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      ${model}
+      const originalFetch = window.fetch
+      window.fetch = (input, options) => {
+        const path = new URL(input instanceof Request ? input.url : input, location.href).pathname
+        if (path.endsWith('.glb')) return Promise.resolve(new Response(gltf, { headers: { 'Content-Type': 'model/gltf+json' } }))
+        return originalFetch(input, options)
+      }
+      const selection = [
+        { level: 'family', familyId: 'strings' },
+        { level: 'instrument', familyId: 'percussion', instrumentId: 'unpitchedPercussion' },
+        { level: 'family', familyId: 'woodwinds' },
+        { level: 'instrument', familyId: 'woodwinds', instrumentId: 'flute' },
+      ]
+      if (!sessionStorage.ensembleSeeded) {
+        localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify(selection.map(group => ({ group }))))
+        sessionStorage.ensembleSeeded = '1';
+      }
+      const key = 'orchestra-atlas.personal-ensemble';
+      const originalSet = Storage.prototype.setItem;
+      window.ensembleWrites = 0;
+      Storage.prototype.setItem = function (name, value) {
+        if (name === key) window.ensembleWrites++;
+        originalSet.call(this, name, value);
+      };
+    ` })
+    await page.send('Page.navigate', { url: origin + '/' })
+    await until("Boolean(document.querySelector('.production-map-ensemble[data-ready]'))", 'Ensemble panel did not mount')
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
+    const samples = []
+    for (const [width, height] of [[1920,1080],[1440,900],[1024,768],[844,390],[640,480],[768,1024],[390,844],[390,740],[360,640]]) {
+      await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+      const sample = await until(`(() => {
+        const panel = document.querySelector('.production-map-ensemble')
+        const guides = document.querySelector('.production-orchestra-map__guides')
+        const rects = guides?.querySelectorAll('rect')
+        if (innerWidth !== ${width} || innerHeight !== ${height} || Number(rects?.[0]?.getAttribute('width')) !== ${width - 1}
+          || Number(rects?.[0]?.getAttribute('height')) !== ${height - 1}) return
+        const rect = panel.getBoundingClientRect()
+        if (innerWidth <= innerHeight && (panel.dataset.orientation !== 'portrait'
+          || rect.width !== innerWidth || Math.abs(rect.height - (innerHeight - 52.8) * .27) > 1)) return
+        const box = i => ['x', 'y', 'width', 'height'].map(key => Number(rects[i].getAttribute(key)))
+        const [safeX,,safeWidth] = box(2)
+        return { width: innerWidth, height: innerHeight, panel: [rect.x, rect.y, rect.width, rect.height],
+          right: box(4), left: box(5), safeWidth, safeCenter: safeX + safeWidth / 2,
+          centralWidth: innerWidth > innerHeight ? box(1)[2] - 2 * box(4)[2] : box(1)[2],
+          labels: [...panel.querySelectorAll('button > span')].map(label => ({
+            name: label.textContent, accessibleName: label.parentElement.getAttribute('aria-label'),
+            oneLine: getComputedStyle(label).whiteSpace === 'nowrap', ellipsis: getComputedStyle(label).textOverflow === 'ellipsis',
+            buttonWidth: label.parentElement.getBoundingClientRect().width
+          })) }
+      })()`, 'Ensemble layout did not settle')
+      assert.ok(sample.labels.every(label => label.oneLine && label.ellipsis && label.accessibleName.endsWith(label.name)))
+      if (width > height) {
+        if (!process.env.ATLAS_ENSEMBLE_BASELINE) assert.ok(sample.labels.every(label => label.buttonWidth >= 44))
+        assert.ok(Math.abs(sample.safeCenter - width / 2) < .1)
+        assert.ok(Math.abs(sample.panel[2] - sample.right[2]) < .1 && sample.left[2] === sample.right[2])
+      }
+      samples.push(sample)
+      if (output) {
+        const screenshot = await page.send('Page.captureScreenshot', { format: 'png' })
+        await writeFile(join(output, `${width}x${height}.png`), Buffer.from(screenshot.result.data, 'base64'))
+      }
+    }
+    if (output) await writeFile(join(output, 'measurements.json'), JSON.stringify(samples, null, 2) + '\n')
+    console.log('Verified ensemble panel, labels and frame geometry across nine viewport sizes.')
+    if (!process.env.ATLAS_ENSEMBLE_BASELINE) {
+      const storage = "localStorage.getItem('orchestra-atlas.personal-ensemble')"
+      const labels = "Array.from(document.querySelectorAll('.production-map-ensemble li button'), button => button.textContent.trim())"
+      assert.deepEqual(await evaluate(labels), ['Strings', 'Unpitched percussions', 'Woodwinds'])
+      assert.equal(await evaluate('window.ensembleWrites'), 1)
+      const migrated = await evaluate(storage)
+      await page.send('Page.reload')
+      await until(`${labels}.length === 3`, 'Reloaded ensemble did not mount')
+      assert.equal(await evaluate(storage), migrated)
+      assert.equal(await evaluate('window.ensembleWrites'), 0)
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+      await until("document.querySelector('.conductor-invitation')?.hasAttribute('data-settled')", 'Conductor was not positioned on the overview')
+      await evaluate("document.querySelector('.conductor-invitation button').click()")
+      await until("window.fixtureSources.some(source => source.buffer.id.includes('/full_orchestra/')) && !document.querySelector('.atlas-transport').inert", 'Conductor did not start playback')
+      await evaluate("window.fixtureClock = 3; window.ensembleBed = window.fixtureSources.find(source => source.buffer.id.includes('/full_orchestra/'))")
+      const pin = "document.querySelector('.production-map-caption-slot [data-caption-pin]')"
+      const action = async (path, label, pressed) => {
+        if (await evaluate("location.pathname") !== path) await goTo(path)
+        await until(`(${pin})?.title === ${JSON.stringify(label)} && ${pin}.getAttribute('aria-pressed') === '${pressed}' && !${pin}.closest('[inert]')`, `Pin action did not settle on ${path}`)
+      }
+      const clickPin = () => evaluate(`${pin}.click()`)
+      for (const [family, familyLabel, instrumentPath, instrumentLabel, remaining, startsFull] of [
+        ['woodwinds', 'Woodwinds', 'flute', 'Flute', ['Oboe', 'Clarinet', 'Bassoon'], true],
+        ['strings', 'Strings', 'cello', 'Cello', ['Violin', 'Viola', 'Contrabass'], true],
+        ['brass', 'Brass', 'horn', 'Horn', ['Trumpet', 'Trombone', 'Tuba'], false],
+        ['percussion', 'Percussions', 'timpani', 'Timpani', ['Pitched percussions', 'Unpitched percussions'], false],
+      ]) {
+        const path = '/' + family
+        if (!startsFull) {
+          const label = family === 'percussion' ? 'Complete Percussions selection' : 'Pin Brass'
+          await action(path, label, false)
+          await clickPin()
+        }
+        await action(path + '/' + instrumentPath, 'Unpin ' + instrumentLabel, true)
+        await clickPin()
+        await until(`! ${labels}.includes(${JSON.stringify(familyLabel)}) && ${JSON.stringify(remaining)}.every(name => ${labels}.includes(name))`, `${familyLabel} did not expand`)
+        await action(path, `Complete ${familyLabel} selection`, false)
+        await clickPin()
+        await until(`${labels}.includes(${JSON.stringify(familyLabel)}) && !${JSON.stringify(remaining)}.some(name => ${labels}.includes(name))`, `${familyLabel} did not consolidate`)
+        await action(path + '/' + instrumentPath, 'Unpin ' + instrumentLabel, true)
+        await clickPin()
+        await action(path + '/' + instrumentPath, 'Pin ' + instrumentLabel, false)
+        await clickPin()
+        await until(`${labels}.includes(${JSON.stringify(familyLabel)})`, 'Adding the last instrument did not consolidate')
+        await action(path, 'Unpin ' + familyLabel, true)
+        await clickPin()
+        await until(`! ${labels}.includes(${JSON.stringify(familyLabel)}) && !${JSON.stringify(remaining)}.some(name => ${labels}.includes(name))`, 'Unpinning a family did not clear its members')
+      }
+      assert.deepEqual(await evaluate(labels), [])
+      assert.equal(await evaluate('!window.ensembleBed.stopped'), true)
+      await action('/percussion/timpani', 'Pin Timpani', false)
+      await clickPin()
+      const explorer = "document.querySelector('.production-map-caption-slot button[aria-label=\"Explore Timpani\"]')"
+      await until(`Boolean(${explorer}) && !${explorer}.closest('[inert]')`, 'Timpani exploration unavailable')
+      await evaluate(`${explorer}.click()`)
+      await until("Boolean(document.querySelector('.atlas-miniature-return:not([inert])'))", 'Inspector did not open')
+      await until(`(() => {
+        const panel = document.querySelector('.production-map-ensemble .atlas-ensemble')
+        return panel?.inert && panel.getBoundingClientRect().left >= innerWidth - 1
+      })()`, 'Panel did not leave the viewport in Inspector')
+      await evaluate("document.querySelector('.atlas-miniature-return').click()")
+      await until("!document.querySelector('.production-map-ensemble .atlas-ensemble').inert && location.pathname === '/percussion/timpani'", 'Inspector did not restore Map and panel')
+      assert.deepEqual(await evaluate(labels), ['Timpani'])
+      assert.equal(await evaluate('!window.ensembleBed.stopped'), true)
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
+      const panelWidth = "document.querySelector('.production-map-ensemble').getBoundingClientRect().width"
+      await until(`${panelWidth} > 54 && ${panelWidth} < 70`, 'Short landscape panel did not resize')
+      const widthBefore = await evaluate(panelWidth)
+      for (const [path, name] of [
+        ['/strings/violin', 'Violin'], ['/strings/viola', 'Viola'], ['/strings/cello', 'Cello'],
+        ['/woodwinds/flute', 'Flute'], ['/woodwinds/oboe', 'Oboe'], ['/woodwinds/clarinet', 'Clarinet'],
+        ['/brass/horn', 'Horn'], ['/brass/trumpet', 'Trumpet'], ['/brass/trombone', 'Trombone'],
+        ['/percussion/unpitched-percussion', 'Unpitched percussions'],
+      ]) {
+        await action(path, 'Pin ' + name, false)
+        await clickPin()
+      }
+      assert.equal(await evaluate(panelWidth), widthBefore)
+      assert.ok(await evaluate(`(() => {
+        const list = document.querySelector('.production-map-ensemble .atlas-ensemble-list')
+        list.scrollTop = list.scrollHeight
+        return list.scrollTop > 0 && list.scrollWidth === list.clientWidth
+      })()`))
+      await evaluate(`document.querySelector('.production-map-ensemble button[aria-label="Explore Flute"]').click()`)
+      await until("location.pathname === '/woodwinds/flute'", 'The Flute miniature did not navigate')
+      await action('/woodwinds/flute', 'Unpin Flute', true)
+      await evaluate('history.back()')
+      await until("location.pathname === '/percussion/unpitched-percussion' && document.querySelector('.production-map-caption-slot [data-caption-pin]')?.getAttribute('aria-pressed') === 'true'", 'Browser history did not restore the pinned instrument')
+      console.log('Verified four family workflows, migration and reload, Inspector return, and uninterrupted conductor playback.')
+    }
   } else if (landscapeSymmetry) {
     const { writeFile, mkdir } = await import('node:fs/promises')
     const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
@@ -400,7 +567,7 @@ try {
           other: ['harp', 'piano'],
         }).flatMap(([familyId, ids]) => ids.map(instrumentId => ({ level: 'instrument', familyId, instrumentId }))),
       ];
-      localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify(groups.slice(0, count).map(group => ({group, muted: false}))));
+      localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify((count === 19 ? groups.slice(5).filter(group => !['doubleBass', 'tuba', 'bassoon', 'piano'].includes(group.instrumentId)) : groups.slice(0, count)).map(group => ({group, muted: false}))));
     ` })
     const samples = []
     const sizes = [[1024,768],[1280,800],[1440,900],[1920,1080],[2560,1080],[844,390],[640,480]]
@@ -834,7 +1001,7 @@ try {
       await goTo('/percussion')
       await until("document.querySelector('.map-composition-content h1')?.textContent === 'Percussions'", 'Production family navigation failed')
       await goTo('/percussion/timpani')
-      const pin = "document.querySelector('button[aria-label^=\"Pin Timpani\"]')"
+      const pin = "document.querySelector('.production-map-caption-slot button[data-caption-pin]')"
       await until(`Boolean(${pin})`, 'Instrument pin did not appear')
       await evaluate(`(${pin}).click()`)
       await until("Boolean(document.querySelector('.atlas-ensemble [aria-label=\"Explore Timpani\"]'))", 'Pinned instrument did not appear')
@@ -853,7 +1020,7 @@ try {
       await key('Escape')
       await until("Boolean(document.querySelector('.atlas-miniature-return:not([inert])'))", 'Production hotspot did not dismiss')
       await evaluate("document.querySelector('.atlas-miniature-return').click()")
-      await until("location.pathname === '/percussion/timpani' && Boolean(document.querySelector('button[aria-label^=\"Pin Timpani\"][aria-pressed=true]'))", 'Production Map return failed')
+      await until("location.pathname === '/percussion/timpani' && Boolean(document.querySelector('button[data-caption-pin][aria-pressed=true]'))", 'Production Map return failed')
       await evaluate(`(${pin}).click()`)
       await until("!document.querySelector('.atlas-ensemble [aria-label=\"Explore Timpani\"]')", 'Production ensemble removal failed')
       assert.equal(await evaluate("performance.getEntriesByType('resource').some(entry => /\\/(?:src\\/dev|dev\\/).*\\.(?:js|css|tsx?)/.test(new URL(entry.name).pathname))"), false)

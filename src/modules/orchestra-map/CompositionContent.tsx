@@ -45,11 +45,12 @@ function captionView(selection: Selection, frame: MapFrame, ensemble: EnsembleCo
     '--content-parent-leading': contentStyle.breadcrumbLineHeight,
     '--content-parent-tracking': `${contentStyle.breadcrumbLetterSpacingEm}em`,
   } as CSSProperties
-  const selected = () => ensemble.getSnapshot().some(({ group }) => sameNavigation(group, selection))
+  const membership = () => selection.level === 'family' ? ensemble.getFamilyMembership(selection.familyId)
+    : ensemble.isInstrumentSelected(selection.instrumentId) ? 'full' : 'none'
   return { level: selection.level, title, displayTitle, parent, multilineTitle, style, titleSize, titleLimit,
     fitTitle: fitContentTitle,
     back: () => navigateTo(back(selection)),
-    pin: { subscribe: ensemble.subscribe, selected, toggle: () => ensemble.setPinned(selection, !selected()) },
+    pin: { subscribe: ensemble.subscribe, membership, toggle: () => ensemble.toggle(selection) },
     explore: selection.level === 'instrument' && exploration?.available(selection) ? () => exploration.request(selection) : undefined,
   }
 }

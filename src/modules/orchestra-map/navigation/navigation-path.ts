@@ -48,7 +48,7 @@ function navigationDepth(state: NavigationState) {
   return 2
 }
 
-function findRoutedInstrument(segment: string) {
+export function findRoutedInstrument(segment: string) {
   if (segment === 'contrabass') return instrumentCatalog.find(group => group.instrument === 'doubleBass')
   const camel = segment.replace(/-([a-z])/g, (_, letter: string) => letter.toUpperCase())
   return instrumentCatalog.find(group => group.instrument === segment || group.instrument === camel)

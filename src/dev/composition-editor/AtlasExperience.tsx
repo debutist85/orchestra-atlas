@@ -67,6 +67,8 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
   const playback = useRef<HTMLElement>(null)
   const explored = navigation.level !== 'orchestra'
   const reserved = explored || ensemble.length > 0
+  const pinned = navigation.level === 'family' ? ensembleController.getFamilyMembership(navigation.familyId) === 'full'
+    : navigation.level === 'instrument' && ensembleController.isInstrumentSelected(navigation.instrumentId)
   const pinnedEntry = ensemble.find(entry => sameNavigation(entry.group, navigation))
 
   useLayoutEffect(() => connectNavigationRoute(), [])
@@ -137,11 +139,11 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
           <div ref={safeArea} className="atlas-safe-area" aria-hidden="true" />
           <div className="atlas-map-layer" ref={map} inert={Boolean(experience)}>
             <OrchestraMap height="100%" active={!experience} onExplore={enterExplore} navigation={navigation} onNavigate={navigateTo} composition={composition}
-              artFor={artFor} connectActivity={connectMapActivity} onReady={setReady} pinned={Boolean(pinnedEntry)}
+              artFor={artFor} connectActivity={connectMapActivity} onReady={setReady} pinned={pinned}
               onTogglePin={navigation.level !== 'orchestra' ? () => {
                 if (pinnedEntry) setExiting(entries => [...entries, pinnedEntry])
                 else setExiting(entries => entries.filter(entry => !sameNavigation(entry.group, navigation)))
-                ensembleController.setPinned(navigation, !pinnedEntry)
+                ensembleController.toggle(navigation)
               } : undefined} />
             {import.meta.env.DEV && onPreviewFrame && <div hidden data-editor-layout={JSON.stringify({
               stage: rects.stage, safe: rects.safe, focus: rects.padded, available: rects.available,

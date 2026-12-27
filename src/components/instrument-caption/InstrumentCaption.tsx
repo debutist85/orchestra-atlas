@@ -15,7 +15,7 @@ export type InstrumentCaptionView = {
   fitTitle: (nominal: number, measured: number, available: number) => number
   style: CSSProperties
   back: () => void
-  pin: { subscribe: (listener: () => void) => () => void; selected: () => boolean; toggle: () => void }
+  pin: { subscribe: (listener: () => void) => () => void; membership: () => 'none' | 'partial' | 'full'; toggle: () => void }
   explore?: () => void
 }
 
@@ -40,7 +40,11 @@ export function InstrumentCaption({ view, phase = 'map', information, performanc
   }, [elementRef])
   const titleRef = useRef<HTMLHeadingElement>(null)
   const { level, title, displayTitle, parent, multilineTitle, titleSize, titleLimit, fitTitle } = view
-  const pinned = useSyncExternalStore(view.pin.subscribe, view.pin.selected)
+  const membership = useSyncExternalStore(view.pin.subscribe, view.pin.membership)
+  const pinned = membership === 'full'
+  const pinAction = membership === 'partial' ? `Complete ${title} selection` : `${pinned ? 'Unpin' : 'Pin'} ${title}`
+  const pinLabel = membership === 'partial' ? `${pinAction} in Personal Ensemble`
+    : `${pinAction} ${pinned ? 'from' : 'to'} Personal Ensemble`
   useLayoutEffect(() => {
     const node = titleRef.current!
     const fit = () => {
@@ -83,7 +87,7 @@ export function InstrumentCaption({ view, phase = 'map', information, performanc
     </div>
     <div className="map-content-actions">
       <button type="button" className="circular-action" data-caption-pin inert={phase !== 'map'} aria-pressed={pinned}
-        aria-label={`Pin ${title} to Personal Ensemble`} title={pinned ? `Unpin ${title}` : `Pin ${title}`} onClick={view.pin.toggle}>
+        aria-label={pinLabel} title={pinAction} onClick={view.pin.toggle}>
         <ActionSurface><ActionIcon media="pin" filled={pinned} /></ActionSurface>
       </button>
       <button ref={informationRef} type="button" className="circular-action caption-shifting-action"

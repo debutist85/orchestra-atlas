@@ -13,7 +13,7 @@ type FocusPlacement = { x: number; y: number; limits: Rect }
 export type Insets = { top: number; right: number; bottom: number; left: number }
 
 export const compositionDefaults = {
-  landscapeEnsemble: 0.12, ensembleMinWidth: 88, ensembleMaxWidth: 192,
+  landscapeEnsemble: 0.09, ensembleMinWidth: 66, ensembleMaxWidth: 144,
   ensembleHeight: 0.12,
   landscapePadding: 0.06, portraitPadding: 0.06,
   selectionScale: 0.8, maxZoom: 4.5, cameraDuration: 0.76, inactiveOpacity: 1,

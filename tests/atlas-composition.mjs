@@ -14,7 +14,7 @@ try {
   const { orchestraSceneConfig: config } = await server.ssrLoadModule('/src/modules/orchestra-map/config.ts')
   const { createOrchestraPositions } = await server.ssrLoadModule('/src/modules/orchestra-map/rendering/seating.ts')
   const { familyIds, familyInstruments } = await server.ssrLoadModule('/src/modules/orchestra-map/navigation/navigation.ts')
-  const { updateEnsemble, ensembleStemIds, miniatureFor } = await server.ssrLoadModule('/src/dev/composition-editor/ensemble.ts')
+  const { ensembleStemIds, miniatureFor } = await server.ssrLoadModule('/src/dev/composition-editor/ensemble.ts')
   const nodes = createOrchestraPositions(config)
   const families = familyIds.map(familyId => ({ level: 'family', familyId }))
   const instruments = families.flatMap(({ familyId }) => familyInstruments(config, familyId)
@@ -73,13 +73,8 @@ try {
   }
 
   const strings = families[0]
-  const violin = instruments.find(item => item.instrumentId === 'violin')
-  const entries = updateEnsemble(updateEnsemble([], strings, true), violin, true)
-  assert.equal(updateEnsemble(entries, strings, true), entries)
-  assert.deepEqual(ensembleStemIds(entries), new Set(['violin', 'viola', 'cello', 'contrabass']))
-  assert.deepEqual(ensembleStemIds(entries), ensembleStemIds(entries.slice(0, 1)))
-  assert.deepEqual(ensembleStemIds([{ group: strings, muted: true }, entries[1]]), new Set(['violin']))
-  assert.deepEqual(updateEnsemble(entries, strings, false), [{ group: violin, muted: false }])
+  assert.deepEqual(ensembleStemIds(['violin', 'viola', 'cello', 'doubleBass']), new Set(['violin', 'viola', 'cello', 'contrabass']))
+  assert.deepEqual(ensembleStemIds(['violin', 'violin', 'harp', 'piano']), new Set(['violin']))
   const mini = miniatureFor(strings)
   for (const node of nodesForTarget(nodes, strings)) {
     const light = mini.lights.find(item => item.id === node.id)

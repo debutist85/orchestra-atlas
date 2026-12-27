@@ -2,10 +2,12 @@ import { orchestraSceneConfig } from '../config'
 import { createOrchestraPositions } from '../rendering/seating'
 import { nodeBaseColor } from '../utils/node-color'
 import { groupBounds, nodesForTarget, type GroupReference } from '../composition/composition'
-import { familyIds, familyNames, instrumentMetadata, sameNavigation } from '../../../domain/orchestra'
-import { navigationPath } from '../navigation/navigation-path'
+import { familyIds, familyInstrumentIds, familyNames, instrumentMetadata, type FamilyId, type OrchestraInstrument } from '../../../domain/orchestra'
+import { findRoutedInstrument, navigationPath } from '../navigation/navigation-path'
 
-export type EnsembleEntry = { group: GroupReference; muted: boolean }
+export type EnsembleEntry = Readonly<{ group: Readonly<GroupReference> }>
+export type EnsembleSnapshot = readonly EnsembleEntry[]
+export type FamilyMembership = 'none' | 'partial' | 'full'
 
 const storageKey = 'orchestra-atlas.personal-ensemble'
 const nodes = createOrchestraPositions(orchestraSceneConfig)
@@ -21,15 +23,34 @@ export function groupName(group: GroupReference) {
   return group.level === 'family' ? family : instrumentMetadata(group.instrumentId)?.name ?? family
 }
 
-export function ensembleInstrumentIds(group: GroupReference) {
-  return nodesForTarget(nodes, group).map(node => node.instrument)
+function familyMembership(ids: readonly OrchestraInstrument[], members: readonly OrchestraInstrument[]): FamilyMembership {
+  const count = members.filter(id => ids.includes(id)).length
+  return count === 0 ? 'none' : count === members.length ? 'full' : 'partial'
 }
 
-export function updateEnsemble(entries: EnsembleEntry[], group: GroupReference, pinned: boolean) {
-  const exists = entries.some(entry => sameNavigation(entry.group, group))
-  if (exists === pinned) return entries
-  return pinned ? [...entries, { group, muted: false }]
-    : entries.filter(entry => !sameNavigation(entry.group, group))
+// Keep a complete family's members together at its earliest represented slot.
+// When one member is removed, the others are already in hierarchy order.
+function groupFullFamily(ids: readonly OrchestraInstrument[], members: readonly OrchestraInstrument[]) {
+  if (familyMembership(ids, members) !== 'full') return ids
+  const first = ids.findIndex(id => members.includes(id))
+  return [...ids.slice(0, first), ...members, ...ids.slice(first).filter(id => !members.includes(id))]
+}
+
+function projectEnsemble(ids: readonly OrchestraInstrument[]) {
+  const memberships = new Map(familyIds.map(family => [family, familyMembership(ids, familyInstrumentIds(family))]))
+  const shown = new Set<FamilyId>()
+  const entries: EnsembleSnapshot = Object.freeze(ids.flatMap(instrumentId => {
+    const { familyId } = instrumentMetadata(instrumentId)!
+    if (memberships.get(familyId) !== 'full') return [entry({ level: 'instrument', instrumentId, familyId })]
+    if (shown.has(familyId)) return []
+    shown.add(familyId)
+    return [entry({ level: 'family', familyId })]
+  }))
+  return { entries, memberships }
+}
+
+function entry(group: GroupReference): EnsembleEntry {
+  return Object.freeze({ group: Object.freeze(group) })
 }
 
 const miniatures = new Map<string, ReturnType<typeof createMiniature>>()
@@ -50,51 +71,81 @@ export function miniatureFor(group: GroupReference) {
   return miniatures.get(key)
 }
 
-export function loadEnsemble(): EnsembleEntry[] {
+function storedInstrument(value: unknown) {
+  return typeof value === 'string' ? findRoutedInstrument(value) : undefined
+}
+
+function loadEnsemble() {
+  const ids = new Set<OrchestraInstrument>()
+  let migrated = false
   try {
-    const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
-    if (!Array.isArray(saved)) return []
-    return saved.reduce<EnsembleEntry[]>((entries, value) => {
-      const group = value?.group
-      if (!validGroup(group)) return entries
-      const next = updateEnsemble(entries, group, true)
-      if (next !== entries) next[next.length - 1].muted = value.muted === true
-      return next
-    }, [])
-  } catch {
-    return []
-  }
+    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null')
+    if (Array.isArray(saved)) {
+      migrated = true
+      for (const value of saved) {
+        const group = value?.group
+        if (!group || !familyIds.includes(group.familyId)) continue
+        if (group.level === 'family') {
+          for (const id of familyInstrumentIds(group.familyId)) ids.add(id)
+        } else if (group.level === 'instrument') {
+          const instrument = storedInstrument(group.instrumentId)
+          if (instrument && instrument.familyId === group.familyId) ids.add(instrument.instrument)
+        }
+      }
+    } else if (saved?.version === 2 && Array.isArray(saved.selectedInstrumentIds)) {
+      for (const value of saved.selectedInstrumentIds) {
+        const instrument = storedInstrument(value)
+        if (instrument) ids.add(instrument.instrument)
+      }
+    }
+  } catch { /* Missing or unusable storage starts an empty session. */ }
+  const ordered = familyIds.reduce<readonly OrchestraInstrument[]>((ordered, family) =>
+    groupFullFamily(ordered, familyInstrumentIds(family)), [...ids])
+  return { ordered, migrated }
 }
 
-export function saveEnsemble(entries: readonly EnsembleEntry[]) {
-  try { localStorage.setItem(storageKey, JSON.stringify(entries)) } catch { /* Storage can be disabled. */ }
-}
-
-export type EnsembleSnapshot = readonly Readonly<{ group: Readonly<GroupReference>; muted: boolean }>[]
-
-function freezeEntries(entries: EnsembleEntry[]): EnsembleSnapshot {
-  return Object.freeze(entries.map(({ group, muted }) => Object.freeze({ group: Object.freeze({ ...group }), muted })))
+function saveEnsemble(selectedInstrumentIds: readonly OrchestraInstrument[]) {
+  try { localStorage.setItem(storageKey, JSON.stringify({ version: 2, selectedInstrumentIds })) }
+  catch { /* The in-memory ensemble remains usable when storage is disabled. */ }
 }
 
 export function createEnsembleController() {
-  let snapshot = freezeEntries(loadEnsemble())
+  const { ordered, migrated } = loadEnsemble()
+  let selected = Object.freeze(ordered)
+  let projection = projectEnsemble(selected)
   const listeners = new Set<() => void>()
+  if (migrated) saveEnsemble(selected)
+
+  const setPinned = (group: GroupReference, pinned: boolean) => {
+    if (!validGroup(group)) return
+    const family = familyInstrumentIds(group.familyId)
+    const members = group.level === 'family' ? family : [group.instrumentId]
+    const changed = members.filter(id => selected.includes(id) !== pinned)
+    if (!changed.length) return
+    selected = Object.freeze(pinned
+      ? groupFullFamily([...selected, ...changed], family)
+      : selected.filter(id => !changed.includes(id)))
+    projection = projectEnsemble(selected)
+    saveEnsemble(selected)
+    for (const listener of listeners) listener()
+  }
+
+  const getFamilyMembership = (familyId: FamilyId) => projection.memberships.get(familyId) ?? 'none'
+  const isInstrumentSelected = (id: OrchestraInstrument) => selected.includes(id)
+  const toggle = (group: GroupReference) => setPinned(group, group.level === 'family'
+    ? getFamilyMembership(group.familyId) !== 'full' : !isInstrumentSelected(group.instrumentId))
 
   return {
-    getSnapshot: () => snapshot,
+    getSnapshot: () => projection.entries,
+    getSelectedInstrumentIds: () => selected,
+    getFamilyMembership,
+    isInstrumentSelected,
     subscribe(listener: () => void) {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
-    setPinned(group: GroupReference, pinned: boolean) {
-      if (!validGroup(group)) return
-      const entries = [...snapshot]
-      const next = updateEnsemble(entries, group, pinned)
-      if (next === entries) return
-      snapshot = freezeEntries(next)
-      saveEnsemble(snapshot)
-      for (const listener of listeners) listener()
-    },
+    setPinned,
+    toggle,
   }
 }
 

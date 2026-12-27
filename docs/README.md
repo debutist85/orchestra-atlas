@@ -40,6 +40,7 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 | [navigation-pre-tinted-artwork.md](navigation-pre-tinted-artwork.md) | Offline tint preparation, staged production build and Safari validation |
 | [Asset optimization results](../reports/assets/model-optimization.md) | Staged model texture optimization, measurements, backups and remaining mobile risks |
 | [Shared string model](../reports/assets/shared-scanned-strings.md) | Optimized photographed violin temporarily used for Violin and Viola |
+| [Compact Personal Ensemble](compact-personal-ensemble.md) | Landscape sizing, canonical membership, migration and verification |
 | [Export All calibration](art-direction-export.md) | Development shortcut, archive contents, draft handling and verification |
 
 ## Visual experiments
