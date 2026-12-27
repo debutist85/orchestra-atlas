@@ -129,6 +129,8 @@ export class OrchestraScene {
   #mapCadencePose?: { position: THREE.Vector3; rotation: THREE.Quaternion }
   #mapCadenceAutoReset = true
   #mapArtwork?: (frame: MapFrame, position: Readonly<THREE.Vector3>, travelProgress: number) => void
+  #mapConductor?: (x: number, y: number, diameter: number, settled: boolean) => void
+  #conductorNode?: OrchestraPosition
   #onContextualMapLayout?: (frame: MapFrame) => void
   #mapDebug?: (frame: MapFrame, position: Readonly<THREE.Vector3>) => void
   readonly #mapGroupBounds = new Map<string, { nodes: NonNullable<ReturnType<typeof groupBounds>>; glow: NonNullable<ReturnType<typeof groupBounds>> }>()
@@ -628,6 +630,7 @@ export class OrchestraScene {
     this.#mapGroupBounds.clear()
 
     this.#positions = positions
+    this.#conductorNode = positions.find(node => node.id === 'conductor')
     this.#lightShapes.clear()
     this.#navigationFocus = new Map(positions.map(node => [node.id, this.#navigationFocus.get(node.id) ?? { value: 1 }]))
     if (config.visuals.floor.enabled) {
@@ -1493,6 +1496,11 @@ export class OrchestraScene {
   setMapArtwork(draw: (frame: MapFrame, position: Readonly<THREE.Vector3>, travelProgress: number) => void) {
     this.#mapArtwork = draw
     if (this.#mapFrame) draw(this.#mapFrame, this.#camera.position, this.#travelProgress)
+  }
+
+  setMapConductor(draw?: (x: number, y: number, diameter: number, settled: boolean) => void) {
+    this.#mapConductor = draw
+    if (draw) this.#scheduleFrame()
   }
 
   setMapCadenceObserver(observe?: MapCadenceObserver) {
@@ -2540,7 +2548,15 @@ export class OrchestraScene {
     if (import.meta.env.DEV && this.#mapCadence) this.#mapCadence('webglSubmissions', this.#renderer.info.render.calls)
     if (this.#mapOnly) {
       if (this.#mapFrame) {
-        if (!this.#experienceOverview) this.#mapArtwork?.(this.#mapFrame, this.#camera.position, this.#travelProgress)
+        if (!this.#experienceOverview) {
+          this.#mapArtwork?.(this.#mapFrame, this.#camera.position, this.#travelProgress)
+          const conductor = this.#conductorNode
+          if (this.#mapConductor && conductor) {
+            const circle = projectWorldCircle(conductor.position, conductor.radius, this.#camera, this.#mapFrame.viewport)
+            this.#mapConductor(circle.x + circle.width / 2, circle.y + circle.height / 2, circle.width,
+              this.#navigation.level === 'orchestra' && this.#travelProgress >= 1)
+          }
+        }
         if (import.meta.env.DEV) this.#mapDebug?.(this.#mapFrame, this.#camera.position)
         if (import.meta.env.DEV) this.#drawMapHitDebug(this.#mapFrame)
       }

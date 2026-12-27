@@ -20,7 +20,10 @@ const deadline = work => {
 const manifest = { version: 1, excerptId: 'beethoven-7th-2nd', duration: 90, chunkDuration: 15, chunkCount: 6, stems: ['full_orchestra', 'strings', 'cello'] }
 const profile = { version: 2, excerptId: manifest.excerptId, duration: 90, sampleInterval: 15, analysisByKey: {}, instruments: { cello: [.0001, .2, .7, .3, .1, .4] }, instrumentsShared: { cello: [.00001, .1, .4, .2, .05, .3] }, orchestra: [.0001, .4, .8, .6, .1, .5] }
 let requests = [], contexts = []
-const parameter = () => ({ value: 1, setTargetAtTime() {}, cancelAndHoldAtTime() {}, cancelScheduledValues() {}, setValueAtTime() {}, linearRampToValueAtTime() {} })
+const parameter = () => ({
+  value: 1, setTargetAtTime() {}, cancelAndHoldAtTime() {}, cancelScheduledValues() {}, setValueAtTime() {},
+  linearRampToValueAtTime(value, endTime) { this.ramp = { value, endTime } },
+})
 class Node {
   gain = parameter(); stopped = false; disconnected = false
   connect() { return this }
@@ -29,11 +32,11 @@ class Node {
   start(...args) { this.starts = args }
 }
 class Context {
-  currentTime = 0; sampleRate = 48000; destination = new Node(); sources = []; closed = false
+  currentTime = 0; sampleRate = 48000; destination = new Node(); sources = []; gains = []; closed = false
   constructor() { contexts.push(this) }
   resume() { return Promise.resolve() }
   close() { this.closed = true; return Promise.resolve() }
-  createGain() { return new Node() }
+  createGain() { const gain = new Node(); this.gains.push(gain); return gain }
   createDynamicsCompressor() { return Object.assign(new Node(), Object.fromEntries(['threshold', 'knee', 'ratio', 'attack', 'release'].map(key => [key, parameter()]))) }
   createBufferSource() { const source = new Node(); this.sources.push(source); return source }
   async decodeAudioData(bytes) { return { url: new TextDecoder().decode(bytes), length: 720000, numberOfChannels: 2 } }
@@ -178,10 +181,12 @@ try {
   leftContext.baseLatency = 0.1
   left.play()
   assert.equal(left.activity.read().status, 'playing')
+  assert.equal(left.transportSnapshot().hasScheduledPlayback, false, 'A pending Play must not complete the introduction')
   assert.equal(left.activity.read().audibleStarted, false)
   assert.equal(left.activity.read().position, 30.49, 'pending decode or resume holds the requested position')
   assert.equal(right.transportSnapshot().status, 'paused')
   resume(); await flush()
+  assert.equal(left.transportSnapshot().hasScheduledPlayback, true, 'A scheduled bed completes the introduction')
   leftContext.resume = () => Promise.resolve()
   leftContext.currentTime = 0.18
   assert.ok(Math.abs(left.position() - 30.59) < .001)
@@ -208,6 +213,18 @@ try {
   const disconnect = connectListeningEngine(left)
   const bed = leftContext.sources.find(source => source.buffer.url.includes('/full_orchestra/'))
   assert.ok(bed)
+  const orchestraGain = leftContext.gains[1].gain
+  for (const instrumentId of ['harp', 'piano']) {
+    mapSelection.navigate({ level: 'instrument', familyId: 'other', instrumentId })
+    await flush()
+    assert.deepEqual([...left.diagnostics().stems], [])
+    assert.ok(orchestraGain.ramp.value < 1, `${instrumentId} ducks the orchestra bed`)
+    mapSelection.navigate({ level: 'orchestra' })
+    await flush()
+    assert.deepEqual(orchestraGain.ramp, { value: 1, endTime: leftContext.currentTime + 0.6 },
+      `returning from ${instrumentId} fades the orchestra bed back to full gain`)
+    assert.equal(bed.stopped, false)
+  }
   mapSelection.navigate({ level: 'family', familyId: 'strings' })
   await flush()
   assert.deepEqual([...left.diagnostics().stems], ['strings'])

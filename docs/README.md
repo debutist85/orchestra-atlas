@@ -27,6 +27,7 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 | [Stage 6.5.4C implementation](modular-architecture-stage-6.5.4c.md) | Unified live calibration across Map, Inspector, and anatomy close-ups |
 | [Stage 6.5.4D implementation](modular-architecture-stage-6.5.4d.md) | Hotspot description, interactive overview restoration, and shared Back spacing |
 | [Stage 6.5.5 implementation](modular-architecture-stage-6.5.5.md) | Development isolation, production bundle measurements, and regression validation |
+| [Conductor playback introduction](conductor-playback-introduction.md) | Conductor projection, first-play scheduling, and playback footer reveal |
 | [Symmetrical landscape navigation framing](landscape-navigation-framing.md) | Mirrored playback reservation and centered cinematic frame |
 | [styling.md](styling.md) | Styling ownership, design tokens, and migration rules |
 | [agent-workflow.md](agent-workflow.md) | How humans and agents collaborate |

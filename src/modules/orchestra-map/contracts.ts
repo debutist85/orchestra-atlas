@@ -46,6 +46,10 @@ export type MapCalibrationControls = {
 }
 
 export type MapMountOptions = {
+  playbackIntroduction?: {
+    phase: 'ready' | 'pending' | 'retry' | 'complete'
+    play: (button: HTMLButtonElement) => void
+  }
   registerCalibration?: (controls: MapCalibrationControls | null) => void
   onCaption?: (slot: MapCaptionSlot | undefined) => void
   connectRoute?: (view: ProductionRouteView) => () => void

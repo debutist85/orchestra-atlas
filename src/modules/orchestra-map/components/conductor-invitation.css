@@ -1,0 +1,109 @@
+.conductor-invitation {
+  --conductor-x: 0px;
+  --conductor-y: 0px;
+  --conductor-diameter: 20px;
+  --conductor-disc-size: var(--conductor-diameter);
+  --label-half: min(8rem, 45vw);
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 3;
+  translate: var(--conductor-x) var(--conductor-y);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity .42s ease-out, visibility 0s .42s;
+}
+
+.conductor-invitation[data-overview][data-settled] {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.conductor-invitation::before {
+  content: '';
+  position: absolute;
+  width: var(--conductor-disc-size);
+  height: var(--conductor-disc-size);
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 42% 37%, #6b7177, #383c41);
+}
+
+.conductor-invitation__play {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--color-bone);
+  cursor: pointer;
+}
+
+.conductor-invitation[data-overview][data-settled] .conductor-invitation__play { pointer-events: auto; }
+.conductor-invitation__play[aria-disabled] { cursor: progress; }
+.conductor-invitation__play:is(:hover, :focus-visible) { color: white; }
+.conductor-invitation__play:focus-visible { outline: 2px solid var(--color-bone); outline-offset: 2px; }
+
+.conductor-invitation__play svg {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+  filter: drop-shadow(0 0 3px #0c0e10);
+}
+
+.conductor-invitation__play::before,
+.conductor-invitation__play::after {
+  content: '';
+  position: absolute;
+  inset: 9px;
+  border: 2px solid rgb(240 244 247 / 90%);
+  border-radius: 50%;
+  box-shadow: 0 0 12px rgb(240 244 247 / 38%);
+  pointer-events: none;
+  animation: conductor-radiate 3.6s ease-out infinite both paused;
+}
+
+.conductor-invitation__play::after { animation-delay: 1.8s; }
+.conductor-invitation[data-overview][data-settled] .conductor-invitation__play::before,
+.conductor-invitation[data-overview][data-settled] .conductor-invitation__play::after { animation-play-state: running; }
+
+.conductor-invitation__label {
+  position: absolute;
+  top: min(calc(max(19px, var(--conductor-disc-size) / 2) + 1.5rem),
+    calc(100dvh - var(--conductor-y) - env(safe-area-inset-bottom, 0px) - 2rem));
+  left: clamp(calc(8px + env(safe-area-inset-left, 0px) + var(--label-half) - var(--conductor-x)), 0px,
+    calc(100vw - 8px - env(safe-area-inset-right, 0px) - var(--label-half) - var(--conductor-x)));
+  translate: -50% 0;
+  width: calc(2 * var(--label-half));
+  color: var(--color-navigation);
+  font-size: 1rem;
+  font-weight: normal;
+  letter-spacing: .08em;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+@keyframes conductor-radiate {
+  0% { transform: scale(1); opacity: 0; }
+  8% { opacity: .9; }
+  100% { transform: scale(2); opacity: 0; }
+}
+
+@media (max-width: 600px) {
+  .conductor-invitation { --conductor-disc-size: max(34px, var(--conductor-diameter) * 1.2); }
+  .conductor-invitation__label { font-size: .9375rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conductor-invitation { transition: none; }
+  .conductor-invitation__play::before,
+  .conductor-invitation__play::after { animation: none; display: none; }
+}

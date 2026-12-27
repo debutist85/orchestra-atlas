@@ -5,6 +5,7 @@ export type PlaybackStatus = 'paused' | 'playing'
 export type PlaybackState = {
   status: PlaybackStatus
   hasStarted: boolean
+  hasScheduledPlayback: boolean
   position: number
   duration: number
   tempoBpm: number
@@ -18,11 +19,13 @@ type PlaybackStore = PlaybackState & {
   seek: (position: number) => void
   setClock: (position: number, exact?: boolean) => void
   setDuration: (duration: number) => void
+  confirmPlayback: () => void
 }
 
 const initial: PlaybackState = {
   status: 'paused',
   hasStarted: false,
+  hasScheduledPlayback: false,
   position: 0,
   duration: defaultPlayback.duration,
   tempoBpm: defaultPlayback.tempoBpm,
@@ -38,6 +41,7 @@ export const createPlaybackStore = () => createStore<PlaybackStore>((set) => ({
     epoch: state.position >= state.duration ? state.epoch + 1 : state.epoch,
   })),
   pause: () => set({ status: 'paused' }),
+  confirmPlayback: () => set(state => state.hasScheduledPlayback ? state : { hasScheduledPlayback: true }),
   toggle: () => set(state => state.status === 'playing'
     ? { status: 'paused' }
     : {

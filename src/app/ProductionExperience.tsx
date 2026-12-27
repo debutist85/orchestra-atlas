@@ -57,9 +57,18 @@ const exploration: MapExploration = {
   settled: () => useExperienceStore.getState().setExploreSettled(true),
 }
 
-function ProductionTransport({ footer }: { footer: Ref<HTMLElement> }) {
-  const { status } = useSyncExternalStore(listeningEngine.subscribeLoad, listeningEngine.loadSnapshot)
-  return <footer ref={footer} className="atlas-transport" aria-label="Recording playback">
+function introductionPhase() {
+  const { status, hasStarted, hasScheduledPlayback } = listeningEngine.transportSnapshot()
+  if (hasScheduledPlayback) return 'complete'
+  if (status === 'playing') return 'pending'
+  return hasStarted ? 'retry' : 'ready'
+}
+
+const recordingStatus = () => listeningEngine.loadSnapshot().status
+
+function ProductionTransport({ footer, revealed, status }: { footer: Ref<HTMLElement>; revealed: boolean; status: ReturnType<typeof recordingStatus> }) {
+  return <footer ref={footer} className="atlas-transport" aria-label="Recording playback"
+    data-intro-hidden={!revealed || undefined} inert={!revealed} aria-hidden={!revealed || undefined}>
     {status === 'loading' && <p className="atlas-transport-status" role="status">Loading recording</p>}
     <PlaybackControls engine={listeningEngine} onRetry={listeningEngine.retryLoad} />
     {status === 'ready' && <FullOrchestraLock />}
@@ -84,6 +93,25 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   }, [])
   const map = useRef<ProductionMapHandle>(null)
   const footer = useRef<HTMLElement>(null)
+  const startPhase = useSyncExternalStore(listeningEngine.subscribeTransport, introductionPhase)
+  const loadStatus = useSyncExternalStore(listeningEngine.subscribeLoad, recordingStatus)
+  const phase = startPhase === 'ready' && loadStatus === 'error' ? 'retry' : startPhase
+  const focusPlay = useRef<HTMLButtonElement | null>(null)
+  const playFromConductor = (button: HTMLButtonElement) => {
+    const current = introductionPhase()
+    if (current === 'pending' || current === 'complete' || button.closest('[inert]')) return
+    focusPlay.current = button.matches(':focus-visible') ? button : null
+    if (listeningEngine.loadSnapshot().status === 'error') void listeningEngine.retryLoad()
+    listeningEngine.play()
+  }
+  useLayoutEffect(() => {
+    if (phase !== 'complete') return
+    const button = focusPlay.current
+    focusPlay.current = null
+    if (button?.closest('[data-overview]') && (document.activeElement === button || document.activeElement === document.body)) {
+      footer.current?.querySelector<HTMLButtonElement>('.playback__toggle')?.focus({ preventScroll: true })
+    }
+  }, [phase])
   const [playbackHeight, setPlaybackHeight] = useState<number>()
   const [activitySource] = useState(() => createMapActivitySource(listeningEngine.activity.read))
   const mode = useExperienceStore(state => state.experienceMode)
@@ -201,7 +229,8 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   return <div ref={shell} className="production-experience" data-anatomy-focus={focusActive || undefined} style={style} data-inspector-caption-outline={showInspectorCaptionOutline || undefined}>
     <ExplorePresentation.Provider value={{ inspector, exclusion, onSelection, onFocusProgress, onViewSettled: notifyViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview, readHotspotDraft }}>
       <ProductionMap ref={map} registerCalibration={import.meta.env.DEV ? editor?.registerMap : undefined} connectRoute={connectProductionRoute} exploration={mapExploration}
-        onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight} />
+        onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight}
+        playbackIntroduction={{ phase, play: playFromConductor }} />
     </ExplorePresentation.Provider>
     {captionSlot && createPortal(<InstrumentCaption view={captionSlot.view} phase={captionPhase} suspended={focusActive || !!anatomyPart} preview={captionPreview && previewPhase !== 'map'}
       onBack={useExperienceStore.getState().exitExplore} elementRef={caption} informationRef={informationButton} informationOpen={informationOpen}
@@ -224,6 +253,6 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
         setPreviewPhase('explore')
       }}>Handoff</button>
     </nav>}
-    <ProductionTransport footer={footer} />
+    <ProductionTransport footer={footer} revealed={phase === 'complete'} status={loadStatus} />
   </div>
 }

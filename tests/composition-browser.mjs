@@ -107,7 +107,7 @@ try {
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 
   const until = async (expression, message) => {
-    for (let attempt = 0; attempt < (stage65Inspector || inspectorHotkeys || captionTween || captionChoreography || inspectorSymmetry || inspectorPosition || simplifiedHotspots || hotspotComposition || unifiedCalibration || hotspotEditorSmoke || productionIsolation ? 250 : 75); attempt++) {
+    for (let attempt = 0; attempt < (stage65Inspector || stageFourAudio || inspectorHotkeys || captionTween || captionChoreography || inspectorSymmetry || inspectorPosition || simplifiedHotspots || hotspotComposition || unifiedCalibration || hotspotEditorSmoke || productionIsolation ? 250 : 75); attempt++) {
       const value = await evaluate(expression).catch(error => {
         if (stage65Inspector && /context|navigat/i.test(error.message)) return undefined
         throw error
@@ -150,18 +150,26 @@ try {
       const fetchNative = window.fetch
       window.fetch = (input, options) => {
         const path = new URL(input, location.href).pathname
+        const localPath = path.startsWith('/__media/') ? path.slice(8) : path
         if (path.endsWith('.runtime.json') && !path.endsWith('.gain.runtime.json') && window.fixtureDelayedVisual) {
           return new Promise(resolve => {
-            window.fixtureReleaseVisual = () => resolve(fetchNative(input, options))
+            window.fixtureReleaseVisual = () => resolve(fetchNative(localPath, options))
           })
         }
+        if (path.includes('/activity/') && path.endsWith('.json')) return fetchNative(localPath, options)
         if (path.endsWith('/stems/chunks/manifest.json') && window.fixtureFailManifest) {
           return Promise.resolve(new Response('Fixture manifest unavailable', { status: 404 }))
         }
-        if (path.endsWith('/stems/chunks/manifest.json')) return Promise.resolve(Response.json({
+        if (path.endsWith('/stems/chunks/manifest.json')) {
+          const manifest = Response.json({
           version: 1, excerptId: 'beethoven-7th-2nd', duration: 90, chunkDuration: 15, chunkCount: 6,
           stems: ${failManifest ? JSON.stringify(['full_orchestra', 'strings', 'brass', 'cello', 'contrabass', 'horn']) : JSON.stringify(['full_orchestra', 'cello'])},
-        }))
+          })
+          if (window.fixtureHoldManifest) return new Promise(resolve => {
+            window.fixtureContinueManifest = () => resolve(manifest)
+          })
+          return Promise.resolve(manifest)
+        }
         if (path.endsWith('.m4a')) return Promise.resolve(new Response(path, { headers: { 'content-type': 'audio/mp4' } }))
         return fetchNative(input, options)
       }
@@ -1518,18 +1526,21 @@ try {
     await size(1440, 900)
     await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' })
     await until(`Boolean(${mapReadout}) && Boolean(document.querySelector('.production-orchestra-map__canvas canvas'))`, 'Map did not load')
-    await until("Boolean(document.querySelector('.full-orchestra-lock'))", 'Synthetic recording did not load')
-    await evaluate(`document.querySelector('.full-orchestra-lock').click()
-      window.savedTransport = document.querySelector('.atlas-transport')
-      window.savedTransport.querySelector('.playback__toggle').click()`)
-    await until("window.fixtureSources.some(source => source.buffer.id.includes('/full_orchestra/'))", 'Synthetic orchestra bed did not start')
-    await evaluate("window.bed = window.fixtureSources.find(source => source.buffer.id.includes('/full_orchestra/')); window.fixtureClock = 3")
+    const conductor = "document.querySelector('.conductor-invitation')"
+    await until(`${conductor}?.hasAttribute('data-settled')`, 'Conductor was not positioned on the overview')
+    const conductorX = await evaluate(`${conductor}.style.getPropertyValue('--conductor-x')`)
     await key('c')
     await context('map')
     await until(`${mapReadout}.textContent.includes('Full orchestra')`, 'Map calibration did not settle')
     await drag(560, 480, 36, 24)
     await until(`${mapDraft}.orchestra?.landscape?.camera`, 'Orchestra draft did not persist')
+    await until(`${conductor}.style.getPropertyValue('--conductor-x') !== ${JSON.stringify(conductorX)}`, 'Conductor did not follow overview calibration')
     await capture('map-calibration')
+    await evaluate(`${conductor}.querySelector('button').click()`)
+    await until("window.fixtureSources.some(source => source.buffer.id.includes('/full_orchestra/')) && !document.querySelector('.atlas-transport').inert", 'Synthetic orchestra bed did not start')
+    await evaluate(`window.savedTransport = document.querySelector('.atlas-transport')
+      window.savedTransport.querySelector('.full-orchestra-lock').click()
+      window.bed = window.fixtureSources.find(source => source.buffer.id.includes('/full_orchestra/')); window.fixtureClock = 3`)
     await goTo('/percussion')
     await until(`${mapReadout}.textContent.includes('/percussion ·')`, 'Family calibration did not follow navigation')
     await drag(560, 480, -28, 21)
@@ -1542,7 +1553,13 @@ try {
     await until(`Boolean(${inspect}) && !${inspect}.closest('[inert]')`, 'Explore Timpani action did not settle')
     await evaluate(`(${inspect}).click()`)
     await context('inspector')
-    await until("Boolean(document.querySelector('[data-inspector-model-outline][width]'))", 'Overview calibration did not survive navigation')
+    await until("Boolean(document.querySelector('[data-inspector-model-outline][width]'))", 'Overview calibration did not survive navigation').catch(async error => {
+      const current = await evaluate(`({ path: location.pathname, text: document.querySelector('.atlas-explore-screen')?.innerText,
+        guide: Boolean(document.querySelector('[data-inspector-model-outline]')),
+        miniature: Boolean(document.querySelector('.atlas-miniature-return')),
+        model: performance.getEntriesByType('resource').filter(entry => entry.name.includes('.glb')).map(entry => entry.name) })`)
+      throw new Error(`${error.message}: ${JSON.stringify(current)}`)
+    })
     await drag(710, 425, 42, 0)
     await until(`${inspectorDraft}.model.rotation[1] !== 12`, 'Overview rotation was not captured')
     await mouse('mouseWheel', 710, 425, 0, { deltaX: 0, deltaY: 210 })
@@ -2130,25 +2147,86 @@ try {
     assert.equal(await evaluate(`performance.getEntriesByType('resource').some(({ name }) => name.includes('/modules/orchestra-map/') || name.includes('/modules/audio-engine/'))`), false)
     console.log('Standalone Inspector passed error/retry, first frame, projection, portrait resize, media intents, stale replacement, disposal, remount, and module isolation.')
   } else if (stageFourAudio) {
+    const output = process.env.ATLAS_CONDUCTOR_CAPTURE
+    const captureIntro = async name => {
+      if (!output) return
+      const { mkdir, writeFile } = await import('node:fs/promises')
+      await mkdir(output, { recursive: true })
+      const image = await page.send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(join(output, name + '.png'), Buffer.from(image.result.data, 'base64'))
+    }
     await installAudioFixture(true)
+    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+      const fixtureFetch = window.fetch
+      window.fetch = (input, options) => {
+        if (!new URL(input, location.href).pathname.endsWith('.glb')) return fixtureFetch(input, options)
+        const triangle = new Float32Array([-.4, -.7, 0, .4, -.7, 0, 0, .7, .2])
+        const data = btoa(String.fromCharCode(...new Uint8Array(triangle.buffer)))
+        return Promise.resolve(Response.json({
+          asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+          meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }],
+          accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [-.4, -.7, 0], max: [.4, .7, .2] }],
+          bufferViews: [{ buffer: 0, byteLength: triangle.byteLength }],
+          buffers: [{ byteLength: triangle.byteLength, uri: 'data:application/octet-stream;base64,' + data }],
+        }))
+      }
+    ` })
     await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false })
     await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-audio.html' })
     const footer = "document.querySelector('.production-experience .atlas-transport')"
     const toggle = `${footer}.querySelector('.playback__toggle')`
     const state = expression => evaluate(`(() => { const { engine, read } = window.productionAudio; return ${expression} })()`)
-    const ready = `Boolean(${toggle})`
-    await until(`window.fixtureReleaseVisual && ${footer}?.textContent.includes('Recording unavailable')`, 'Production load error did not appear')
-    await evaluate(`window.fixtureFailManifest = false; [...${footer}.querySelectorAll('button')].find(button => button.textContent === 'Retry').click()`)
-    await until(ready, 'Production Retry did not load the transport')
+    const invitation = "document.querySelector('.conductor-invitation')"
+    const play = `${invitation}.querySelector('button')`
+    const invitationReady = `${invitation}?.matches('[data-overview][data-settled]:not([inert])')`
+    await until(`${footer}?.textContent.includes('Recording unavailable')`, 'Production load error did not appear').catch(async error => {
+      const state = await evaluate(`({ path: location.pathname, footer: ${footer}?.textContent,
+        fixture: Boolean(window.productionAudio), manifest: window.fixtureFailManifest })`)
+      throw new Error(`${error.message}: ${JSON.stringify(state)}`)
+    })
+    await until(invitationReady, 'Conductor was not available after the load error')
+    assert.ok(await evaluate(`${footer}.inert && ${footer}.getAttribute('aria-hidden') === 'true' && Number(getComputedStyle(${footer}).opacity) === 0`))
+    assert.equal(await evaluate(`getComputedStyle(${play}, '::before').animationName`), 'none')
+    const position = `[${invitation}.style.getPropertyValue('--conductor-x'), ${invitation}.style.getPropertyValue('--conductor-y'), ${footer}.getBoundingClientRect().height]`
+    const initial = await evaluate(position)
+    await goTo('/strings')
+    await until(`${invitation}.inert`, 'Conductor remained interactive in a family')
+    await goTo('/strings/cello/explore')
+    await until("Boolean(document.querySelector('.atlas-miniature-return'))", 'Inspector did not open before playback')
+    assert.ok(await evaluate(`${footer}.inert && ${invitation}.inert && window.fixtureSources.length === 0`))
+    await goTo('/')
+    await until(invitationReady, 'Returning to the full overview did not restore the conductor')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await until(`getComputedStyle(${play}, '::before').animationPlayState === 'running'`, 'Conductor ripple did not run')
+    await wait(550)
+    await captureIntro('before-playback')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await evaluate(`window.fixtureFailManifest = false; window.fixtureHoldManifest = true; ${play}.focus(); ${play}.click(); ${play}.click()`)
+    await until(`window.fixtureContinueManifest && ${invitation}.dataset.phase === 'pending'`, 'Slow Retry did not show pending playback')
+    assert.ok(await evaluate(`${footer}.inert && window.fixtureSources.length === 0 && window.fixtureContexts.length === 2`))
+    await goTo('/strings')
+    await until(`${invitation}.inert`, 'Conductor remained interactive during navigation with a pending start')
+    await goTo('/')
+    await until(invitationReady, 'Pending conductor did not return after navigation')
+    await evaluate('window.fixtureContinueManifest()')
+    await until(`! ${footer}.inert && Boolean(${toggle})`, 'The transport did not reveal after first scheduling')
+    assert.deepEqual(await evaluate(position), initial, 'First playback changed the overview projection or footer reservation')
+    assert.ok(await evaluate(`${invitation}.inert && ${invitation}.dataset.phase === 'complete'`))
+    await captureIntro('after-playback')
     assert.equal(await evaluate('window.fixtureContexts.filter(context => !context.closed).length'), 1)
     assert.equal(await state('read().profileStatus'), 'fallback')
+    await until('Boolean(window.fixtureReleaseVisual)', 'Visual activity request did not start')
     await evaluate('window.fixtureReleaseVisual()')
     await until("window.productionAudio.lastSample?.profile === 'revised'", 'Profile replacement did not wake the idle map')
     await evaluate(`window.savedFooter = ${footer}; window.savedCanvas = document.querySelector('.production-orchestra-map__canvas canvas')
-      window.savedToggle = ${toggle}; ${toggle}.click()`)
+      window.savedToggle = ${toggle}; true`)
     await until("window.fixtureSources.some(source => source.buffer.id.includes('/full_orchestra/'))", 'Bed did not start')
     await evaluate(`window.bed = window.fixtureSources.find(source => source.buffer.id.includes('/full_orchestra/')); window.fixtureClock = 2`)
-    await until("Math.abs(window.productionAudio.lastSample.position - 1.82) < .001", 'Map did not sample compensated playback time')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await until("Math.abs(window.productionAudio.lastSample.position - 1.82) < .001", 'Map did not sample compensated playback time').catch(async error => {
+      const observed = await state('({ transport: engine.transportSnapshot(), lastSample: window.productionAudio.lastSample?.position, scheduler: engine.diagnostics() })')
+      throw new Error(`${error.message}: ${JSON.stringify(observed)}`)
+    })
     await goTo('/strings')
     await until("window.productionAudio.engine.diagnostics().stems[0] === 'strings'", 'Family focus did not reach the engine')
     await goTo('/strings/cello')
@@ -2176,6 +2254,7 @@ try {
     await seek(20)
     await until('window.productionAudio.lastSample?.epoch === 1', 'Playing seek did not wake the map')
     await evaluate(`${toggle}.click()`)
+    assert.ok(await evaluate(`!${footer}.inert && ${invitation}.dataset.phase === 'complete'`))
     await seek(24)
     await until("window.productionAudio.lastSample?.epoch === 2 && window.productionAudio.lastSample?.position === 24 && window.productionAudio.lastSample?.status === 'paused'",
       'Paused seek did not update the map sample')

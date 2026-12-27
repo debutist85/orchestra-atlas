@@ -7,10 +7,36 @@ import { mountProductionMap } from './mount-production-map'
 import { mapSelection } from './navigation/selection'
 import { PersonalEnsemble } from './ensemble/PersonalEnsemble'
 import './production-map.css'
+import './components/conductor-invitation.css'
+
+function syncConductor(element: HTMLDivElement | null, current: OrchestraScene | null, enabled: boolean) {
+  if (!element || !current) return
+  if (!enabled) {
+    element.inert = true
+    element.removeAttribute('data-settled')
+    current.setMapConductor()
+    return
+  }
+  let previousX: number, previousY: number, previousDiameter: number
+  current.setMapConductor((x, y, diameter, settled) => {
+    if (x !== previousX || y !== previousY || diameter !== previousDiameter) {
+      element.style.setProperty('--conductor-x', `${x}px`)
+      element.style.setProperty('--conductor-y', `${y}px`)
+      element.style.setProperty('--conductor-diameter', `${diameter}px`)
+      previousX = x
+      previousY = y
+      previousDiameter = diameter
+    }
+    if (element.inert === settled) {
+      element.inert = !settled
+      element.toggleAttribute('data-settled', settled)
+    }
+  })
+}
 
 export type ProductionMapHandle = { refreshActivity: () => void }
 
-export default function ProductionMap({ connectRoute, exploration, registerCalibration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, embedded, ensemble: suppliedEnsemble, ensembleVisible = true, ref }: MapMountOptions & {
+export default function ProductionMap({ connectRoute, exploration, registerCalibration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, playbackIntroduction, embedded, ensemble: suppliedEnsemble, ensembleVisible = true, ref }: MapMountOptions & {
   embedded?: boolean
   ensemble?: EnsembleController
   ensembleVisible?: boolean
@@ -33,12 +59,17 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
   const placeholders = useRef<HTMLDivElement>(null)
   const guides = useRef<SVGSVGElement>(null)
   const [failed, setFailed] = useState(false)
+  const conductor = useRef<HTMLDivElement>(null)
+  const showInvitation = Boolean(playbackIntroduction && playbackIntroduction.phase !== 'complete')
 
   const scene = useRef<OrchestraScene>(null)
-  const inputs = useRef({ activitySource, onLayout })
+  const inputs = useRef({ activitySource, onLayout, showInvitation })
   useLayoutEffect(() => {
-    inputs.current = { activitySource, onLayout }
-  }, [activitySource, onLayout])
+    inputs.current = { activitySource, onLayout, showInvitation }
+  }, [activitySource, onLayout, showInvitation])
+  useLayoutEffect(() => {
+    syncConductor(conductor.current, scene.current, showInvitation)
+  }, [showInvitation])
   useLayoutEffect(() => {
     scene.current?.setActivitySource(activitySource ?? null)
   }, [activitySource])
@@ -57,6 +88,7 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
     mounted: next => {
       scene.current = next
       next?.setActivitySource(inputs.current.activitySource ?? null)
+      syncConductor(conductor.current, next, inputs.current.showInvitation)
     },
     failed: () => setFailed(true),
   }), [connectRoute, exploration, registerCalibration, ensemble, onCaption])
@@ -71,6 +103,18 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
   return <main ref={root} className="production-orchestra-map" data-embedded={embedded || undefined} aria-label="Orchestra map">
     <div ref={artwork} className="production-orchestra-artwork" aria-hidden="true" />
     <div ref={host} style={style} className="production-orchestra-map__canvas" />
+    {playbackIntroduction && <div ref={conductor} className="conductor-invitation" inert
+      data-phase={playbackIntroduction.phase} data-overview={navigation.level === 'orchestra' || undefined}>
+      <button type="button" className="conductor-invitation__play" aria-labelledby="conductor-invitation-label"
+        aria-disabled={playbackIntroduction.phase === 'pending' || undefined}
+        onClick={event => playbackIntroduction.play(event.currentTarget)}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4v16l13-8z" /></svg>
+      </button>
+      <span id="conductor-invitation-label" className="conductor-invitation__label" aria-live="polite">
+        {playbackIntroduction.phase === 'pending' ? 'Loading recording' :
+          playbackIntroduction.phase === 'retry' ? 'Retry orchestra playback' : 'Play the orchestra'}
+      </span>
+    </div>}
     <div ref={captions} className="production-orchestra-map__captions">
       {!onCaption && contentHost}
       <h1 ref={title} className="production-orchestra-map__title" hidden={initiallyHideTitle}

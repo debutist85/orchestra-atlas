@@ -15,7 +15,7 @@ import {
 } from './activity/activity-profile'
 import { createChunkScheduler } from './resources/chunk-scheduler'
 import { chunkIndexAt, chunkOffsetAt, originFromStart } from './resources/transport'
-import { instrumentStemId, playbackPlan } from './mixing/playback-plan'
+import { instrumentStemId, playbackPlan, type PlaybackPlan } from './mixing/playback-plan'
 import {
   arrivingStemIds, BACKGROUND_FADE_SECONDS, departingStemIds, HANDOFF_SECONDS,
   keepPriorFocusOnFailure, rampValue, restingRamp, START_LEAD, transitionKind, type GainRamp,
@@ -359,8 +359,13 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
         scheduledStart = context.currentTime + START_LEAD
         origin = originFromStart(start, scheduledStart)
         lastEpoch = playback.getState().epoch
-        running = true
         scheduler.scheduleWindow(bedStems, origin, start, true)
+        const manifest = scheduler.manifest()
+        if (!manifest || !scheduler.hasScheduled(bedStemId, chunkIndexAt(start, manifest))) {
+          throw new Error('Unable to schedule the orchestra recording')
+        }
+        running = true
+        playback.getState().confirmPlayback()
         activity.changed()
         if (!isCurrent(token) || !context) return
       }
@@ -432,7 +437,10 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
       }
       // A failed start leaves nothing scheduled; show it as paused rather
       // than a frozen "playing" clock.
-      if (!running) playback.getState().pause()
+      if (!running) {
+        scheduler.stopSources()
+        playback.getState().pause()
+      }
     }
 
     if (isCurrent(token) && playback.getState().status === 'playing') startTicking()
@@ -466,6 +474,11 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     void reconcile(token)
   }
 
+  // A focused rest still ducks the orchestra, even with no active stems.
+  const activePlan = (): PlaybackPlan => focusReady || activeFocus.length > 0
+    ? { mode: 'focus', stemIds: activeFocus }
+    : { mode: 'orchestra', stemIds: [] }
+
   const applySelection = (next: AudioSelection) => {
     selection = next
     const wasIsolated = mix.isolated
@@ -478,10 +491,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
       fadeTo(orchestraGain, background, context.currentTime)
       lastBackground = background
     }
-    const currentPlan = activeFocus.length
-      ? { mode: 'focus' as const, stemIds: activeFocus }
-      : playbackPlan({ selectedInstrumentIds: [], effectiveListeningMode: 'normal' }, currentExcerpt)
-    if (transitionKind(currentPlan, desired) === 'none'
+    if (transitionKind(activePlan(), desired) === 'none'
       && (!preparing || transitionKind(previousPlan, desired) === 'none')) {
       applyContinuousGains()
       return
@@ -678,7 +688,14 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     },
     play() {
       ensureTransportSubscription()
-      if (loadState.getState().status !== 'error') playback.getState().play()
+      if (loadState.getState().status === 'error') return
+      if (!attached) {
+        void load()
+        // Safari requires resume to be requested within the initiating gesture,
+        // even when scheduling must wait for the manifest and decoded bed.
+        void context?.resume().catch(() => { /* Reconcile handles failures once loaded. */ })
+      }
+      playback.getState().play()
     },
     pause: () => { playback.getState().pause() },
     seek: (position: number) => { playback.getState().seek(position) },
@@ -704,15 +721,12 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     diagnostics(): ListeningDiagnostics {
       const manifest = scheduler.manifest()
       const time = clockPosition()
-      const currentPlan = activeFocus.length
-        ? { mode: 'focus' as const, stemIds: activeFocus }
-        : { mode: 'orchestra' as const, stemIds: [] as const }
       mixLevelsAt(time)
       return {
         focusMode: focusDepth(mix),
         preparing,
         focusReady,
-        transition: transitionKind(currentPlan, desired),
+        transition: transitionKind(activePlan(), desired),
         transportTime: time,
         outputLatency: outputLatency(),
         selectedIntensity: lastSelectedIntensity,
