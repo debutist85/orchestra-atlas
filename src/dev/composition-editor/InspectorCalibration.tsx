@@ -4,7 +4,7 @@ import type { OrchestraInstrument } from '../../domain/orchestra'
 import type { InspectorLayout } from '../../modules/instrument-inspector'
 import { inspectorCompositions, inspectorCompositionFor, type InspectorComposition, type InspectorProfile, type ModelPosition } from '../../modules/instrument-inspector/composition/definitions'
 import { InspectorGuides } from './InspectorGuides'
-import type { loadInspectorWorkspace } from './inspector-workspace'
+import { mergeInspectorDrafts, type loadInspectorWorkspace } from './inspector-workspace'
 import { exportComposition } from './workspace'
 import './inspector-calibration.css'
 
@@ -14,7 +14,8 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 const round = (n: number) => Math.round(n * 1000) / 1000
 const profileForViewport = (): InspectorProfile => innerWidth < innerHeight ? 'portrait' : 'landscape'
 
-export default function InspectorCalibration({ instrumentId, frame, setPreview, captionElement, active, clean, guides, registerCommand, getWorkspace, saveOverview }: {
+export default function InspectorCalibration({ instrumentId, frame, setPreview, captionElement, active, clean, guides, registerCommand, getWorkspace, saveOverview, exportStatus }: {
+  exportStatus: string
   instrumentId: OrchestraInstrument
   frame?: CaptionCalibrationFrame
   setPreview: (value: Preview) => void
@@ -85,9 +86,7 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
       }
       if (key === 'e') {
         if (shift) {
-          const merged = structuredClone(inspectorCompositions)
-          for (const [id, variants] of Object.entries(workspace.draft)) merged[id] = { ...merged[id], ...variants }
-          exportComposition('inspector-compositions.json', merged)
+          exportComposition('inspector-compositions.json', mergeInspectorDrafts(workspace.draft))
           setStatus('Inspector JSON downloaded.')
         } else {
           const fragment = JSON.stringify({ [instrumentId]: { [profile]: composition } }, null, 2)
@@ -193,7 +192,7 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
       {guides && <InspectorGuides frame={frame} width={width} height={height} />}
     </svg>
     <div className="inspector-calibration__status">
-      <output>{status || `C Exit · P Preview · D Guides · M ${moveModel ? 'Rotate' : 'Move'} · ⇧M Center · R Reset · E Copy · ⇧E Export`}</output>
+      <output>{exportStatus || status || `C Exit · P Preview · D Guides · M ${moveModel ? 'Rotate' : 'Move'} · ⇧M Center · R Reset · E Copy · ⇧E Export`}</output>
     </div>
   </>
 }

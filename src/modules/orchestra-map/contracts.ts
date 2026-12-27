@@ -43,6 +43,8 @@ export type MapCaptionSlot = { host: HTMLElement; view: InstrumentCaptionView; s
 export type MapCalibrationControls = {
   setState(state: { active: boolean; preview: boolean; guides: boolean }): void
   command(event: KeyboardEvent): void
+  exportDrafts(): unknown
+  reportExport(status: string): void
 }
 
 export type MapMountOptions = {

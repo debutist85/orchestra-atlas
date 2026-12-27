@@ -18,6 +18,7 @@ const inspectorCanvasBack = process.argv.includes('--inspector-canvas-back')
 const inspectorHotkeys = process.argv.includes('--inspector-hotkeys')
 const inspectorPosition = process.argv.includes('--inspector-model-position')
 const hotspotEditorSmoke = process.argv.includes('--hotspot-editor-smoke')
+const artDirectionExport = process.argv.includes('--art-direction-export')
 const unifiedCalibration = process.argv.includes('--unified-calibration')
 const hotspotComposition = process.argv.includes('--hotspot-composition')
 const simplifiedHotspots = process.argv.includes('--simplified-hotspots')
@@ -82,7 +83,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -818,6 +819,15 @@ try {
       keyListeners: window.keyListeners
     })`)
     console.log('Production startup request sample', JSON.stringify(startup))
+    await key('c')
+    assert.equal(await evaluate(`(() => {
+      const event = new KeyboardEvent('keydown', { code: 'KeyE', key: 'E', shiftKey: true, altKey: true, metaKey: true, cancelable: true })
+      window.dispatchEvent(event)
+      return event.defaultPrevented
+    })()`), false)
+    assert.equal(await noEditor(), true)
+    assert.deepEqual(await evaluate('window.calibrationAccess'), [])
+    assert.equal(await evaluate('window.checkDraftBytes()'), true)
     if (!process.env.ATLAS_STARTUP_ONLY) {
       for (const shortcut of ['c', 'p', 'd', 'h', 'i', 'm', 'u', 'r', 'e']) await key(shortcut)
       assert.equal(await noEditor(), true)
@@ -1471,6 +1481,125 @@ try {
     assert.deepEqual(centered.draft.portrait, { ...before.draft.portrait, model: { ...before.draft.portrait.model, position: [0, 0] } })
     assert.deepEqual(centered.draft.landscape, before.draft.landscape)
     console.log('Passed independent live mouse and touch translation, fixed caption and model size, persistence, and Center model.')
+  } else if (artDirectionExport) {
+    const { execFileSync } = await import('node:child_process')
+    const downloads = await mkdtemp(join(tmpdir(), 'atlas-browser-export-'))
+    try {
+      await browser.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: downloads })
+      await page.send('Network.enable')
+      await page.send('Network.setBlockedURLs', { urls: ['*.m4a*', '*.mp3*', '*.opus*', '*.wav*', '*.ogg*'] })
+      await installAudioFixture()
+      const fixture = await readFile(new URL('./fixtures/instrument-inspector.js', import.meta.url), 'utf8')
+      const model = fixture.slice(fixture.indexOf('const positions'), fixture.indexOf('const fetchOriginal'))
+      await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `
+        ${model}
+        const originalFetch = window.fetch
+        window.fetch = (input, options) => {
+          const path = new URL(input instanceof Request ? input.url : input, location.href).pathname
+          if (path.endsWith('.glb')) return Promise.resolve(new Response(gltf, { headers: { 'Content-Type': 'model/gltf+json' } }))
+          return originalFetch(input, options)
+        }
+        const keys = {
+          'orchestra-atlas.camera-calibration.v1': { orchestra: {}, families: {}, instruments: { harp: { portrait: { content: { x: .1, y: .2 } } } } },
+          'atlas.inspector-composition-editor.v1': { draft: { harp: { portrait: { model: { rotation: [2, 4, 6], scale: .8 } } } } },
+          'atlas.hotspot-composition-editor.v1': { version: 1, draft: { timpani: { 'hotspot-1': { portrait: { description: { position: [.2, .5] } } } } } },
+          'atlas.composition-editor.v1': { draft: { 'instrument:harp': { landscape: { illustration: { scale: 1.25 } } } } }
+        }
+        for (const [key, value] of Object.entries(keys)) localStorage.setItem(key, JSON.stringify(value))
+        window.draftsUnchanged = () => Object.entries(keys).every(([key, value]) => localStorage.getItem(key) === JSON.stringify(value))
+        window.downloads = []
+        const click = HTMLAnchorElement.prototype.click
+        HTMLAnchorElement.prototype.click = function () {
+          if (this.download) window.downloads.push(this.download)
+          click.call(this)
+        }
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedComposition = JSON.parse(text) } } })
+      ` })
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
+      await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' })
+      const key = (key, code, modifiers = 0) => page.send('Input.dispatchKeyEvent', {
+        type: 'keyDown', key, code, modifiers, windowsVirtualKeyCode: code.charCodeAt(3),
+      })
+      const context = value => until(`document.querySelector('.production-experience')?.dataset.calibrationLayer === '${value}'`, `${value} calibration did not activate`)
+      const readZip = async (filename, pendingEdit = false) => {
+        for (let attempt = 0; attempt < 30; attempt++) {
+          try { await readFile(join(downloads, filename)); break }
+          catch { await wait(100) }
+        }
+        const json = name => JSON.parse(execFileSync('unzip', ['-p', join(downloads, filename), name], { encoding: 'utf8' }))
+        const manifest = json('manifest.json')
+        assert.equal(manifest.configurations.length, 4)
+        const [map, inspector, hotspot, illustration] = manifest.configurations.map(file => json(file.path))
+        if (pendingEdit) assert.ok(map.orchestra.landscape.camera.zoom < .68, 'The ZIP must include the unpersisted Map zoom')
+        assert.equal(map.instruments.harp.portrait.content.x, .1)
+        assert.equal(map.instruments.harp.portrait.content.y, .2)
+        assert.equal(inspector.harp.portrait.model.scale, .8)
+        assert.deepEqual(hotspot.timpani['hotspot-1'].portrait.description.position, [.2, .5])
+        assert.equal(illustration['instrument:harp'].landscape.illustration.scale, 1.25)
+        await rm(join(downloads, filename))
+      }
+      const exportFrom = async view => {
+        await context(view)
+        const before = await evaluate(`({ path: location.pathname, guides: document.querySelector('.production-experience').hasAttribute('data-hotspot-guides') })`)
+        const count = await evaluate('window.downloads.length')
+        await key('E', 'KeyE', 13) // Meta + Alt + Shift
+        const filename = await until(`window.downloads[${count}]`, `No archive downloaded in ${view}`)
+        assert.match(filename, /^orchestra-atlas-compositions-.*\.zip$/)
+        await readZip(filename)
+        await context(view)
+        assert.deepEqual(await evaluate(`({ path: location.pathname, guides: document.querySelector('.production-experience').hasAttribute('data-hotspot-guides') })`), before)
+        assert.equal(await evaluate('window.draftsUnchanged()'), true)
+      }
+      await until("document.querySelector('.conductor-invitation')?.hasAttribute('data-settled')", 'Map did not settle')
+      await key('c', 'KeyC')
+      await until("document.querySelector('[data-camera-readout]')?.textContent.includes('Full orchestra')", 'Camera calibration did not settle')
+      await key('e', 'KeyE')
+      await until('window.copiedComposition?.orchestra', 'E did not copy the current composition')
+      await key('E', 'KeyE', 8)
+      await until("window.downloads[0] === 'compositions.json'", 'Shift+E did not download the active layer')
+      await exportFrom('map')
+      const pendingDownload = await evaluate(`(() => {
+        const archiveIndex = window.downloads.length
+        document.querySelector('.production-orchestra-map__canvas').dispatchEvent(
+          new WheelEvent('wheel', { deltaY: 100, bubbles: true, cancelable: true }))
+        window.dispatchEvent(new KeyboardEvent('keydown', {
+          code: 'KeyE', key: 'E', shiftKey: true, altKey: true, ctrlKey: true, cancelable: true,
+        }))
+        window.dispatchEvent(new KeyboardEvent('keydown', {
+          code: 'KeyE', key: 'E', shiftKey: true, altKey: true, ctrlKey: true, repeat: true, cancelable: true,
+        }))
+        return { filename: window.downloads[archiveIndex], count: window.downloads.length - archiveIndex, unchanged: window.draftsUnchanged() }
+      })()`)
+      assert.equal(pendingDownload.count, 1)
+      assert.equal(pendingDownload.unchanged, true, 'Export must not flush the Map draft')
+      await readZip(pendingDownload.filename, true)
+      await key('r', 'KeyR')
+      await until("JSON.parse(localStorage.getItem('orchestra-atlas.camera-calibration.v1')).orchestra.landscape === undefined", 'Map reset did not persist')
+      await key('p', 'KeyP')
+      await exportFrom('map')
+      await key('p', 'KeyP')
+      await evaluate("document.querySelector('.conductor-invitation button').click()")
+      await until("window.fixtureSources.some(source => source.buffer.id.includes('/full_orchestra/'))", 'Synthetic bed did not start')
+      await evaluate("window.exportBed = window.fixtureSources.find(source => source.buffer.id.includes('/full_orchestra/')); window.fixtureClock = 3")
+      await goTo('/percussion')
+      await exportFrom('map')
+      await goTo('/percussion/timpani')
+      await exportFrom('map')
+      const explore = "document.querySelector('button[aria-label=\"Explore Timpani\"]')"
+      await until(`Boolean(${explore}) && !${explore}.closest('[inert]')`, 'Timpani could not be explored')
+      await evaluate(`${explore}.click()`)
+      await context('inspector')
+      await until("Boolean(document.querySelector('[data-inspector-model-outline][width]'))", 'Inspector calibration did not settle')
+      await exportFrom('inspector')
+      await until("Boolean(document.querySelector('.instrument-anchor[aria-label=Pedal]'))", 'Pedal hotspot unavailable')
+      await evaluate("document.querySelector('.instrument-anchor[aria-label=Pedal]').click()")
+      await until("Boolean(document.querySelector('[data-hotspot-calibrating]'))", 'Hotspot calibration did not settle')
+      await exportFrom('hotspot')
+      assert.equal(await evaluate('window.fixtureSources.includes(window.exportBed) && !window.exportBed.stopped'), true)
+      console.log('Chromium downloaded complete archives from all five views and preview, with existing shortcuts, drafts and playback intact.')
+    } finally {
+      await rm(downloads, { recursive: true, force: true })
+    }
   } else if (unifiedCalibration) {
     const { mkdir, writeFile } = await import('node:fs/promises')
     const output = process.env.ATLAS_CALIBRATION_CAPTURE

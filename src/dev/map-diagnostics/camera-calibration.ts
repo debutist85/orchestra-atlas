@@ -280,6 +280,8 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
   return {
     setState,
     command(event: KeyboardEvent) { onKey(event) },
+    exportDrafts: session.exportDrafts,
+    reportExport(message: string) { status.textContent = message },
     beforeNavigation() {
       session.flush()
       frame = undefined

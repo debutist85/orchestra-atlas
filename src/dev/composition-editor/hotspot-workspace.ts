@@ -1,3 +1,4 @@
+import { assertAuthored } from './export-validation'
 import authored from '../../modules/instrument-inspector/composition/hotspot-compositions.json'
 import { readHotspotComposition, type HotspotComposition } from '../../modules/instrument-inspector/composition/hotspot-compositions'
 import { anatomyLabel } from '../../modules/instrument-inspector/content/instrument-anatomy'
@@ -16,19 +17,22 @@ function record(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
 }
 
-export function readHotspotDrafts(value: unknown): HotspotDrafts {
+export function readHotspotDrafts(value: unknown, strict = false): HotspotDrafts {
   const clean: HotspotDrafts = {}
   for (const [id, parts] of Object.entries(record(value))) {
     if (!instruments.has(id)) continue
     const known = new Set(configuredHotspots(id as OrchestraInstrument).map(part => part.id))
+    if (strict) clean[id] = {}
     for (const [part, orientations] of Object.entries(record(parts))) {
       if (!known.has(part) && !(modelAssetPath(id as OrchestraInstrument) === modelAssetPath('violin') && anatomyLabel(part))) continue
+      if (strict) clean[id][part] = {}
       for (const profile of profiles) {
         const composition = readHotspotComposition(record(orientations)[profile])
-        if (Object.keys(composition).length) ((clean[id] ??= {})[part] ??= {})[profile] = composition
+        if (Object.keys(composition).length || (strict && Object.hasOwn(record(orientations), profile))) ((clean[id] ??= {})[part] ??= {})[profile] = composition
       }
     }
   }
+  if (strict) assertAuthored(value, clean)
   return clean
 }
 
@@ -36,24 +40,30 @@ export function mergeHotspotDrafts(drafts: HotspotDrafts): HotspotDrafts {
   const merged: HotspotDrafts = structuredClone(authoredHotspots)
   for (const id of Object.keys(drafts).sort()) {
     for (const part of Object.keys(drafts[id]).sort()) {
-      const entry = (merged[id] ??= {})[part] ??= {}
       for (const profile of profiles) {
         const draft = drafts[id][part][profile]
-        if (draft) entry[profile] = { ...entry[profile], ...draft }
+        if (draft && Object.keys(draft).length) {
+          const entry = (merged[id] ??= {})[part] ??= {}
+          entry[profile] = { ...entry[profile], ...draft }
+        }
       }
     }
   }
   return merged
 }
 
-export function loadHotspotDrafts() {
+export function loadHotspotDrafts(strict = false) {
   let migrated = 0
   let drafts: HotspotDrafts = {}
   try {
-    const raw = record(JSON.parse(localStorage.getItem(hotspotStorageKey) ?? 'null'))
-    if (raw.version === 1) return { drafts: readHotspotDrafts(raw.draft), migrated, writable: true }
+    const stored = JSON.parse(localStorage.getItem(hotspotStorageKey) ?? 'null')
+    const raw = record(stored)
+    if (raw.version === 1) return { drafts: readHotspotDrafts(raw.draft, strict), migrated, writable: true }
+    if (strict && stored !== null) throw Error('Unsupported or invalid hotspot draft format.')
     if (raw.version != null) return { drafts, migrated, writable: false }
-  } catch { /* Malformed drafts never block the experience. */ }
+  } catch (error) {
+    if (strict) throw error
+  }
 
   // The old debug editor captured in its untransformed scene basis. Import
   // only a changed exact-profile camera for an existing ID on the same asset.
@@ -65,8 +75,18 @@ export function loadHotspotDrafts() {
       const prior = localStorage.getItem(`orchestra-atlas:hotspot-draft:${id}:${path}`)
       if (!prior) continue
       const saved = new Map(configuredHotspots(id).map(part => [part.id, part]))
-      for (const part of parseHotspotConfig(JSON.parse(prior))) {
+      const legacy = JSON.parse(prior)
+      const parts = parseHotspotConfig(legacy)
+      if (strict && !Array.isArray(legacy?.hotspots)) throw Error(`Invalid legacy hotspot draft for ${id}.`)
+      if (strict && parts.length !== legacy.hotspots.length) throw Error(`Malformed legacy hotspot entries for ${id}.`)
+      for (const [index, part] of parts.entries()) {
         const original = saved.get(part.id)
+        const view = record(legacy.hotspots[index]?.view)
+        if (strict && Object.keys(view).length) {
+          if (!original) throw Error(`Unknown legacy hotspot ${id}/${part.id}.`)
+          assertAuthored(view, Object.fromEntries(profiles.filter(profile => Object.hasOwn(view, profile))
+            .map(profile => [profile, readHotspotComposition({ camera: view[profile] }).camera])))
+        }
         if (!original) continue
         for (const profile of profiles) {
           const { camera } = readHotspotComposition({ camera: part.view?.[profile] })
@@ -78,7 +98,7 @@ export function loadHotspotDrafts() {
           migrated++
         }
       }
-    } catch { /* Leave the original storage intact. */ }
+    } catch (error) { if (strict) throw error }
   }
   return { drafts, migrated, writable: true }
 }

@@ -1,9 +1,12 @@
+import { familyIds, instrumentCatalog } from '../../domain/orchestra'
+import { assertAuthored } from '../composition-editor/export-validation'
+import { downloadBlob, serializeComposition } from '../composition-editor/workspace'
 import type { NavigationState } from '../../modules/orchestra-map/navigation/navigation'
 import { originalMapCompositions, setDevelopmentCameraResolver, type CompositionVariant, type ContentPosition } from '../../modules/orchestra-map/composition/compositions'
 
 export type Adjustment = { x: number; y: number; zoom: number }
 type Variants = Partial<Record<CompositionVariant, { camera?: Adjustment; content?: ContentPosition }>>
-type Overrides = { orchestra: Variants; families: Record<string, Variants>; instruments: Record<string, Variants> }
+export type Overrides = { orchestra: Variants; families: Record<string, Variants>; instruments: Record<string, Variants> }
 type EntryForExport = Partial<Record<CompositionVariant, { camera?: Record<string, number>; [key: string]: unknown }>> & { treatment?: unknown }
 const storageKey = 'orchestra-atlas.camera-calibration.v1'
 const empty = (): Overrides => ({ orchestra: {}, families: {}, instruments: {} })
@@ -36,7 +39,7 @@ function readVariants(value?: Variants): Variants {
 }
 
 export function mergeCameraOverrides(overrides: Overrides) {
-  const full = structuredClone(originalMapCompositions()) as Record<string, unknown>
+  const full = structuredClone(originalMapCompositions())
   const merge = (entry: Record<string, unknown>, variants: Variants) => {
     for (const variant of ['landscape', 'portrait'] as const) {
       const override = variants[variant]
@@ -58,25 +61,36 @@ export function mergeCameraOverrides(overrides: Overrides) {
   return full
 }
 
+export function readMapOverrides(value: unknown, strict = false): Overrides {
+  const saved = value as Overrides | null
+  const overrides = empty()
+  if (saved === null) return overrides
+  const ids = { families: familyIds, instruments: instrumentCatalog.map(entry => entry.instrument) }
+  overrides.orchestra = readVariants(saved.orchestra)
+  for (const kind of ['families', 'instruments'] as const) {
+    for (const id of ids[kind]) {
+      const variants = readVariants(saved[kind]?.[id])
+      if (Object.keys(variants).length || (strict && saved[kind]?.[id])) overrides[kind][id] = variants
+    }
+  }
+  if (strict) {
+    const present = Object.entries(overrides).filter(([key]) => Object.hasOwn(saved, key))
+    assertAuthored(saved, Object.fromEntries(present))
+  }
+  return overrides
+}
+
+export function loadMapOverrides(strict = false) {
+  return readMapOverrides(JSON.parse(localStorage.getItem(storageKey) ?? 'null'), strict)
+}
+
 export function createCalibrationSession(report: (status: string) => void) {
   let overrides = empty()
   let timer: ReturnType<typeof setTimeout> | undefined
   let dirty = false
   let status = 'Automatically saved on this browser'
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey) ?? 'null') as Overrides | null
-    if (saved) {
-      overrides.orchestra = readVariants(saved.orchestra)
-      const definitions = originalMapCompositions()
-      for (const kind of ['families', 'instruments'] as const) {
-        for (const id of Object.keys(definitions[kind])) {
-          const variants = readVariants(saved[kind]?.[id])
-          if (Object.keys(variants).length) overrides[kind][id] = variants
-        }
-      }
-      dirty = JSON.stringify(saved) !== JSON.stringify(overrides)
-    }
-  } catch { status = 'Local storage unavailable or unreadable' }
+  try { overrides = loadMapOverrides() }
+  catch { status = 'Local storage unavailable or unreadable' }
 
   const get = (navigation: NavigationState, variant: CompositionVariant) => group(overrides, navigation)?.[variant]?.camera
   setDevelopmentCameraResolver((navigation, variant) => {
@@ -99,10 +113,10 @@ export function createCalibrationSession(report: (status: string) => void) {
     clearTimeout(timer)
     timer = setTimeout(flush, 240)
   }
-  flush()
   window.addEventListener('pagehide', flush)
   return {
     get,
+    exportDrafts: () => readMapOverrides(overrides, true),
     count: () => [overrides.orchestra, ...Object.values(overrides.families), ...Object.values(overrides.instruments)]
       .reduce((sum, variants) => sum + Object.keys(variants).length, 0),
     status: () => status,
@@ -136,13 +150,8 @@ export function createCalibrationSession(report: (status: string) => void) {
     },
     download() {
       flush()
-      const url = URL.createObjectURL(new Blob([JSON.stringify(mergeCameraOverrides(overrides), null, 2) + '\n'],
+      downloadBlob('compositions.json', new Blob([serializeComposition(mergeCameraOverrides(overrides))],
         { type: 'application/json' }))
-      const link = document.createElement('a')
-      link.href = url
-      link.download = 'compositions.json'
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
     },
     flush,
     dispose() {

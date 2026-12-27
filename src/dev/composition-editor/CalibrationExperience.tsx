@@ -9,7 +9,8 @@ import InspectorCalibration from './InspectorCalibration'
 import { inspectorStorageKey, loadInspectorWorkspace } from './inspector-workspace'
 import { bindHotspotGestures } from './hotspot-gestures'
 import { authoredHotspots, hotspotStorageKey, loadHotspotDrafts, mergeHotspotDrafts } from './hotspot-workspace'
-import { exportComposition, saveWorkspace } from './workspace'
+import { downloadBlob, exportComposition, saveWorkspace } from './workspace'
+import { createArtDirectionArchive } from './export-all'
 import './inspector-calibration.css'
 
 const viewportProfile = (): InspectorProfile => innerWidth < innerHeight ? 'portrait' : 'landscape'
@@ -25,6 +26,7 @@ function createEditor(): ExperienceCalibration {
   }
   const { drafts, migrated, writable } = loadHotspotDrafts()
   let working: { key: string; patch: HotspotComposition } | undefined
+  let exporting = false
   let map: MapCalibrationControls | null = null
   let mapState = { active: false, guides: true, preview: false }
 
@@ -38,6 +40,7 @@ function createEditor(): ExperienceCalibration {
     const [mapReady, setMapReady] = useState(false)
     const [hotspot, setHotspot] = useState<InspectorHotspotGeometry>()
     const [status, setStatus] = useState(migrated ? `Recovered ${migrated} legacy camera views` : '')
+    const [exportStatus, setExportStatus] = useState('')
     const inspectorCommand = useRef<(key: string, shift: boolean) => void>(undefined)
     const registerCommand = (command?: typeof inspectorCommand.current) => { inspectorCommand.current = command }
     const keyRef = useRef<string>(undefined)
@@ -144,6 +147,34 @@ function createEditor(): ExperienceCalibration {
 
     useEffect(() => {
       const keydown = (event: KeyboardEvent) => {
+        const exportAll = event.code === 'KeyE' && event.shiftKey && event.altKey
+          && event.metaKey !== event.ctrlKey && !event.defaultPrevented && !event.repeat
+          && !(event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable]'))
+        if (exportAll && active && !document.querySelector('[role="dialog"], dialog[open]')) {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+          if (exporting) return
+          exporting = true
+          let feedback: string
+          try {
+            const hotspot = structuredClone(drafts)
+            if (working) {
+              const [id, part, profile] = working.key.split('/') as [string, string, InspectorProfile]
+              const orientations = (hotspot[id] ??= {})[part] ??= {}
+              orientations[profile] = { ...orientations[profile], ...working.patch }
+            }
+            const archive = createArtDirectionArchive({ map: map?.exportDrafts, inspector: overviewWorkspace.draft, hotspot })
+            downloadBlob(archive.filename, new Blob([archive.bytes], { type: 'application/zip' }))
+            feedback = `All compositions exported (${archive.manifest.configurations.length} files).`
+          } catch (error) {
+            feedback = `Export All failed. ${error instanceof Error ? error.message : String(error)}`
+          } finally {
+            exporting = false
+          }
+          if (mode === 'map' && map && mapReady && !preview) map.reportExport(feedback)
+          else setExportStatus(feedback)
+          return
+        }
         const key = calibrationKey(event)
         if (key === 'm' && overviewActive && frame) {
           event.preventDefault()
@@ -153,6 +184,7 @@ function createEditor(): ExperienceCalibration {
         }
         if (!key || !['c', 'p', 'd', 'r', 'e'].includes(key) || (!active && key !== 'c')
           || document.querySelector('[role="dialog"], dialog[open]')) return
+        if (exportStatus) setExportStatus('')
         if (key === 'c') {
           setActive(!active)
           setClean(false)
@@ -204,7 +236,10 @@ function createEditor(): ExperienceCalibration {
       {mode === 'explore' && instrumentId && <InspectorCalibration key={instrumentId}
         instrumentId={instrumentId} captionElement={caption} frame={frame} setPreview={setPreview}
         active={overviewActive} clean={preview} guides={guides} registerCommand={registerCommand}
-        getWorkspace={getWorkspace} saveOverview={saveOverview} />}
+        exportStatus={exportStatus} getWorkspace={getWorkspace} saveOverview={saveOverview} />}
+      {active && exportStatus && (preview || (context === 'map' && (!map || !mapReady)) ||
+        (context === 'inspector' && !overviewActive) || (context === 'hotspot' && !hotspot)) &&
+        <output className="inspector-calibration__status">{exportStatus}</output>}
       {editable && currentPart && hotspot && <>
         {guides && <svg className="inspector-calibration" viewBox={`0 0 ${hotspot.viewport.width} ${hotspot.viewport.height}`} aria-hidden="true">
           <rect x={hotspot.frame.left} y={hotspot.frame.top} width={hotspot.frame.width} height={hotspot.frame.height} stroke="#7abbbc" />
@@ -214,7 +249,7 @@ function createEditor(): ExperienceCalibration {
           {instrumentId} · {currentPart} · {profile} · {source}{draft && !draft.camera ? ' · Draft placement' : ''}<br />
           Eye {format(hotspot.canonicalCamera.position)} · Target {format(hotspot.canonicalCamera.target)}<br />
           Offset {format(hotspot.composition.position)} → {Math.round(hotspot.offset.resolved.x)}, {Math.round(hotspot.offset.resolved.y)} px · Description {format(hotspot.composition.description?.position)}<br />
-          {status || 'C Exit · Esc Back · Drag Orbit · Wheel Zoom · Alt Drag Target · Shift Drag Position · Drag Text · P Preview · D Guides · R Reset · E Copy · ⇧E Export'}
+          {exportStatus || status || 'C Exit · Esc Back · Drag Orbit · Wheel Zoom · Alt Drag Target · Shift Drag Position · Drag Text · P Preview · D Guides · R Reset · E Copy · ⇧E Export'}
         </output>
       </>}
     </>

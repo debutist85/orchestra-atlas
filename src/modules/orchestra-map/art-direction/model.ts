@@ -84,6 +84,8 @@ export const targetKey = (state: NavigationState) => state.level === 'orchestra'
   state.level === 'family' ? `family:${state.familyId}` : `instrument:${state.instrumentId}`
 const keys = new Set(['default', ...familyIds.map(id => `family:${id}`), ...instrumentCatalog.map(item => `instrument:${item.instrument}`)])
 
+export const isDefinitionTarget = (key: string) => keys.has(key)
+
 export function readDefinitions(value: unknown): Definitions {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Expected a composition definitions object.')
   const readValues = (section: Section, input: unknown): Values => {
@@ -105,7 +107,7 @@ export function readDefinitions(value: unknown): Definitions {
   }
   const output: Definitions = {}
   for (const [key, entry] of Object.entries(value)) {
-    if (!keys.has(key) || !entry || typeof entry !== 'object') continue
+    if (!isDefinitionTarget(key) || !entry || typeof entry !== 'object') continue
     const definition: Definition = {}
     if (entry.treatment) {
       const treatment = readValues('treatment', entry.treatment)
