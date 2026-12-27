@@ -73,6 +73,9 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
   useLayoutEffect(() => {
     scene.current?.setActivitySource(activitySource ?? null)
   }, [activitySource])
+  useLayoutEffect(() => {
+    if (!ensembleVisible) scene.current?.cancelEnsembleGestures()
+  }, [ensembleVisible])
   useImperativeHandle(ref, () => ({ refreshActivity: () => scene.current?.refreshActivity() }), [])
   useLayoutEffect(() => {
     scene.current?.refreshMapConstraints()

@@ -31,7 +31,7 @@ export function PersonalEnsemble({ entries, exiting, onExplore, style }: {
           const name = groupName(group)
           return (
             <li key={navigationPath(group)} data-exiting={closing} inert={closing}>
-              <button type="button" onClick={() => onExplore(group)} aria-label={`Explore ${name}`}>
+              <button type="button" data-ensemble-entry={navigationPath(group)} onClick={() => onExplore(group)} aria-label={`Explore ${name}`}>
                 <MiniatureConstellation group={group} />
                 <span>{name}</span>
               </button>

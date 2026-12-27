@@ -43,6 +43,7 @@ const portraitCentering = process.argv.includes('--portrait-centering')
 const portraitFraming = process.argv.includes('--portrait-framing')
 const adaptiveFraming = process.argv.includes('--adaptive-framing')
 const adaptiveFramingEditor = process.argv.includes('--adaptive-framing-editor')
+const ensembleGestures = process.argv.includes('--ensemble-gestures')
 const compactEnsemble = process.argv.includes('--compact-ensemble')
 const landscapeSymmetry = process.argv.includes('--landscape-symmetry')
 const landscapeFraming = process.argv.includes('--landscape-framing')
@@ -84,7 +85,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -109,7 +110,7 @@ try {
   await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
 
   const until = async (expression, message) => {
-    for (let attempt = 0; attempt < (stage65Inspector || stageFourAudio || inspectorHotkeys || captionTween || captionChoreography || inspectorSymmetry || inspectorPosition || simplifiedHotspots || hotspotComposition || unifiedCalibration || hotspotEditorSmoke || productionIsolation ? 250 : 75); attempt++) {
+    for (let attempt = 0; attempt < (stage65Inspector || stageFourAudio || inspectorHotkeys || captionTween || captionChoreography || inspectorSymmetry || inspectorPosition || simplifiedHotspots || hotspotComposition || unifiedCalibration || hotspotEditorSmoke || artDirectionExport || productionIsolation ? 250 : 75); attempt++) {
       const value = await evaluate(expression).catch(error => {
         if (stage65Inspector && /context|navigat/i.test(error.message)) return undefined
         throw error
@@ -367,6 +368,333 @@ try {
     }
     if (output) await writeFile(join(output, 'measurements.json'), JSON.stringify(results, null, 2) + '\n')
     console.log(JSON.stringify(results))
+  } else if (ensembleGestures) {
+    await page.send('Network.enable')
+    await page.send('Network.setBlockedURLs', { urls: ['*.m4a*', '*.mp3*', '*.wav*'] })
+    await installAudioFixture()
+    const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+    const key = name => evaluate(`window.dispatchEvent(new KeyboardEvent('keydown', { key: '${name}' }))`)
+    const selected = () => evaluate("JSON.parse(localStorage.getItem('orchestra-atlas.personal-ensemble'))?.selectedInstrumentIds ?? []")
+    const point = id => until(`(() => {
+      const region = document.querySelector('.map-hit-debug [data-region="${id}"]')
+      const label = region?.querySelector('text')
+      if (!label) return
+      const x = Number(label.getAttribute('x')), y = Number(label.getAttribute('y'))
+      const path = region.querySelector('path')
+      const matrix = path.getScreenCTM()?.inverse()
+      if (!matrix) return
+      for (let r = 0; r <= 50; r += 5) for (let step = 0; step < 8; step++) {
+        const px = x + r * Math.cos(step * Math.PI / 4), py = y + r * Math.sin(step * Math.PI / 4)
+        if (document.elementFromPoint(px, py)?.matches('.production-orchestra-map__canvas canvas')
+          && path.isPointInFill(new DOMPoint(px, py).matrixTransform(matrix))) return { x: px, y: py }
+      }
+    })()`, `No usable canvas point for ${id}`)
+    const dispatchMouse = (type, where, properties) => page.send('Input.dispatchMouseEvent', { type, ...where, ...properties })
+    const down = start => dispatchMouse('mousePressed', start, { button: 'left', clickCount: 1 })
+    const up = end => dispatchMouse('mouseReleased', end, { button: 'left', clickCount: 1 })
+    const move = (start, dx, dy) => dispatchMouse('mouseMoved', { x: start.x + dx, y: start.y + dy }, { buttons: 1 })
+    const drag = async (start, dx, dy) => {
+      await down(start)
+      await move(start, dx / 3, dy / 3)
+      await move(start, dx, dy)
+      await up({ x: start.x + dx, y: start.y + dy })
+    }
+    const touch = (type, points) => page.send('Input.dispatchTouchEvent', { type, touchPoints: points })
+    const swiping = (start, dx, dy) => touch('touchMove', [{ x: start.x + dx, y: start.y + dy, id: 1 }])
+    const panel = "document.querySelector('.production-map-ensemble')"
+    const route = () => evaluate('location.pathname')
+    await size(1440, 900)
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' })
+    await until(`${panel}?.dataset.orientation === 'landscape'`, 'Landscape Map did not mount')
+    await key('h')
+    const root = await point('woodwinds')
+    const length = await evaluate('history.length')
+    await drag(root, 56, 0)
+    assert.deepEqual(await selected(), [], 'The overview must not add families')
+    assert.equal(await route(), '/')
+    assert.equal(await evaluate('history.length'), length)
+    await down(root)
+    await up(root)
+    await until("location.pathname === '/woodwinds'", 'Canvas tap did not navigate')
+    const flute = await point('flute')
+    await down(flute)
+    await move(flute, 18, 0)
+    await wait(100)
+    await move(flute, 56, 0)
+    assert.equal(await evaluate(`${panel}.dataset.ensembleAddition`), 'ready')
+    assert.deepEqual(await selected(), [])
+    await up({ x: flute.x + 56, y: flute.y })
+    const winds = ['flute', 'oboe', 'clarinet', 'bassoon']
+    assert.deepEqual(await selected(), winds, 'A family view adds the family, even when starting on one instrument')
+    await drag(flute, 56, 0)
+    assert.deepEqual(await selected(), winds)
+    assert.equal(await route(), '/woodwinds')
+    await down(flute)
+    await up(flute)
+    await until("location.pathname === '/woodwinds/flute'", 'Instrument tap did not navigate')
+    await until("document.querySelector('.map-hit-debug [data-protected]')?.dataset.region === 'flute'", 'Instrument regions did not settle')
+    const selectedFlute = await point('flute')
+    const pin = "document.querySelector('.production-map-caption-slot [data-caption-pin]')"
+    await until(`${pin}?.getAttribute('aria-pressed') === 'true'`, 'Inherited Flute pin missing')
+    await evaluate(`${pin}.click()`)
+    assert.deepEqual(await selected(), winds.slice(1))
+    await drag(selectedFlute, 24, 0)
+    await drag(selectedFlute, 45, 37)
+    await drag(selectedFlute, -55, 0)
+    await down(selectedFlute)
+    await move(selectedFlute, 56, 0)
+    await move(selectedFlute, 0, 0)
+    await up(selectedFlute)
+    assert.deepEqual(await selected(), winds.slice(1))
+    assert.equal(await route(), '/woodwinds/flute')
+    await drag(selectedFlute, 56, 0)
+    assert.deepEqual(await selected(), winds)
+    await evaluate(`${pin}.click()`)
+    await goTo('/woodwinds')
+    const partialFamily = await point('flute')
+    await drag(partialFamily, 56, 0)
+    assert.deepEqual(await selected(), winds)
+    await goTo('/brass/horn')
+    const horn = await point('horn')
+    await drag(horn, 56, 0)
+    assert.deepEqual(await selected(), [...winds, 'horn'])
+    await goTo('/brass/trumpet')
+    const trumpet = await point('trumpet')
+    await key('c')
+    await drag(trumpet, 56, 0)
+    assert.deepEqual(await selected(), [...winds, 'horn'])
+    await key('p')
+    await drag(await point('trumpet'), 56, 0)
+    assert.deepEqual(await selected(), [...winds, 'horn', 'trumpet'])
+    await key('c')
+    await size(390, 844)
+    await until(`${panel}?.dataset.orientation === 'portrait'`, 'Portrait Map did not mount')
+    await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+    await goTo('/strings/cello')
+    const cello = await point('cello')
+    await touch('touchStart', [{ ...cello, id: 1 }])
+    await swiping(cello, 0, -55)
+    await touch('touchCancel', [])
+    assert.deepEqual(await selected(), [...winds, 'horn', 'trumpet'])
+    await touch('touchStart', [{ ...cello, id: 1 }])
+    await touch('touchStart', [{ ...cello, id: 1 }, { x: cello.x + 30, y: cello.y, id: 2 }])
+    await swiping(cello, 0, -55)
+    await touch('touchEnd', [])
+    assert.deepEqual(await selected(), [...winds, 'horn', 'trumpet'])
+    await touch('touchStart', [{ ...cello, id: 1 }])
+    await swiping(cello, 0, -20)
+    await swiping(cello, 0, -56)
+    await touch('touchEnd', [])
+    assert.deepEqual(await selected(), [...winds, 'horn', 'trumpet', 'cello'])
+    assert.equal(await route(), '/strings/cello')
+    console.log('Verified Map addition, unchanged navigation/history, tap, cancellation, calibration, mouse and emulated touch.')
+    if (!process.argv.includes('--addition-only')) {
+      const row = name => `document.querySelector('.production-map-ensemble button[aria-label="Explore ${name}"]')`
+      const entryPoint = name => until(`(() => {
+        const button = ${row(name)}
+        const box = button?.getBoundingClientRect()
+        if (!box) return
+        const x = box.left + box.width / 2, y = box.top + box.height / 2
+        if (button.contains(document.elementFromPoint(x, y))) return { x, y }
+      })()`, `No clickable ensemble entry for ${name}`)
+      const preview = "document.querySelector('.atlas-ensemble-drag-preview')"
+      const verifyPreview = async (name, axis, shift) => {
+        const measurement = await evaluate(`(() => {
+          const preview = ${preview}
+          const original = ${row(name)}
+          const copy = preview?.querySelector('button')
+          if (!copy) return
+          const a = original.getBoundingClientRect(), b = copy.getBoundingClientRect()
+          const list = original.closest('ul').getBoundingClientRect()
+          return { x: b.left - a.left, y: b.top - a.top, widthDifference: b.width - a.width, heightDifference: b.height - a.height,
+            font: getComputedStyle(copy).font === getComputedStyle(original).font,
+            svg: Math.abs(copy.querySelector('svg').getBoundingClientRect().height - original.querySelector('svg').getBoundingClientRect().height) < .02,
+            label: copy.textContent === original.textContent,
+            outside: '${axis}' === 'x' ? b.left < list.left : b.bottom > list.bottom,
+            float: preview.parentElement === document.body && preview.inert && preview.getAttribute('aria-hidden') === 'true',
+            pointerEvents: getComputedStyle(preview).pointerEvents,
+            original: getComputedStyle(original).opacity }
+        })()`)
+        assert.ok(measurement, 'The drag preview was missing')
+        assert.ok(Math.abs(measurement[axis] - shift) < .05, JSON.stringify(measurement))
+        assert.ok(Math.abs(measurement[axis === 'x' ? 'y' : 'x']) < .05)
+        assert.ok(Math.abs(measurement.widthDifference) < .05 && Math.abs(measurement.heightDifference) < .05)
+        assert.ok(measurement.font && measurement.svg && measurement.label && measurement.outside && measurement.float, JSON.stringify(measurement))
+        assert.equal(measurement.pointerEvents, 'none')
+        assert.equal(measurement.original, '0')
+      }
+      const woodwindEntry = await entryPoint('Woodwinds')
+      await touch('touchStart', [{ ...woodwindEntry, id: 1 }])
+      await swiping(woodwindEntry, 0, 54)
+      await verifyPreview('Woodwinds', 'y', 54)
+      await touch('touchCancel', [])
+      assert.equal(await evaluate(`Boolean(${preview})`), false)
+      assert.deepEqual(await selected(), [...winds, 'horn', 'trumpet', 'cello'])
+      await touch('touchStart', [{ ...woodwindEntry, id: 1 }])
+      await swiping(woodwindEntry, 0, 54)
+      await touch('touchEnd', [])
+      await until(`!${row('Woodwinds')}`, 'Portrait touch did not remove the consolidated family')
+      assert.deepEqual(await selected(), ['horn', 'trumpet', 'cello'])
+      assert.equal(await route(), '/strings/cello')
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      await size(640, 480)
+      await until(`${panel}.dataset.orientation === 'landscape'`, 'Landscape panel did not resize')
+      let hornEntry = await entryPoint('Horn')
+      const throwDistance = -54
+      await drag(hornEntry, -12, 0)
+      assert.equal(await route(), '/strings/cello', 'An incomplete swipe navigated')
+      await drag(hornEntry, -26, 22)
+      assert.deepEqual(await selected(), ['horn', 'trumpet', 'cello'])
+      await down(hornEntry)
+      await move(hornEntry, throwDistance, 0)
+      await move(hornEntry, 0, 0)
+      await up(hornEntry)
+      assert.equal(await route(), '/strings/cello')
+      assert.deepEqual(await selected(), ['horn', 'trumpet', 'cello'])
+      await down(hornEntry)
+      await move(hornEntry, throwDistance, 0)
+      await until(`${row('Horn')}?.dataset.ensembleRemoving === 'ready'`, 'Landscape removal feedback missing')
+      await verifyPreview('Horn', 'x', -54)
+      await size(390, 844)
+      await until(`${panel}.dataset.orientation === 'portrait'`, 'Orientation change did not settle')
+      assert.equal(await evaluate(`${row('Horn')}?.dataset.ensembleRemoving`), undefined)
+      assert.equal(await evaluate(`Boolean(${preview})`), false)
+      await up(hornEntry)
+      assert.deepEqual(await selected(), ['horn', 'trumpet', 'cello'])
+      await size(640, 480)
+      await until(`${panel}.dataset.orientation === 'landscape'`, 'Landscape panel did not return')
+      hornEntry = await entryPoint('Horn')
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+      await down(hornEntry)
+      await move(hornEntry, -24, 0)
+      await up({ x: hornEntry.x - 24, y: hornEntry.y })
+      await until(`(${preview})?.getAnimations().some(animation => animation.playState === 'running')`, 'Cancelled preview did not animate back')
+      await until(`!${preview} && getComputedStyle(${row('Horn')}).opacity === '1'`, 'Cancelled preview did not restore the original')
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      await drag(hornEntry, 42, 0)
+      assert.deepEqual(await selected(), ['horn', 'trumpet', 'cello'], 'An outward drag must not remove an entry')
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+      await down(hornEntry)
+      await move(hornEntry, -85, 0)
+      await verifyPreview('Horn', 'x', -85)
+      await up({ x: hornEntry.x - 85, y: hornEntry.y })
+      assert.deepEqual(await selected(), ['trumpet', 'cello'], 'An inward drag must remove the entry immediately')
+      assert.equal(await route(), '/strings/cello')
+      const exit = await evaluate(`(() => {
+        const overlay = ${preview}
+        const animation = overlay?.getAnimations()[0]
+        if (!animation) return
+        animation.pause()
+        return { frames: animation.effect.getKeyframes().map(({ transform, opacity }) => ({ transform, opacity })),
+          duration: animation.effect.getTiming().duration, sourceRemoved: !${row('Horn')} }
+      })()`)
+      assert.equal(exit?.duration, 180)
+      assert.equal(exit.sourceRemoved, true)
+      assert.deepEqual(exit.frames, [{ transform: 'translateX(-85px)', opacity: '0.65' }, { transform: 'translateX(-85px)', opacity: '0' }])
+      const trumpetEntry = await entryPoint('Trumpet')
+      await down(trumpetEntry)
+      assert.equal(await evaluate(`Boolean(${preview})`), false, 'A new gesture must clear the previous exit')
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      await up(trumpetEntry)
+      await until("location.pathname === '/brass/trumpet'", 'Ordinary panel tap did not navigate')
+      await drag(await entryPoint('Trumpet'), -54, 0)
+      const celloEntry = await entryPoint('Cello')
+      await drag(celloEntry, -54, 0)
+      assert.deepEqual(await selected(), [])
+      assert.equal(await route(), '/brass/trumpet')
+      const scrollingIds = ['violin', 'viola', 'cello', 'flute', 'oboe', 'clarinet', 'horn', 'trumpet', 'trombone', 'harp']
+      await evaluate(`localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify({ version: 2, selectedInstrumentIds: ${JSON.stringify(scrollingIds)} }))`)
+      await page.send('Page.reload')
+      await until(`${panel}?.querySelectorAll('li').length === 10`, 'Scrollable panel fixture did not load')
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
+      const listExpression = `${panel}.querySelector('.atlas-ensemble-list')`
+      const scrollbarHidden = () => evaluate(`(() => {
+        const list = ${listExpression}
+        return getComputedStyle(list).scrollbarWidth === 'none'
+          && getComputedStyle(list, '::-webkit-scrollbar').display === 'none'
+      })()`)
+      assert.equal(await scrollbarHidden(), true)
+      const scrollStart = await entryPoint('Viola')
+      await touch('touchStart', [{ ...scrollStart, id: 1 }])
+      for (const step of [22, 42, 66, 94]) await swiping(scrollStart, 2, -step)
+      assert.equal(await scrollbarHidden(), true)
+      await touch('touchEnd', [])
+      assert.equal(await scrollbarHidden(), true)
+      await until(`${listExpression}.scrollTop > 30`, 'Vertical touch did not scroll the landscape list')
+      assert.deepEqual(await selected(), scrollingIds)
+      await size(390, 844)
+      await until(`${panel}.dataset.orientation === 'portrait'`, 'Portrait scroll panel unavailable')
+      assert.equal(await scrollbarHidden(), true)
+      const horizontalStart = await entryPoint('Cello')
+      await touch('touchStart', [{ ...horizontalStart, id: 1 }])
+      for (const step of [22, 42, 66, 94]) await swiping(horizontalStart, -step, -2)
+      assert.equal(await scrollbarHidden(), true)
+      await touch('touchEnd', [])
+      assert.equal(await scrollbarHidden(), true)
+      await until(`${listExpression}.scrollLeft > 30`, 'Horizontal touch did not scroll the portrait list')
+      assert.deepEqual(await selected(), scrollingIds)
+      await page.send('Emulation.setTouchEmulationEnabled', { enabled: false })
+      await evaluate(`${listExpression}.scrollLeft = 0`)
+      const wheelPoint = await entryPoint('Violin')
+      for (const deltaY of [18, 18, 18]) {
+        await dispatchMouse('mouseWheel', wheelPoint, { deltaX: 0, deltaY })
+      }
+      await wait(180)
+      assert.deepEqual(await selected(), scrollingIds, 'A two-finger scroll must not remove an entry')
+      await evaluate(`${listExpression}.scrollLeft = ${listExpression}.scrollWidth`)
+      const harp = await entryPoint('Harp')
+      const neighbor = () => evaluate(`(() => {
+        const rect = ${row('Trombone')}.getBoundingClientRect()
+        return [rect.left, rect.top, ${listExpression}.scrollLeft]
+      })()`)
+      const beforeDrag = await neighbor()
+      await down(harp)
+      await move(harp, 0, 54)
+      await verifyPreview('Harp', 'y', 54)
+      assert.deepEqual(await neighbor(), beforeDrag, 'Drag presentation must preserve the neighbor and scroll position')
+      assert.deepEqual(await selected(), scrollingIds)
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+      await up({ x: harp.x, y: harp.y + 54 })
+      assert.deepEqual(await selected(), scrollingIds.filter(id => id !== 'harp'))
+      await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+      await until(`!${row('Harp')} && !${preview}`, 'A scrolled entry did not remove cleanly')
+      assert.deepEqual(await selected(), scrollingIds.filter(id => id !== 'harp'))
+      assert.equal(await route(), '/brass/trumpet')
+      console.log('Verified inward removal, tap, reversal, rotation, and native perpendicular scrolling.')
+      await evaluate("localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify({ version: 2, selectedInstrumentIds: [] }))")
+      await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' })
+      await until(`Boolean(${panel}?.dataset.orientation)`, 'Map did not restart for the viewport matrix')
+      await key('h')
+      await goTo('/woodwinds')
+      for (const [width, height] of [[1920,1080], [1440,900], [1024,768], [844,390], [640,480],
+        [768,1024], [430,932], [390,844], [390,740], [360,640]]) {
+        const portrait = height >= width
+        const useTouch = portrait || width === 844
+        await page.send('Emulation.setTouchEmulationEnabled', { enabled: useTouch, maxTouchPoints: 2 })
+        await size(width, height)
+        await until(`innerWidth === ${width} && innerHeight === ${height} &&
+          ${panel}.dataset.orientation === '${portrait ? 'portrait' : 'landscape'}' &&
+          document.querySelector('.map-hit-debug svg')?.getAttribute('viewBox') === '0 0 ${width} ${height}'`, 'Map frame did not settle at ' + width)
+        const familyStart = await point('flute')
+        if (useTouch) {
+          await touch('touchStart', [{ ...familyStart, id: 1 }])
+          await swiping(familyStart, portrait ? 0 : 55, portrait ? -55 : 0)
+          await touch('touchEnd', [])
+        } else await drag(familyStart, 55, 0)
+        await until(`Boolean(${row('Woodwinds')})`, 'Matrix addition failed at ' + width)
+        const familyEntry = await entryPoint('Woodwinds')
+        if (useTouch) {
+          await touch('touchStart', [{ ...familyEntry, id: 1 }])
+          await swiping(familyEntry, portrait ? 0 : -54, portrait ? 54 : 0)
+          await touch('touchEnd', [])
+        } else await drag(familyEntry, -55, 0)
+        await until(`!${row('Woodwinds')}`, 'Matrix removal failed at ' + width)
+        assert.deepEqual(await selected(), [])
+        assert.equal(await route(), '/woodwinds')
+      }
+      console.log('Verified addition and removal at all ten requested viewports.')
+
+    }
   } else if (compactEnsemble) {
     const { writeFile, mkdir } = await import('node:fs/promises')
     const output = process.env.ATLAS_ENSEMBLE_CAPTURE
@@ -1683,7 +2011,7 @@ try {
         Object.defineProperty(navigator, 'clipboard', { value: { writeText: async text => { window.copiedComposition = JSON.parse(text) } } })
       ` })
       await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
-      await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' })
+      await page.send('Page.navigate', { url: (process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174') + '/' })
       const key = (key, code, modifiers = 0) => page.send('Input.dispatchKeyEvent', {
         type: 'keyDown', key, code, modifiers, windowsVirtualKeyCode: code.charCodeAt(3),
       })
@@ -1756,7 +2084,16 @@ try {
       await until(`Boolean(${explore}) && !${explore}.closest('[inert]')`, 'Timpani could not be explored')
       await evaluate(`${explore}.click()`)
       await context('inspector')
-      await until("Boolean(document.querySelector('[data-inspector-model-outline][width]'))", 'Inspector calibration did not settle')
+      await until("Boolean(document.querySelector('[data-inspector-model-outline][width]'))", 'Inspector calibration did not settle').catch(async error => {
+        const observed = await evaluate(`({
+          path: location.pathname,
+          inspector: document.querySelector('.atlas-explore-screen')?.innerText,
+          preview: document.querySelector('.production-experience')?.hasAttribute('data-calibration-preview'),
+          recovery: Boolean(document.querySelector('.atlas-explore-recovery')),
+          models: performance.getEntriesByType('resource').filter(entry => entry.name.includes('.glb')).map(entry => entry.name)
+        })`)
+        throw Error(`${error.message}: ${JSON.stringify(observed)}`)
+      })
       await exportFrom('inspector')
       await until("Boolean(document.querySelector('.instrument-anchor[aria-label=Pedal]'))", 'Pedal hotspot unavailable')
       await evaluate("document.querySelector('.instrument-anchor[aria-label=Pedal]').click()")

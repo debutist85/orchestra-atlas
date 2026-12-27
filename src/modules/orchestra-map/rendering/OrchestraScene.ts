@@ -6,7 +6,7 @@ import { actionDefaults } from '../art-direction/model'
 import { compositionCamera, compositionSpace, designUnit } from '../art-direction/space'
 import { anchorPoint, rectUnion, textElements, type CompositionElement, type TextMeasurement } from '../art-direction/typography'
 import { localArtwork, suppressionEllipses } from '../art-direction/render'
-import { compositionDefaults, actionButtonDiameter, minimumActionTarget, compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type Rect } from '../composition/composition'
+import { compositionDefaults, actionButtonDiameter, minimumActionTarget, compositionCaptionLayout, compositionRects, fitComposition, groupBounds, nodesForTarget, type CompositionCaption, type CompositionFrame, type FocusDiagnostics, type GroupReference, type Rect } from '../composition/composition'
 import * as THREE from 'three'
 import type { MapCadenceObserver } from '../diagnostic-attachment'
 import { gsap } from 'gsap'
@@ -50,6 +50,15 @@ import { constellationScope } from '../utils/constellation-scope'
 import { findFreeSpot, type SpotAnchor, type SpotRect } from '../utils/free-spot'
 import { convexHull, SHAPE_MIN_LIGHTS, withinShape, type ShapePoint } from '../navigation/light-shape'
 import { createGroupHitRegions, eligibleGroupHitRegions, resolveGroupHit } from '../navigation/group-hit-regions'
+
+import { directionalGesture, tapDistance, type EnsembleDirection } from '../ensemble/directional-gesture'
+
+type EnsembleAddition = {
+  direction: () => EnsembleDirection | undefined
+  feedback: (state?: 'tracking' | 'ready') => void
+  add: (group: GroupReference) => void
+  cancelRemoval?: () => void
+}
 
 // Floating overlays the scene finds room for in the stage (free-spot.ts):
 // the onboarding illustration and the preparing indicator. Placed in this
@@ -119,6 +128,8 @@ export class OrchestraScene {
   #mapHitDebug?: MapHitDebugDraw
   #mapIllustrationIntent?: (navigation?: NavigationState) => void
   #mapPointerId: number | undefined
+  #ensembleAddition?: EnsembleAddition
+  #adding?: { group: GroupReference; direction: EnsembleDirection; track: ReturnType<typeof directionalGesture>; feedback?: 'tracking' | 'ready' }
   #mapFrame?: MapFrame
   #ensembleExtent?: { portrait: boolean; extent: number }
   #mapConstraintsPending = false
@@ -386,6 +397,8 @@ export class OrchestraScene {
       document.addEventListener('pointermove', this.#trackMapDrag, true)
       document.addEventListener('pointerup', this.#endMapPointer, true)
       document.addEventListener('pointercancel', this.#endMapPointer, true)
+      this.#renderer.domElement.addEventListener('lostpointercapture', this.#endMapPointer)
+      window.addEventListener('blur', this.#blurMapPointer)
     }
     this.#motionPreference.addEventListener('change', this.#handleMotionPreference)
     document.addEventListener('visibilitychange', this.#handleVisibility)
@@ -534,6 +547,9 @@ export class OrchestraScene {
       document.removeEventListener('pointermove', this.#trackMapDrag, true)
       document.removeEventListener('pointerup', this.#endMapPointer, true)
       document.removeEventListener('pointercancel', this.#endMapPointer, true)
+      this.#renderer.domElement.removeEventListener('lostpointercapture', this.#endMapPointer)
+      window.removeEventListener('blur', this.#blurMapPointer)
+      this.#blurMapPointer()
     }
     this.#motionPreference.removeEventListener('change', this.#handleMotionPreference)
     document.removeEventListener('visibilitychange', this.#handleVisibility)
@@ -878,6 +894,7 @@ export class OrchestraScene {
       }
     }
     if (!width || !height) return
+    if ((width <= height) !== (this.#resizedWidth <= this.#resizedHeight)) this.cancelEnsembleGestures()
     this.#resizedWidth = width
     this.#resizedHeight = height
     this.#labelLayoutDirty = true
@@ -1039,6 +1056,7 @@ export class OrchestraScene {
     if (this.#disposed) return
     if (active === this.#active) return
     this.#active = active
+    if (!active) this.cancelEnsembleGestures()
     this.#contextualQuality = !active
     this.#pointerDirty = false
     this.#lastFrameTime = null
@@ -1158,7 +1176,10 @@ export class OrchestraScene {
       return
     }
     this.#entityLayouts = []
-    if (!sameNavigation(state, this.#navigation)) this.#canonicalLayouts = new WeakMap()
+    if (!sameNavigation(state, this.#navigation)) {
+      this.cancelEnsembleGestures()
+      this.#canonicalLayouts = new WeakMap()
+    }
     const previous = this.#navigation
     const interaction = this.#config.visuals.interaction
     const familyEmphasis = (interaction.familyIntensity - interaction.neutralIntensity)
@@ -1764,6 +1785,7 @@ export class OrchestraScene {
 
   setNavigationBlocked(blocked: boolean) {
     this.#navigationBlocked = blocked
+    if (blocked) this.cancelEnsembleGestures()
   }
 
   // While an instrument's 3D model prepares, its own lights ripple toward the
@@ -1798,11 +1820,48 @@ export class OrchestraScene {
     this.#loadingPhasesDirty = false
   }
 
+  setEnsembleAddition(addition: EnsembleAddition) {
+    this.#ensembleAddition = addition
+  }
+
+  ensembleDirection() {
+    if (!this.#active || this.#navigationBlocked || this.#debug || this.#motion.traveling) return undefined
+    return this.#ensembleAddition?.direction()
+  }
+
+  cancelEnsembleGestures() {
+    if (this.#adding) this.#pointerDragged = true
+    this.#clearMapAddition()
+    this.#ensembleAddition?.cancelRemoval?.()
+  }
+
+  #clearMapAddition() {
+    const adding = this.#adding
+    this.#adding = undefined
+    if (adding?.feedback) this.#ensembleAddition?.feedback()
+  }
+
+  #blurMapPointer = () => {
+    this.cancelEnsembleGestures()
+    this.#mapPointerId = undefined
+    this.#pointerDragged = true
+  }
+
   #handlePointerDown = (event: PointerEvent) => {
     if (!this.#active) return
     if (this.#mapOnly) {
-      if (!event.isPrimary || this.#mapPointerId !== undefined) {
+      if (!event.isPrimary) {
         this.#pointerDragged = true
+        this.cancelEnsembleGestures()
+        return
+      }
+      if (event.button !== 0) return
+      if (this.#mapPointerId !== undefined) {
+        this.cancelEnsembleGestures()
+        if (this.#mapPointerId !== event.pointerId) return
+      }
+      if (event.target !== this.#renderer.domElement) {
+        this.#pointerStartedOnCanvas = false
         return
       }
       this.#mapPointerId = event.pointerId
@@ -1810,22 +1869,55 @@ export class OrchestraScene {
     this.#pointerOrigin.set(event.clientX, event.clientY)
     this.#pointerDragged = false
     this.#pointerStartedOnCanvas = this.#mapOnly ? event.target === this.#renderer.domElement : event.target instanceof HTMLCanvasElement
+    const group = this.#navigation
+    if (!this.#pointerStartedOnCanvas || group.level === 'orchestra') return
+    const direction = this.ensembleDirection()
+    // A hit on a child region in a family view adds the viewed family.
+    if (direction && this.mapNavigationAt(event.clientX, event.clientY)?.winner) {
+      this.#adding = { group, direction, track: directionalGesture(direction, event.clientX, event.clientY) }
+      this.#pointerDirty = false
+    }
   }
 
   #trackMapDrag = (event: PointerEvent) => {
-    if (this.#mapPointerId === event.pointerId
-      && Math.hypot(event.clientX - this.#pointerOrigin.x, event.clientY - this.#pointerOrigin.y) > 8) this.#pointerDragged = true
+    if (this.#mapPointerId !== event.pointerId) return
+    if (event.pointerType === 'mouse' && !(event.buttons & 1)) {
+      this.#blurMapPointer()
+      return
+    }
+    if (Math.hypot(event.clientX - this.#pointerOrigin.x, event.clientY - this.#pointerOrigin.y) > tapDistance) this.#pointerDragged = true
+    const adding = this.#adding
+    if (!adding) return
+    if (this.ensembleDirection() !== adding.direction) {
+      this.cancelEnsembleGestures()
+      return
+    }
+    const result = adding.track(event.clientX, event.clientY)
+    if (result.intent !== 'directional') return
+    const feedback = result.ready ? 'ready' : 'tracking'
+    if (feedback === adding.feedback) return
+    adding.feedback = feedback
+    this.#ensembleAddition?.feedback(feedback)
   }
 
   #endMapPointer = (event: PointerEvent) => {
     if (this.#mapPointerId !== event.pointerId) return
-    this.#trackMapDrag(event)
     this.#mapPointerId = undefined
-    if (event.type === 'pointercancel') this.#pointerDragged = true
+    if (Math.hypot(event.clientX - this.#pointerOrigin.x, event.clientY - this.#pointerOrigin.y) > tapDistance) this.#pointerDragged = true
+    const adding = this.#adding
+    this.#clearMapAddition()
+    if (event.type !== 'pointerup') {
+      this.#pointerDragged = true
+      return
+    }
+    if (adding && this.ensembleDirection() === adding.direction && adding.track(event.clientX, event.clientY).ready) {
+      this.#pointerDragged = true
+      this.#ensembleAddition?.add(adding.group)
+    }
   }
 
   #handleClick = (event: MouseEvent) => {
-    if (!this.#active || this.#navigationBlocked || this.#pointerDragged || this.#pointerOrigin.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > 8) return
+    if (!this.#active || this.#navigationBlocked || this.#pointerDragged || this.#pointerOrigin.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > tapDistance) return
     if (!acceptCanvasNavigation({
       debug: this.#debug,
       defaultPrevented: event.defaultPrevented,
@@ -1921,7 +2013,7 @@ export class OrchestraScene {
 
   #handlePointerMove = (event: PointerEvent) => {
     if (!this.#mapOnly && Math.hypot(event.clientX - this.#pointerOrigin.x, event.clientY - this.#pointerOrigin.y) > 8) this.#pointerDragged = true
-    if (!this.#active || event.pointerType !== 'mouse') return
+    if (!this.#active || this.#adding || event.pointerType !== 'mouse') return
     this.#pointerClient.set(event.clientX, event.clientY)
     this.#pointerDirty = true
     this.#scheduleFrame()

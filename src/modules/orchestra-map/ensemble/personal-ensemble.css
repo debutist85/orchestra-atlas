@@ -22,9 +22,10 @@
   margin: 0;
   padding: 0.2rem;
   overflow: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   list-style: none;
 }
+.atlas-ensemble-list::-webkit-scrollbar { display: none; }
 .atlas-ensemble-list:has(li) { pointer-events: auto; }
 .atlas-ensemble li { flex: none; animation: atlas-zone-in var(--atlas-transition) ease-out both; }
 .atlas-ensemble li[data-exiting='true'] { animation: atlas-zone-out var(--atlas-transition) ease-in both; }

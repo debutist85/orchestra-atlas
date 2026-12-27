@@ -12,6 +12,7 @@ import type { MapFrame } from './composition/framing'
 import type { MapInspection, MapLayout, MapMountOptions, ProductionRouteView } from './contracts'
 import { mapSelection } from './navigation/selection'
 import type { EnsembleController } from './ensemble/ensemble'
+import { bindEnsembleRemoval } from './ensemble/ensemble-removal'
 
 const config = { ...orchestraSceneConfig, showConductor: false }
 
@@ -69,6 +70,19 @@ export function mountProductionMap({
     const panel = ensembleHost.firstElementChild as HTMLElement
     let panelBounds: Rect | undefined
     let panelPortrait = false
+    const removal = bindEnsembleRemoval(panel, () => scene.ensembleDirection(), group => ensemble.setPinned(group, false))
+    resources.push(removal.dispose)
+    scene.setEnsembleAddition({
+      direction: () => panelBounds && !ensembleHost.inert && !ensembleHost.hasAttribute('data-handoff')
+        && !host.hasAttribute('data-calibrating') && !document.querySelector('[role="dialog"], dialog[open]')
+        ? (panelPortrait ? 'up' : 'right') : undefined,
+      feedback(state) {
+        if (state) ensembleHost.dataset.ensembleAddition = state
+        else delete ensembleHost.dataset.ensembleAddition
+      },
+      add: group => ensemble.setPinned(group, true),
+      cancelRemoval: removal.cancel,
+    })
     const resizePanel = new ResizeObserver(([entry]) => {
       const size = entry.borderBoxSize[0]
       // Landscape width is assigned by the frame. Feeding it back as a
@@ -101,6 +115,8 @@ export function mountProductionMap({
         const panelHeight = portrait ? (playback.y - ensemble.y) * .27 : viewport.height
         if (!panelBounds || panelBounds.x !== ensemble.x || panelBounds.y !== panelTop
           || panelBounds.width !== ensemble.width || panelBounds.height !== panelHeight || panelPortrait !== portrait) {
+          if (panelBounds && panelPortrait !== portrait) scene.cancelEnsembleGestures()
+          host.dataset.ensembleDirection = portrait ? 'up' : 'right'
           panelBounds = { ...ensemble, y: panelTop, height: panelHeight }
           panelPortrait = portrait
           ensembleHost.dataset.orientation = portrait ? 'portrait' : 'landscape'

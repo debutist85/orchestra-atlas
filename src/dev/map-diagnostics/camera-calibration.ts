@@ -143,6 +143,7 @@ export function bindCameraCalibration(scene: OrchestraScene, host: HTMLElement, 
     panel.hidden = !enabled || preview
     host.parentElement?.toggleAttribute('data-calibration-preview', enabled && preview)
     host.toggleAttribute('data-calibrating', enabled && !preview)
+    if (enabled && !preview) scene.cancelEnsembleGestures()
     block.toggleAttribute('data-editing-content', enabled && !preview)
     if (changed) {
       frame = undefined

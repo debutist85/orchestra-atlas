@@ -136,3 +136,33 @@ html:has(.production-orchestra-map:not([data-embedded])), body:has(.production-o
 }
 
 .production-map-content[data-caption-tween] { will-change: translate; }
+
+.production-orchestra-map__canvas[data-ensemble-direction='right']:not([data-calibrating]) { touch-action: pan-y pinch-zoom; }
+.production-orchestra-map__canvas[data-ensemble-direction='up']:not([data-calibrating]) { touch-action: pan-x pinch-zoom; }
+
+.production-map-ensemble[data-ensemble-addition]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(to left, rgb(170 200 209 / 12%), transparent);
+  opacity: 0.45;
+}
+.production-map-ensemble[data-orientation='portrait'][data-ensemble-addition]::after {
+  background: linear-gradient(to bottom, rgb(170 200 209 / 12%), transparent);
+}
+.production-map-ensemble[data-ensemble-addition='ready']::after { opacity: 1; }
+
+.production-map-ensemble[data-orientation='landscape'] .atlas-ensemble-list { touch-action: pan-y pinch-zoom; }
+.production-map-ensemble[data-orientation='portrait'] .atlas-ensemble-list { touch-action: pan-x pinch-zoom; }
+.production-map-ensemble button[data-ensemble-entry] { user-select: none; }
+.production-map-ensemble button[data-ensemble-removing] { opacity: 0; }
+
+.atlas-ensemble.atlas-ensemble-drag-preview {
+  position: fixed;
+  z-index: 20;
+  padding: 0;
+  animation: none;
+  pointer-events: none;
+}
+.atlas-ensemble-drag-preview[data-ensemble-removing='ready'] { opacity: 0.65; }
