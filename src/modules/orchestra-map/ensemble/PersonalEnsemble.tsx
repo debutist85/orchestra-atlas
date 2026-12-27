@@ -2,6 +2,8 @@ import type { CSSProperties } from 'react'
 import type { GroupReference } from '../composition/composition'
 import { navigationPath } from '../navigation/navigation-path'
 import { groupName, miniatureFor, type EnsembleSnapshot } from './ensemble'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
+import { useEnsembleReveal } from './use-ensemble-reveal'
 import './personal-ensemble.css'
 
 export function MiniatureConstellation({ group }: { group: GroupReference }) {
@@ -14,18 +16,20 @@ export function MiniatureConstellation({ group }: { group: GroupReference }) {
   )
 }
 
-export function PersonalEnsemble({ entries, exiting, onExplore, style }: {
+export function PersonalEnsemble({ entries, members, exiting, onExplore, style }: {
   entries: EnsembleSnapshot
+  members: readonly OrchestraInstrument[]
   exiting: EnsembleSnapshot
   onExplore: (group: GroupReference) => void
   style?: CSSProperties
 }) {
+  const list = useEnsembleReveal(entries, members)
   const departing = exiting.filter(({ group }) => !entries.some(({ group: active }) =>
     active.familyId === group.familyId &&
     (active.level === 'family' || group.level === 'family' || active.instrumentId === group.instrumentId)))
   return (
     <aside className="atlas-ensemble" style={style} aria-label="Personal ensemble">
-      <ul className="atlas-ensemble-list">
+      <ul ref={list} className="atlas-ensemble-list">
         {[...entries, ...departing].map(({ group }, index) => {
           const closing = index >= entries.length
           const name = groupName(group)

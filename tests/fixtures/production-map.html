@@ -7,13 +7,21 @@
 <body>
   <div id="map" style="position: relative; width: 360px; height: 260px"></div>
   <script type="module">
-    import { createElement, StrictMode } from 'react'
+    import { createElement, StrictMode, useSyncExternalStore } from 'react'
     import { createRoot } from 'react-dom/client'
-    import ProductionMap from '/src/modules/orchestra-map/index.ts'
+    import ProductionMap, { PersonalEnsemble } from '/src/modules/orchestra-map/index.ts'
 
     const root = createRoot(document.querySelector('#map'))
     const activity = new Map([['violin', { active: true, intensity: 0.6, attack: 0.3 }]])
     const fixture = window.mapFixture = { root, samples: 0, layouts: [] }
+    fixture.renderEnsemble = ensemble => {
+      function List() {
+        const entries = useSyncExternalStore(ensemble.subscribe, ensemble.getSnapshot)
+        return createElement(PersonalEnsemble, { entries, exiting: [], members: ensemble.getSelectedInstrumentIds(),
+          onExplore: () => {}, style: { position: 'relative', width: '100%', height: '100%', padding: 0 } })
+      }
+      root.render(createElement(List))
+    }
     root.render(createElement(StrictMode, {}, createElement(ProductionMap, {
       embedded: true,
       safeInsets: { top: 24, right: 12, bottom: 8, left: 12 },

@@ -126,7 +126,7 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
     {onCaption && <div className="production-map-caption-slot">{contentHost}</div>}
     <div ref={ensembleHost} className="production-map-ensemble" inert={!ensembleVisible}
       data-hidden={!ensembleVisible || undefined}>
-      <PersonalEnsemble entries={entries} exiting={[]} onExplore={mapSelection.navigate} />
+      <PersonalEnsemble entries={entries} members={ensemble.getSelectedInstrumentIds()} exiting={[]} onExplore={mapSelection.navigate} />
     </div>
     <div ref={explorer} className="production-orchestra-map__explorer">
       {experience && exploration?.render?.(experience)}

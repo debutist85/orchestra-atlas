@@ -22,6 +22,7 @@
   margin: 0;
   padding: 0.2rem;
   overflow: auto;
+  overflow-anchor: none;
   scrollbar-width: none;
   list-style: none;
 }

@@ -149,7 +149,7 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
               stage: rects.stage, safe: rects.safe, focus: rects.padded, available: rects.available,
               ensemble: rects.ensemble, playback: { x: 0, y: height - playbackHeight, width, height: playbackHeight },
             })} />}
-            {ready && (reserved || exiting.length > 0) && <PersonalEnsemble entries={ensemble} exiting={exiting}
+            {ready && (reserved || exiting.length > 0) && <PersonalEnsemble entries={ensemble} members={ensembleController.getSelectedInstrumentIds()} exiting={exiting}
               style={zoneStyle(rects.ensemble)} onExplore={navigateTo} />}
           </div>
           {experience && <ExploreScreen key={experience.instrumentId} experience={experience} />}

@@ -43,6 +43,7 @@ const portraitCentering = process.argv.includes('--portrait-centering')
 const portraitFraming = process.argv.includes('--portrait-framing')
 const adaptiveFraming = process.argv.includes('--adaptive-framing')
 const adaptiveFramingEditor = process.argv.includes('--adaptive-framing-editor')
+const ensembleReveal = process.argv.includes('--ensemble-reveal')
 const ensembleGestures = process.argv.includes('--ensemble-gestures')
 const compactEnsemble = process.argv.includes('--compact-ensemble')
 const landscapeSymmetry = process.argv.includes('--landscape-symmetry')
@@ -85,7 +86,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = ensembleReveal || ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -368,6 +369,167 @@ try {
     }
     if (output) await writeFile(join(output, 'measurements.json'), JSON.stringify(results, null, 2) + '\n')
     console.log(JSON.stringify(results))
+  } else if (ensembleReveal) {
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-map.html' })
+    await until('Boolean(window.mapFixture)', 'Embedded production Map did not mount')
+    const list = "document.querySelector('.atlas-ensemble-list')"
+    const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+    const motion = reduce => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }] })
+    await evaluate(`(async () => {
+      const fixture = window.mapFixture
+      const { createEnsembleController } = await import('/src/modules/orchestra-map/index.ts')
+      localStorage.removeItem('orchestra-atlas.personal-ensemble')
+      const ensemble = createEnsembleController()
+      const { instrumentMetadata } = await import('/src/domain/orchestra.ts')
+      window.changeMember = (id, pinned) => {
+        const instrument = instrumentMetadata(id)
+        ensemble.setPinned(instrument ? { level: 'instrument', familyId: instrument.familyId, instrumentId: id }
+          : { level: 'family', familyId: id }, pinned)
+      }
+      window.fixtureMembers = () => ensemble.getSelectedInstrumentIds()
+      document.querySelector('#map').dataset.orientation = 'landscape'
+      fixture.renderEnsemble(ensemble)
+    })()`)
+    await until(`Boolean(${list})`, 'Ensemble fixture did not mount')
+    const set = (id, pinned = true) => evaluate(`window.changeMember('${id}', ${pinned})`)
+    const member = id => `${list}.querySelector('[data-ensemble-entry$="/${id}"]')`
+    const removeAll = () => evaluate(`for (const id of window.fixtureMembers()) window.changeMember(id, false)`)
+    for (const [orientation, axis, extent] of [['landscape','scrollTop','height'], ['portrait','scrollLeft','width']]) {
+      await motion(true)
+      await removeAll()
+      await evaluate(`Object.assign(document.querySelector('#map').style, { width: '240px', height: '170px' });
+        document.querySelector('#map').dataset.orientation = '${orientation}'`)
+      const offset = () => evaluate(`${list}.${axis}`)
+      const fullyVisible = id => `(() => {
+        const list = ${list}, entry = ${member(id)}
+        if (!entry) return false
+        const rect = list.getBoundingClientRect(), item = entry.getBoundingClientRect()
+        return '${axis}' === 'scrollTop' ? item.top >= rect.top - 1 && item.bottom <= rect.bottom + 1
+          : item.left >= rect.left - 1 && item.right <= rect.right + 1
+      })()`
+      await set('horn')
+      await until(fullyVisible('horn'), 'First entry was not visible')
+      assert.equal(await offset(), 0, 'First visible addition must not scroll')
+      await set('trumpet')
+      await until(fullyVisible('trumpet'), 'Second entry did not reveal')
+      const priorExtent = await evaluate(`(() => {
+        const list = ${list}, entry = ${member('trumpet')}
+        const rect = list.getBoundingClientRect(), item = entry.getBoundingClientRect()
+        return '${axis}' === 'scrollTop' ? item.bottom - rect.top + list.scrollTop
+          : item.right - rect.left + list.scrollLeft
+      })()`)
+      await evaluate(`document.querySelector('#map').style.${extent} = '${priorExtent + 22}px'; ${list}.${axis} = 0`)
+      await motion(false)
+      await set('trombone')
+      await until(fullyVisible('trombone'), 'Partially visible new entry did not reveal')
+      await wait(380)
+      const partial = await offset()
+      assert.ok(partial > 0)
+      await set('trombone')
+      await wait(400)
+      assert.equal(await offset(), partial, 'Idempotent add changed the scroll position')
+      await removeAll()
+      await set('percussion')
+      await set('horn')
+      await set('trumpet')
+      await set('trombone')
+      await until(`Boolean(${member('trombone')})`, 'Family fixture did not mount')
+      await evaluate(`document.querySelector('#map').style.${extent} = '92px'; ${list}.${axis} = 0`)
+      assert.equal(await evaluate(fullyVisible('trombone')), false)
+      await set('tuba')
+      await until(fullyVisible('brass'), 'The offscreen consolidated family did not reveal')
+      assert.ok(await offset() > 0)
+      assert.equal(await evaluate(`Boolean(${member('tuba')})`), false)
+      await set('flute')
+      await set('cello')
+      await until(fullyVisible('cello'), 'Consecutive additions did not reveal the latest target')
+      assert.equal(await evaluate(`getComputedStyle(${list}).scrollbarWidth`), 'none')
+      const interrupt = async (id, event) => {
+        await evaluate(`${list}.${axis} = 0`)
+        await set(id)
+        await until(`${list}.${axis} > 1`, 'Expected an active automatic scroll')
+        const stopped = await evaluate(`${list}.dispatchEvent(new ${event}); ${list}.${axis}`)
+        await wait(370)
+        assert.ok(Math.abs((await offset()) - stopped) <= 1, 'User input did not cancel the tween')
+      }
+      await interrupt('harp', "WheelEvent('wheel')")
+      await interrupt('viola', "PointerEvent('pointerdown')")
+      await evaluate(`${list}.${axis} = 0`)
+      await set('violin')
+      await until(`${list}.${axis} > 1`, 'Expected scrolling before resize')
+      const rotated = await evaluate(`document.querySelector('#map').dataset.orientation = '${orientation === 'portrait' ? 'landscape' : 'portrait'}'; ${list}.${axis}`)
+      await wait(380)
+      assert.ok(Math.abs((await offset()) - rotated) <= 1, 'Orientation change did not stop the scroll')
+      await evaluate(`document.querySelector('#map').dataset.orientation = '${orientation}'; ${list}.${axis} = 0`)
+      await motion(true)
+      await set('doubleBass')
+      await until(`Boolean(${member('strings')})`, 'Reduced-motion target did not mount')
+      assert.equal(await evaluate(fullyVisible('strings')), true, 'Reduced motion must reveal immediately')
+      await removeAll()
+      await until(`${list}.children.length === 0 && ${list}.scrollLeft === 0 && ${list}.scrollTop === 0`, 'Empty membership did not clear scroll offsets')
+      assert.equal(await evaluate('window.scrollY + window.scrollX'), 0, 'The document was scrolled')
+      const brassBlock = `(() => {
+        const list = ${list}, first = ${member('trumpet')}, last = ${member('tuba')}
+        if (!first || !last) return null
+        const rect = list.getBoundingClientRect()
+        const a = first.getBoundingClientRect(), b = last.getBoundingClientRect()
+        const vertical = '${axis}' === 'scrollTop'
+        const origin = vertical ? rect.top + list.clientTop : rect.left + list.clientLeft
+        return { start: (vertical ? a.top : a.left) - origin + list.${axis},
+          end: (vertical ? b.bottom : b.right) - origin + list.${axis},
+          view: vertical ? list.clientHeight : list.clientWidth,
+          offset: list.${axis},
+          labels: [...list.querySelectorAll('button')].map(button => button.textContent.trim()) }
+      })()`
+      const configure = async (before, after) => {
+        await removeAll()
+        for (const id of [...before, 'brass', ...after]) await set(id)
+        await until(`Boolean(${member('brass')})`, 'Full Brass fixture did not mount')
+      }
+      const resizeList = extentValue => evaluate(`Object.assign(document.querySelector('#map').style,
+        { width: '240px', height: '190px', ${extent}: '${extentValue}px' }); ${list}.${axis} = 0`)
+      for (const sample of [
+        { before: [], after: ['harp'], mode: 'visible', extent: 350 },
+        { before: ['cello', 'viola', 'percussion', 'flute'], after: ['harp'], mode: 'oversized', extent: 110 },
+        { before: ['cello', 'viola', 'percussion', 'harp'], after: [], mode: 'fits', extent: 320 },
+      ]) {
+        await resizeList(sample.extent)
+        await configure(sample.before, sample.after)
+        await evaluate(`${list}.${axis} = 0`)
+        await motion(false)
+        await set('horn', false)
+        const block = await until(brassBlock, 'The Brass block did not mount')
+        const expected = sample.mode === 'oversized' ? block.start : Math.max(0, block.end - block.view)
+        if (sample.mode === 'oversized') assert.ok(block.end - block.start > block.view)
+        else assert.ok(block.end - block.start <= block.view, JSON.stringify({ orientation, sample, block }))
+        if (sample.mode === 'visible') assert.equal(expected, 0)
+        else assert.ok(expected > 0)
+        assert.deepEqual(block.labels.slice(sample.before.length, sample.before.length + 3), ['Trumpet', 'Trombone', 'Tuba'])
+        await wait(400)
+        assert.ok(Math.abs((await offset()) - expected) <= 1, JSON.stringify({ block, expected }))
+        await set('horn')
+        await until(fullyVisible('brass'), 'Reconsolidated family did not reveal')
+        await wait(380)
+        const beforeRemoval = await offset()
+        if (sample.mode === 'oversized') {
+          await set('harp', false)
+          await wait(380)
+          const limit = await evaluate(axis === 'scrollTop' ? `${list}.scrollHeight - ${list}.clientHeight` : `${list}.scrollWidth - ${list}.clientWidth`)
+          assert.ok(Math.abs((await offset()) - Math.min(beforeRemoval, limit)) <= 1, 'Ordinary removal repositioned the list')
+        }
+        await motion(true)
+      }
+      await resizeList(110)
+      await configure(['cello', 'viola', 'percussion'], ['piano'])
+      await evaluate(`${list}.${axis} = 0`)
+      await motion(false)
+      await set('horn', false)
+      await until(`${list}.${axis} > 1`, 'Expansion tween did not start')
+      const stopped = await evaluate(`${list}.dispatchEvent(new WheelEvent('wheel')); ${list}.${axis}`)
+      await wait(390)
+      assert.ok(Math.abs((await offset()) - stopped) <= 1, 'Manual scroll did not interrupt expansion reveal')
+    }
+    console.log('Verified reveal, consolidation, expansion blocks, idempotence, retargeting, cancellation, reset and hidden scrollbars in both orientations.')
   } else if (ensembleGestures) {
     await page.send('Network.enable')
     await page.send('Network.setBlockedURLs', { urls: ['*.m4a*', '*.mp3*', '*.wav*'] })
