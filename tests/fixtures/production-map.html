@@ -9,11 +9,24 @@
   <script type="module">
     import { createElement, StrictMode, useSyncExternalStore } from 'react'
     import { createRoot } from 'react-dom/client'
-    import ProductionMap, { PersonalEnsemble } from '/src/modules/orchestra-map/index.ts'
+    import ProductionMap, { mapSelection, PersonalEnsemble } from '/src/modules/orchestra-map/index.ts'
 
     const root = createRoot(document.querySelector('#map'))
     const activity = new Map([['violin', { active: true, intensity: 0.6, attack: 0.3 }]])
     const fixture = window.mapFixture = { root, samples: 0, layouts: [] }
+    fixture.renderActivity = tracks => {
+      Object.assign(document.querySelector('#map').style, { position: 'fixed', inset: '0', width: '100%', height: '100%' })
+      fixture.activity = new Map(tracks)
+      fixture.playing = true
+      fixture.navigate = mapSelection.navigate
+      const frame = { activity: fixture.activity, position: 0, playing: true, epoch: 0 }
+      root.render(createElement(ProductionMap, { embedded: true, activitySource: () => {
+        fixture.samples++
+        frame.playing = fixture.playing
+        frame.position += frame.playing ? 1 / 60 : 0
+        return frame
+      } }))
+    }
     fixture.renderEnsemble = ensemble => {
       function List() {
         const entries = useSyncExternalStore(ensemble.subscribe, ensemble.getSnapshot)

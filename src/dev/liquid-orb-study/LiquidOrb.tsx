@@ -1,7 +1,7 @@
 import { connectListeningEngine } from '../../app/listening-policy/listening-policy'
 import '../../components/playback-controls/playback-controls.css'
 import { useEffect, useState } from 'react'
-import { liquidOrbConfig, type FilledNodeSettings, type BrightnessResponseSettings, type OrbRimSettings, type OrbSize } from '../../modules/orchestra-map/activity-visualization/config'
+import { liquidOrbConfig, type FilledNodeSettings, type BrightnessResponseSettings, type OrbHoverSettings, type OrbSize } from '../../modules/orchestra-map/activity-visualization/config'
 import { orbStates, type OrbState } from '../../modules/orchestra-map/activity-visualization/orb-states'
 import { orbSizePresets } from '../../modules/orchestra-map/activity-visualization/size-presets'
 import { referenceSettings } from '../../modules/orchestra-map/activity-visualization/shader'
@@ -27,35 +27,31 @@ const instrumentColors = instrumentCatalog.flatMap(group => [
 
 const filledControls: { key: keyof FilledNodeSettings; label: string; min: number; max: number; step: number }[] = [
   { key: 'brightness', label: 'Fill brightness', min: 0, max: 3, step: .01 },
-  { key: 'activeBrightness', label: 'Active brightness boost', min: 0, max: 8, step: .1 },
-  { key: 'musicBrightness', label: 'Music brightness response', min: 0, max: 8, step: .1 },
-  { key: 'musicBloomBoost', label: 'Music bloom response', min: 0, max: 1, step: .01 },
-  { key: 'bloomStrength', label: 'Bloom strength', min: 0, max: 3, step: .01 },
-  { key: 'highlightBloomBoost', label: 'Highlight bloom boost', min: 0, max: 1, step: .01 },
+  { key: 'musicCoreBoost', label: 'Maximum core luminosity', min: 0, max: 3, step: .05 },
+  { key: 'coreResponse', label: 'Core response curve', min: .25, max: 3, step: .05 },
+  { key: 'bloomResponse', label: 'Bloom response curve', min: .25, max: 3, step: .05 },
+  { key: 'musicBloomBoost', label: 'Maximum musical bloom', min: 0, max: .5, step: .01 },
+  { key: 'bloomStrength', label: 'Resting bloom', min: 0, max: .5, step: .01 },
   { key: 'bloomRadius', label: 'Bloom radius', min: 0, max: 1, step: .01 },
   { key: 'bloomThreshold', label: 'Bloom threshold', min: 0, max: 3, step: .01 },
-
 ]
 
-const rimControls: { key: keyof OrbRimSettings; label: string; min: number; max: number; step: number }[] = [
-  { key: 'minThickness', label: 'Quiet rim thickness', min: .001, max: .03, step: .001 },
-  { key: 'maxThickness', label: 'Loud rim thickness', min: .01, max: .2, step: .002 },
-  { key: 'brightness', label: 'Rim shine', min: 0, max: 4, step: .05 },
-  { key: 'glow', label: 'Rim glow', min: 0, max: .5, step: .01 },
+const hoverControls: { key: keyof OrbHoverSettings; label: string; min: number; max: number; step: number }[] = [
+  { key: 'width', label: 'Outline width (CSS px)', min: .5, max: 5, step: .1 },
+  { key: 'opacity', label: 'Outline opacity', min: 0, max: 1, step: .01 },
+  { key: 'durationMs', label: 'Hover transition (ms)', min: 0, max: 300, step: 5 },
 ]
 
 const responseControls: { key: keyof BrightnessResponseSettings; label: string; min: number; max: number; step: number }[] = [
-  { key: 'leadMs', label: 'Visual lead (ms)', min: 0, max: 200, step: 5 },
-  { key: 'contrast', label: 'Dynamics curve (<1 lifts quiet)', min: .25, max: 4, step: .1 },
-  { key: 'pulseStrength', label: 'Attack pulse strength', min: 0, max: 2, step: .05 },
-  { key: 'riseMs', label: 'Brightness rise (ms)', min: 5, max: 200, step: 5 },
-  { key: 'fallMs', label: 'Brightness release (ms)', min: 20, max: 500, step: 10 },
-  { key: 'pulseFallMs', label: 'Pulse decay (ms)', min: 30, max: 400, step: 10 },
+  { key: 'contrast', label: 'Dynamics curve (<1 lifts quiet)', min: .25, max: 4, step: .05 },
+  { key: 'pulseStrength', label: 'Onset accent strength', min: 0, max: 2, step: .05 },
 ]
 
 export default function LiquidOrb() {
   const [colorPreset, setColorPreset] = useState('custom')
-  const [rim, setRim] = useState({ ...liquidOrbConfig.rim })
+  const [hover, setHover] = useState({ ...liquidOrbConfig.hover })
+  const [hovered, setHovered] = useState(false)
+  const [legacyHover, setLegacyHover] = useState(false)
   const [response, setResponse] = useState({ ...liquidOrbConfig.brightnessResponse })
   const [filled, setFilled] = useState({ ...liquidOrbConfig.filled })
   const [settings, setSettings] = useState({ ...referenceSettings })
@@ -136,7 +132,7 @@ export default function LiquidOrb() {
       </label>
       </div>
       <section aria-label="Orb preview" className="py-6 md:py-10">
-        <OrbPreview rim={rim} profile={profile} response={response} filled={filled} settings={settings} paused={paused} source={source} track={track} intensity={intensity} state={state} size={size} zoom={zoom} reset={reset} />
+        <OrbPreview hover={hover} hovered={hovered} legacyHover={legacyHover} profile={profile} response={response} filled={filled} settings={settings} paused={paused} source={source} track={track} intensity={intensity} state={state} size={size} zoom={zoom} reset={reset} />
       </section>
       <section aria-label="Interaction controls" className="mb-6 grid gap-6 rounded-xl border border-white/10 p-4 md:grid-cols-[1fr_1fr]">
         <div>
@@ -144,11 +140,20 @@ export default function LiquidOrb() {
           <div className="flex flex-wrap gap-2">
             <button className={button} onClick={() => setPaused(!paused)}>{paused ? 'Resume animation' : 'Pause animation'}</button>
             <button className={button} onClick={() => {
-              setRim({ ...liquidOrbConfig.rim }); setResponse({ ...liquidOrbConfig.brightnessResponse }); setColorPreset('custom'); setFilled({ ...liquidOrbConfig.filled }); setSettings({ ...referenceSettings }); setSource('music'); setTrack('orchestra'); setIntensity(.5)
+              usePlaybackStore.getState().pause()
+              setLegacyHover(false)
+              setSource('manual'); setState('playing'); setIntensity(1); setReset(value => value + 1)
+            }}>Maximum musical intensity</button>
+            <button className={button + ' aria-pressed:border-cyan-300'} aria-pressed={legacyHover} onClick={() => setLegacyHover(value => !value)}>
+              Legacy overview hover
+            </button>
+            <button className={button} onClick={() => {
+              setLegacyHover(false)
+              setHover({ ...liquidOrbConfig.hover }); setHovered(false); setResponse({ ...liquidOrbConfig.brightnessResponse }); setColorPreset('custom'); setFilled({ ...liquidOrbConfig.filled }); setSettings({ ...referenceSettings }); setSource('music'); setTrack('orchestra'); setIntensity(.5)
               setState('reference'); setSize('medium'); setZoom(liquidOrbConfig.prototype.zoom.default); setReset(value => value + 1)
             }}>Reset to Reference</button>
           </div>
-          <p className="mt-3 text-xs leading-relaxed text-slate-400">Choose Highlighted to apply the boosted glow, or Playing to follow music intensity. Switching states preserves the animation phase and material settings.</p>
+          <p className="mt-3 text-xs leading-relaxed text-slate-400">Choose Highlighted to show the outline, or Playing to follow musical intensity. Switching states preserves the animation phase.</p>
         </div>
         <div>
           <h2 className="mb-3 text-sm">Music intensity</h2>
@@ -184,17 +189,21 @@ export default function LiquidOrb() {
               <span>Manual intensity</span><output>{Math.round(intensity * 100)}%</output>
               <input aria-label="Manual intensity" type="range" min="0" max="1" step="0.01" value={intensity} onChange={event => setIntensity(Number(event.target.value))} className="col-span-2 w-full accent-cyan-300" />
             </label>}
-            <p className="mt-2 text-xs leading-relaxed text-slate-400">{source === 'automatic' ? 'An illustrative envelope, without audio.' : 'Hold an intensity for inspection.'} Intensity thickens the white rim, with a restrained fill-brightness response. Use Music bloom response to optionally add glow.</p>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">{source === 'automatic' ? 'An illustrative envelope, without audio.' : 'Hold an intensity for inspection.'} Intensity raises core luminosity and colored bloom.</p>
           </>}
         </div>
       </section>
-      <section aria-label="Activity rim controls" className="mb-6 rounded-xl border border-white/10 p-4">
-        <h2 className="text-sm">White activity rim</h2>
-        <p className="mt-2 text-xs text-slate-400">In Playing, a white corona shines from behind the disc and grows outward with intensity. The disc stays in front of the glow.</p>
+      <section aria-label="Hover outline controls" className="mb-6 rounded-xl border border-white/10 p-4">
+        <h2 className="text-sm">Hover outline</h2>
+        <label className="mt-2 inline-flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={hovered} onChange={event => setHovered(event.target.checked)} />
+          Show hover outline
+        </label>
+        <p className="mt-2 text-xs text-slate-400">Preview the outline alongside the current musical intensity.</p>
         <div className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-          {rimControls.map(({ key, label, ...range }) => <label key={key} className="grid min-h-11 grid-cols-[1fr_auto] items-center gap-x-2 text-xs text-slate-300">
-            <span>{label}</span><output className="text-slate-400 tabular-nums">{rim[key]}</output>
-            <input aria-label={label} type="range" {...range} value={rim[key]} className="col-span-2 w-full accent-cyan-300" onChange={event => setRim(previous => ({ ...previous, [key]: Number(event.target.value) }))} />
+          {hoverControls.map(({ key, label, ...range }) => <label key={key} className="grid min-h-11 grid-cols-[1fr_auto] items-center gap-x-2 text-xs text-slate-300">
+            <span>{label}</span><output className="text-slate-400 tabular-nums">{hover[key]}</output>
+            <input aria-label={label} type="range" {...range} value={hover[key]} className="col-span-2 w-full accent-cyan-300" onChange={event => setHover(previous => ({ ...previous, [key]: Number(event.target.value) }))} />
           </label>)}
         </div>
       </section>
@@ -210,7 +219,7 @@ export default function LiquidOrb() {
       </section>
       <section aria-label="Filled node controls" className="mb-6 rounded-xl border border-white/10 bg-white/[.025] p-4">
         <h2 className="text-sm">Filled node · Brightness and bloom</h2>
-        <p className="mt-2 text-xs text-slate-400">Tune the base fill, then choose Highlighted, Selected (2× brightness), or Playing to inspect its active light. Music intensity drives the white rim in Playing; optional bloom response starts at zero.</p>
+        <p className="mt-2 text-xs text-slate-400">Choose Playing, Selected, or Dimmed to compare illumination across navigation states. Set either maximum contribution to zero to inspect the other.</p>
         <div className="mt-3 grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {filledControls.map(({ key, label, ...range }) => <label key={key} className="grid min-h-11 grid-cols-[1fr_auto] items-center gap-x-2 text-xs text-slate-300">
             <span>{label}</span><output className="text-slate-400 tabular-nums">{filled[key]}</output>

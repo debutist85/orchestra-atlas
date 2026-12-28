@@ -47,7 +47,7 @@ assert.equal(sampleBrightnessActivity(explicit, 'cello', .19, true, settings).at
 assert.equal(sampleBrightnessActivity({ ...profile, onsets: { cello: [] } }, 'cello', .2, true, noLead).attack, 0, 'empty revised onset lists do not fabricate attacks from dynamics')
 console.log('Passed explicit revised-onset pulses, finite pulse window, seeking, lead alignment and empty-onset handling.')
 
-assert.equal(brightnessSignal({ intensity: 0, pulse: 0 }, settings), 0, 'silence has no activity rim')
+assert.equal(brightnessSignal({ intensity: 0, pulse: 0 }, settings), 0, 'silence has no musical bloom contribution')
 assert.ok(brightnessSignal({ intensity: .1, pulse: 0 }, settings) > .15, 'quiet passages are lifted above the suppressed old curve')
 for (let level = 0; level <= 1; level += .01) for (const pulse of [0, .5, 1]) {
   const value = brightnessSignal({ intensity: level, pulse }, settings)
@@ -55,4 +55,4 @@ for (let level = 0; level <= 1; level += .01) for (const pulse of [0, .5, 1]) {
 }
 assert.equal(brightnessSignal({ intensity: 1, pulse: 1 }, settings), 1, 'full intensity and a strong attack do not overdrive the visual')
 assert.ok(brightnessSignal({ intensity: .6, pulse: 1 }, settings) - brightnessSignal({ intensity: .6, pulse: 0 }, settings) < .15, 'medium/loud accents stay restrained')
-console.log('Passed quiet-level lifting, graded high dynamics, bounded accent headroom and silent rim behavior.')
+console.log('Passed quiet-level lifting, graded high dynamics, bounded accent headroom and resting bloom behavior.')

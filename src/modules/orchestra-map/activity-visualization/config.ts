@@ -34,14 +34,16 @@ export const liquidOrbConfig = {
     bloomLayerWeights: [1, .85, .45, .15, .03],
   },
   filled: {
-    brightness: .6, activeBrightness: 2, musicBrightness: .35, musicBloomBoost: 0,
-    bloomStrength: .1, highlightBloomBoost: .08, bloomRadius: .2, bloomThreshold: .8,
+    brightness: .6, idleBrightnessBoost: 2,
+    musicCoreBoost: 2.7, coreResponse: 1.15,
+    musicBloomBoost: .43, bloomResponse: 1.15,
+    bloomStrength: .075, idleBloomBoost: .08, bloomRadius: .2, bloomThreshold: .8,
   },
-  rim: {
-    minThickness: .018, maxThickness: .15, brightness: 2.2, glow: .23,
+  hover: {
+    opacity: .94, width: 3, durationMs: 85,
   },
   brightnessResponse: {
-    leadMs: 20, contrast: 1.05, pulseStrength: 1,
+    leadMs: 20, contrast: .8, pulseStrength: 1,
     riseMs: 20, fallMs: 90, pulseRiseMs: 8, pulseFallMs: 100,
     pulseWindowMs: 60, lookbackMs: 70, noiseFloor: .005, fullRise: .1,
   },
@@ -56,8 +58,8 @@ export const liquidOrbConfig = {
     },
   },
   constellation: {
-    // Scale only hover brightness/bloom boosts in the instrument close-up.
-    instrumentHighlightMultiplier: .65,
+    // Keep the Inspector loading light more restrained at close range.
+    instrumentLoadingMultiplier: .65,
     enabled: true,
     // The orb contains its own compact glow. Avoid doubling it with legacy effects.
     legacyGhosts: true, legacyActivityRings: false,
@@ -70,4 +72,18 @@ export type FilledNodeSettings = typeof liquidOrbConfig.filled
 
 export type BrightnessResponseSettings = typeof liquidOrbConfig.brightnessResponse
 
-export type OrbRimSettings = typeof liquidOrbConfig.rim
+export type OrbHoverSettings = typeof liquidOrbConfig.hover
+
+export const musicalCoreLift = (signal: number, settings: FilledNodeSettings) =>
+  settings.musicCoreBoost * signal ** settings.coreResponse
+
+// Focused cores already have twice the resting luminance, so they need
+// less additional lift to reach the same perceived illumination range.
+export const focusedCoreLiftScale = .67
+export const coreTint = (lift: number) => Math.min(.1, lift * .045)
+
+export const musicalBloomLift = (signal: number, settings: FilledNodeSettings) =>
+  settings.musicBloomBoost * signal ** settings.bloomResponse
+
+export const filledBloomEmission = (brightness: number, bloomLift: number, settings: FilledNodeSettings, fade = 1, idle = 0) =>
+  (brightness + .25 * fade) * (settings.bloomStrength + bloomLift + idle * settings.idleBloomBoost) / .1

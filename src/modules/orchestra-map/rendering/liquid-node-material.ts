@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { liquidOrbConfig } from '../activity-visualization/config'
+import { coreTint, filledBloomEmission, focusedCoreLiftScale, liquidOrbConfig, musicalBloomLift, musicalCoreLift } from '../activity-visualization/config'
 import { createLiquidMaterial } from '../activity-visualization/shader'
 import { advanceBrightnessEnvelope, brightnessSignal } from '../activity-visualization/brightness-envelope'
 import type { OrchestraVisualSettings, OrchestraInstrument } from '../config'
@@ -16,13 +16,15 @@ export function createLiquidNodes(source: THREE.InstancedMesh, nodes: OrchestraP
   geometry.setAttribute('nodePalette', source.geometry.getAttribute('nodePalette'))
   const light = new THREE.InstancedBufferAttribute(new Float32Array(nodes.length * 4), 4).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('orbLight', light)
+  const hover = new THREE.InstancedBufferAttribute(new Float32Array(nodes.length), 1).setUsage(THREE.DynamicDrawUsage)
+  geometry.setAttribute('orbHover', hover)
   const layer = new THREE.InstancedBufferAttribute(new Float32Array(nodes.length), 1).setUsage(THREE.DynamicDrawUsage)
   geometry.setAttribute('orbForeground', layer)
   const material = createLiquidMaterial(true, true)
   const bloomMaterial = material.clone()
   bloomMaterial.defines.ORB_BLOOM_SOURCE = 1
   const discMaterial = material.clone()
-  discMaterial.defines.PROTOTYPE_DISC_ONLY = 1
+  material.defines.ORB_HOVER_OUTLINE = 1
   // The foreground pass needs only the disc and its antialiased edge, not
   // the much larger halo quad. Attributes and transforms remain shared.
   const discExtent = 1.02
@@ -42,7 +44,7 @@ export function createLiquidNodes(source: THREE.InstancedMesh, nodes: OrchestraP
   // Split by semantic layer without reordering the picking proxy or copying
   // instance data. Only the populated layer submits a draw for each pass.
   const frontMaterial = material.clone()
-  frontMaterial.defines.PROTOTYPE_DISC_ONLY = 1
+  delete frontMaterial.defines.ORB_HOVER_OUTLINE
   const frontBloomMaterial = bloomMaterial.clone()
   const frontDiscMaterial = material.clone()
   const foreground = {
@@ -59,21 +61,32 @@ export function createLiquidNodes(source: THREE.InstancedMesh, nodes: OrchestraP
     batch.visible = false
   }
   foreground.discMesh.layers.set(2)
-  // Foreground coronas are painted once, after inactive discs. Their main
-  // pass paints only the fill, while the bloom source still includes the rim.
+  // Draw the foreground hover outline once, in the post-bloom disc pass.
   const tracks = new Map([...new Set(nodes.map(node => node.instrument))].map(id => [id, {
-    intensity: 0, pulse: 0, signal: 0, active: false,
+    intensity: 0, pulse: 0, core: 0, bloom: 0,
   }]))
   const focus = source.geometry.getAttribute('nodeFocus') as THREE.InstancedBufferAttribute
   const idle = source.geometry.getAttribute('nodeIdle') as THREE.InstancedBufferAttribute
   return {
     mesh, bloomMesh, discMesh, foreground,
+    clearHover() {
+      if (!hover.array.some(Boolean)) return
+      hover.array.fill(0)
+      hover.needsUpdate = true
+    },
+    setPixelRatio(ratio: number) {
+      material.uniforms.orbPixelRatio.value = ratio
+      frontDiscMaterial.uniforms.orbPixelRatio.value = ratio
+    },
     reset() { for (const envelope of tracks.values()) { envelope.intensity = 0; envelope.pulse = 0 } },
-    update(delta: number, state: SectionVisualState, reducedMotion: boolean, activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>, navigation: NavigationState = { level: 'orchestra' }, rootHighlighted = false, wavingInstrument?: OrchestraInstrument, inactiveOpacity = 1, suppression?: ReadonlyMap<string, number>, contextOpacity = 0) {
+    update(delta: number, state: SectionVisualState, reducedMotion: boolean, activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>, navigation: NavigationState = { level: 'orchestra' }, rootIdle = false, wavingInstrument?: OrchestraInstrument, inactiveOpacity = 1, suppression?: ReadonlyMap<string, number>, contextOpacity = 0, outlined?: true | OrchestraInstrument) {
       const { filled, brightnessResponse } = liquidOrbConfig
       let changing = false
       let dirty = false
       let layerDirty = false
+      let hoverDirty = false
+      const hoverStep = reducedMotion || liquidOrbConfig.hover.durationMs <= 0
+        ? 1 : delta * 1000 / liquidOrbConfig.hover.durationMs
       let foregroundCount = 0
       for (const [id, envelope] of tracks) {
         const audible = id ? activity.get(id) : undefined
@@ -84,8 +97,9 @@ export function createLiquidNodes(source: THREE.InstancedMesh, nodes: OrchestraP
         if (Math.abs(envelope.intensity - target) < .0001) envelope.intensity = target
         if (Math.abs(envelope.pulse - attack) < .0001) envelope.pulse = attack
         changing ||= envelope.intensity !== target || envelope.pulse !== attack
-        envelope.signal = brightnessSignal(envelope, brightnessResponse)
-        envelope.active = !!audible?.active && target > 0
+        const signal = brightnessSignal(envelope, brightnessResponse)
+        envelope.core = musicalCoreLift(signal, filled)
+        envelope.bloom = musicalBloomLift(signal, filled)
       }
       for (let i = 0; i < nodes.length; i++) {
         const node = nodes[i]
@@ -95,37 +109,43 @@ export function createLiquidNodes(source: THREE.InstancedMesh, nodes: OrchestraP
         foregroundCount += targetLayer
         if (layer.getX(i) !== targetLayer) { layer.setX(i, targetLayer); layerDirty = true }
         const envelope = tracks.get(node.instrument)!
-        const signal = envelope.signal
         const dim = THREE.MathUtils.clamp(Math.max(-state.emphasis, 1 - focus.getX(i)), 0, 1)
         const selected = navigation.level !== 'orchestra' && familySections(navigation.familyId).includes(node.sectionId)
           && (navigation.level === 'family' || node.instrument === navigation.instrumentId)
-        const hover = Math.max(0, focus.getX(i) - 1) / Math.max(.001, interaction.selectedInstrumentHoveredIntensity / interaction.familyIntensity - 1)
-        // Positive section emphasis can be selection left over from withdrawal.
-        // Only an explicit orchestra hover/idle target may boost root bloom.
-        const highlight = (navigation.level === 'orchestra' ? Number(rootHighlighted) : THREE.MathUtils.clamp(hover, 0, 1))
-          * (navigation.level === 'instrument' ? liquidOrbConfig.constellation.instrumentHighlightMultiplier : 1)
+        const idleBoost = Math.max(0, focus.getX(i) - 1) / Math.max(.001, interaction.selectedInstrumentHoveredIntensity / interaction.familyIntensity - 1)
+        const decorative = (navigation.level === 'orchestra' ? Number(rootIdle) : THREE.MathUtils.clamp(idleBoost, 0, 1))
+          * (navigation.level === 'instrument' ? liquidOrbConfig.constellation.instrumentLoadingMultiplier : 1)
         const dimmedBrightness = 1 + (liquidOrbConfig.states.dimmed.opacity - 1) * dim
-        // Opacity reveals the context nodes, while lifting their fill keeps
-        // the navigation dimming from making them nearly black at miniature size.
         const fade = THREE.MathUtils.lerp(dimmedBrightness, 1, contextOpacity)
         const brightness = filled.brightness * fade * idle.getX(i)
           * (selected ? liquidOrbConfig.states.selected.brightnessMultiplier : 1)
-          * (1 + filled.activeBrightness * highlight) * (1 + filled.musicBrightness * signal)
-        // A fixed reference keeps a configured zero bloom meaningful.
-        const bloom = (filled.bloomStrength + highlight * filled.highlightBloomBoost + signal * filled.musicBloomBoost) / .1
-        // Keep inactive or navigation-dimmed nodes free of activity rings,
-        // including the envelope's release tail after their gate closes.
-        const rimSignal = envelope.active && dim < .001 ? signal : 0
-        const x = Math.fround(brightness), y = Math.fround(rimSignal)
+          * (1 + filled.idleBrightnessBoost * decorative)
+        const targetHover = Number(outlined === true || (outlined !== undefined && node.instrument === outlined))
+        const previousHover = hover.getX(i)
+        if (previousHover !== targetHover) {
+          const nextHover = Math.fround(targetHover
+            ? Math.min(1, previousHover + hoverStep)
+            : Math.max(0, previousHover - hoverStep))
+          if (previousHover !== nextHover) { hover.setX(i, nextHover); hoverDirty = true }
+          changing ||= nextHover !== targetHover
+        }
+
+        const lift = envelope.core * (selected ? focusedCoreLiftScale : 1)
+        const x = Math.fround(brightness * (1 + lift))
+        const tint = Math.fround(coreTint(lift))
+        // Bloom takes the navigation-adjusted base and its own response.
+        // Core lift and its neutral component stay out of the colored halo.
+        const bloom = filledBloomEmission(brightness, envelope.bloom, filled, fade, decorative)
         const mapOpacity = state.opacity * (1 + (inactiveOpacity - 1) * dim) * (suppression?.get(node.id) ?? 1)
-        const z = Math.fround(bloom), w = Math.fround(Math.max(mapOpacity, contextOpacity))
-        if (light.getX(i) !== x || light.getY(i) !== y || light.getZ(i) !== z || light.getW(i) !== w) {
-          light.setXYZW(i, x, y, z, w)
+        const y = Math.fround(bloom), z = Math.fround(Math.max(mapOpacity, contextOpacity))
+        if (light.getX(i) !== x || light.getY(i) !== y || light.getZ(i) !== z || light.getW(i) !== tint) {
+          light.setXYZW(i, x, y, z, tint)
           dirty = true
         }
       }
       if (dirty) light.needsUpdate = true
       if (layerDirty) layer.needsUpdate = true
+      if (hoverDirty) hover.needsUpdate = true
       mesh.visible = bloomMesh.visible = discMesh.visible = foregroundCount < nodes.length
       foreground.mesh.visible = foreground.bloomMesh.visible = foreground.discMesh.visible = foregroundCount > 0
       return changing

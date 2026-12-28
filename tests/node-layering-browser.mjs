@@ -17,7 +17,7 @@ try {
  }
  if(!version)throw Error('Automation browser unavailable')
  browser=await connect(version.webSocketDebuggerUrl)
- const created=await browser.send('Target.createTarget',{url:'http://127.0.0.1:4174/'})
+ const created=await browser.send('Target.createTarget',{url:'http://127.0.0.1:4174/?standalone-map'})
  targetId=created.result.targetId
  let info
  for(let i=0;i<30&&!info;i++){await wait(100);info=(await fetch('http://127.0.0.1:9224/json').then(r=>r.json())).find(t=>t.id===targetId)}
@@ -70,19 +70,31 @@ try {
  if(halo[0]<=oldHalo[0]+3)throw Error('Blurred halo is still occluded outside the selected disc: '+JSON.stringify({oldHalo,halo}));
  if(selectedDraws!==oldDraws)throw Error('Layered bloom unexpectedly added draws');
  const music=new Map([['violin',{active:true,intensity:.8,attack:.5}]]);
- orbs.update(1,state,false,music,{level:'instrument',familyId:'strings',instrumentId:'violin'});draw();const rim=sample(1.06);
- if(rim.slice(0,3).some(v=>v<120))throw Error('Inactive disc occludes the selected white rim: '+rim);
+ const instrument={level:'instrument',familyId:'strings',instrumentId:'violin'};
+ orbs.update(1,state,false,music,instrument);const musicDraws=draw(),musicalHalo=sample(1.06);
+ if(musicalHalo[0]<=halo[0]||musicalHalo[1]>5)throw Error('Music did not strengthen only the red halo: '+musicalHalo);
+ const hoverEdge=1.008;
+ const unhovered=sample(hoverEdge), priorGlow=sample(1.031), priorCore=sample(.35);
+ const lightVersion=orbs.mesh.geometry.getAttribute('orbLight').version;
+ orbs.update(1,state,false,music,instrument,false,undefined,1,undefined,0,'violin');
+ const hoverDraws=draw(),outline=sample(hoverEdge);
+ const glow=sample(1.031);
+ if(JSON.stringify(glow)!==JSON.stringify(priorGlow))throw Error('Hover changed the pixels outside the outline: '+JSON.stringify({priorGlow,glow}));
+ if(JSON.stringify(priorCore)!==JSON.stringify(sample(.35)))throw Error('Hover changed the core');
+ if(outline[1]<=unhovered[1]+12)throw Error('Hover outline missing at the selected edge: '+JSON.stringify({outline,unhovered}));
+ if(JSON.stringify(sample(1.06))!==JSON.stringify(musicalHalo))throw Error('Hover changed the surrounding halo');
+ if(orbs.mesh.geometry.getAttribute('orbLight').version!==lightVersion||musicDraws!==hoverDraws)throw Error('Hover updated bloom inputs or added draws');
  orbs.reset();orbs.update(0,state,false,empty,{level:'family',familyId:'strings'},false,'violin');draw();const wave=sample(.35);
  if(wave[0]<100||wave[2]>5)throw Error('Waving red node is occluded: '+wave);
  orbs.update(0,state,false,empty);const restoredDraws=draw(),restored=sample(.35);
  if(restored[2]<=restored[0]||restoredDraws!==idleDraws)throw Error('Foreground priority/draw count did not reset');
- return {idle,selected,oldHalo,halo,rim,wave,idleDraws,oldDraws,selectedDraws,restoredDraws};
+ return {idle,selected,oldHalo,halo,musicalHalo,outline,glow,wave,musicDraws,hoverDraws,idleDraws,oldDraws,selectedDraws,restoredDraws};
  }finally{
  for(const batch of [orbs.mesh,orbs.bloomMesh,orbs.discMesh,...Object.values(orbs.foreground)]){batch.material.dispose();batch.dispose()}
  orbs.discMesh.geometry.dispose();orbs.mesh.geometry.dispose();source.geometry.dispose();source.material.dispose();source.dispose();sourceTarget.dispose();before.dispose();after.dispose();blur.dispose();composer.dispose();renderer.dispose();
  }
  })()`)
- console.log('GPU foreground halo, overlap and rim tests passed:',JSON.stringify(result))
+ console.log('GPU foreground halo, overlap and hover tests passed:',JSON.stringify(result))
 }finally{
  if(browser&&targetId)await browser.send('Target.closeTarget',{targetId}).catch(()=>{})
  page?.socket.close()

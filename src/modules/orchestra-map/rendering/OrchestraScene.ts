@@ -732,6 +732,7 @@ export class OrchestraScene {
       if (liquid) {
         const orbs = createLiquidNodes(mesh, nodes, config.visuals.interaction)
         mesh.visible = false
+        orbs.setPixelRatio(this.#renderer.getPixelRatio())
         orbs.update(0, this.#state[group], this.#motionPreference.matches, this.#audibleActivity)
         this.#liquidNodes.set(group, orbs)
         this.#group.add(orbs.mesh, orbs.foreground.mesh)
@@ -846,6 +847,7 @@ export class OrchestraScene {
       Math.sqrt(Math.max(1, quality.maxRenderPixels) / (width * height)))
     const ratio = this.#contextualQuality ? Math.min(0.5, activeRatio) : activeRatio
     this.#renderer.setPixelRatio(ratio)
+    for (const orbs of this.#liquidNodes.values()) orbs.setPixelRatio(ratio)
     this.#composer.setPixelRatio(ratio)
     this.#renderer.setSize(width, height, false)
     this.#composer.setSize(width, height)
@@ -1004,6 +1006,7 @@ export class OrchestraScene {
   // The scene owns sampling cadence; React wakes it only on playback/seek changes.
   setActivitySource(source: (() => { activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>; position: number; playing: boolean; epoch: number }) | null) {
     if (this.#disposed) return
+    if (this.#activitySource && !source) this.#audibleActivity = new Map()
     this.#activitySource = source
     this.refreshActivity()
   }
@@ -1064,8 +1067,9 @@ export class OrchestraScene {
     if (this.#animationFrame !== null) cancelAnimationFrame(this.#animationFrame)
     this.#animationFrame = null
     if (!active) {
-      // The miniature keeps this last frame: rings already released (no
-      // audible activity) must not freeze mid-fade on it.
+      // The miniature keeps one frame with no transient pointer feedback.
+      for (const orbs of this.#liquidNodes.values()) orbs.clearHover()
+      // Keep released legacy rings from freezing mid-fade.
       if (this.#audibleActivity.size === 0) {
         for (const group of this.#paletteGroups) {
           this.#audioHighlights.get(group.nodes[0].sectionId)?.setActivity(group.nodes.map(() => 0), 0, true)
@@ -1790,7 +1794,7 @@ export class OrchestraScene {
   }
 
   // While an instrument's 3D model prepares, its own lights ripple toward the
-  // camera and back, their activity rings moving with them (see
+  // camera and back, their light moving with them (see
   // loading-wave.ts), holding the selected-hover brightness throughout. null
   // lets them blend back to rest. onCycle runs once visuals.loadingWave.
   // minimumCycles of the wave have played (at once under reduced motion).
@@ -1850,6 +1854,7 @@ export class OrchestraScene {
 
   #handlePointerDown = (event: PointerEvent) => {
     if (!this.#active) return
+    if (event.pointerType === 'touch') this.#handlePointerLeave()
     if (this.#mapOnly) {
       if (!event.isPrimary) {
         this.#pointerDragged = true
@@ -2333,6 +2338,8 @@ export class OrchestraScene {
     const idleHighlightInstrument = idleAnimationEnabled && !this.#motionPreference.matches
       && this.#navigation.level === 'family'
       && !pointerHover ? this.#idleHighlightInstrument : null
+    const allowOutline = !this.#motion.traveling && !this.#navigationBlocked
+      && !this.#experienceOverview && !this.#adding
     const sectionAppearanceChanged = new Map<OrchestraSectionId, boolean>()
     for (const [id, appearance] of this.#sectionMaterials) {
       const family = sectionFamily(id)
@@ -2342,7 +2349,7 @@ export class OrchestraScene {
         if (key === 'emphasis' && this.#navigation.level === 'orchestra') {
           const sectionHovered = !!family && [...this.#hoveredSections].some(hovered => sectionFamily(hovered) === family)
           const sectionIdleHighlighted = !!family && idleHighlightFamily === family
-          if (sectionHovered || sectionIdleHighlighted) {
+          if ((!this.#liquidNodes.has(id) && sectionHovered) || sectionIdleHighlighted) {
             target = Math.max(target, hoverEmphasis)
           }
         }
@@ -2409,7 +2416,7 @@ export class OrchestraScene {
         // there, so lighting them up would mislead).
         const selectedInstrument = this.#navigation.level === 'instrument' && node.instrument === this.#navigation.instrumentId
         if (inFamily && (this.#navigation.level === 'family' || selectedInstrument) && node.instrument
-          && (node.instrument === hoveredInstrument || node.instrument === idleHighlightInstrument
+          && ((!this.#liquidNodes.has(id) && node.instrument === hoveredInstrument) || node.instrument === idleHighlightInstrument
             || node.instrument === this.#loadingInstrument)) {
           const hovered = selectedInstrument ? interaction.selectedInstrumentHoveredIntensity : interaction.instrumentHoveredIntensity
           target = Math.max(target, hovered / Math.max(interaction.familyIntensity, 0.001))
@@ -2486,9 +2493,13 @@ export class OrchestraScene {
         this.#ghosts.get(id)?.setColors(group.colors)
       }
       const family = sectionFamily(id)
-      const rootHighlighted = this.#navigation.level === 'orchestra' && !!family
-        && (idleHighlightFamily === family || [...this.#hoveredSections].some(section => sectionFamily(section) === family))
-      stateChanging = (this.#liquidNodes.get(id)?.update(delta, state, reducedMotion, this.#audibleActivity, this.#navigation, rootHighlighted, wavingInstrument ?? undefined, this.#composition?.settings.inactiveOpacity, opacity, this.#miniatureContextOpacity) ?? false) || stateChanging
+      const rootIdle = this.#navigation.level === 'orchestra' && !!family && idleHighlightFamily === family
+      const rootHover = this.#navigation.level === 'orchestra' && !!family
+        && [...this.#hoveredSections].some(section => sectionFamily(section) === family)
+      const outline = allowOutline ? rootHover || hoveredInstrument || undefined : undefined
+      stateChanging = (this.#liquidNodes.get(id)?.update(delta, state, reducedMotion, this.#audibleActivity,
+        this.#navigation, rootIdle, wavingInstrument ?? undefined, this.#composition?.settings.inactiveOpacity,
+        opacity, this.#miniatureContextOpacity, outline) ?? false) || stateChanging
       if (legacyIdleEnabled) this.#sectionMaterials.get(id)?.setTime(this.#materialTime, amount)
       const ghosts = this.#ghosts.get(id)
       if (ghosts) {

@@ -4,7 +4,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { liquidOrbConfig, type FilledNodeSettings, type BrightnessResponseSettings, type OrbRimSettings, type OrbSize } from '../../modules/orchestra-map/activity-visualization/config'
+import { coreTint, filledBloomEmission, focusedCoreLiftScale, liquidOrbConfig, musicalBloomLift, musicalCoreLift, type FilledNodeSettings, type BrightnessResponseSettings, type OrbHoverSettings, type OrbSize } from '../../modules/orchestra-map/activity-visualization/config'
 import { configureOrbBloom } from '../../modules/orchestra-map/activity-visualization/bloom'
 import { orbSizeScale } from '../../modules/orchestra-map/activity-visualization/size-presets'
 import { createLiquidMaterial, referenceSettings, type OrbSettings } from '../../modules/orchestra-map/activity-visualization/shader'
@@ -14,13 +14,15 @@ import type { ActivityProfile } from '../../modules/audio-engine/activity/activi
 import { listeningEngine } from '../../modules/audio-engine/listening-engine'
 import { usePlaybackStore } from '../../components/playback-controls/playback-store'
 import type { OrchestraInstrument } from '../../modules/orchestra-map/config'
-import { applyOrbState, demoIntensity, orbStates, smoothResponse, type OrbState } from '../../modules/orchestra-map/activity-visualization/orb-states'
+import { applyOrbState, demoIntensity, orbStates, type OrbState } from '../../modules/orchestra-map/activity-visualization/orb-states'
 
 export type IntensitySource = 'music' | 'automatic' | 'manual'
 export type ActivityTrack = 'orchestra' | OrchestraInstrument
 
 export type PreviewSettings = {
-  rim: OrbRimSettings
+  hover: OrbHoverSettings
+  hovered: boolean
+  legacyHover: boolean
   profile: ActivityProfile | null
   response: BrightnessResponseSettings
   filled: FilledNodeSettings
@@ -63,16 +65,16 @@ export function OrbPreview(props: PreviewSettings) {
     const camera = new THREE.Camera()
     const material = createLiquidMaterial()
     material.defines.PROTOTYPE_FILLED = 1
-    material.uniforms.fillBrightness = { value: 0 }
-    for (const name of ['Activity', 'MinThickness', 'MaxThickness', 'Brightness', 'Glow']) {
-      material.uniforms[`rim${name}`] = { value: 0 }
-    }
+    material.defines.ORB_BLOOM_SOURCE = 1
+    material.uniforms.orbPixelRatio.value = renderer.getPixelRatio()
     const scene = new THREE.Scene()
     scene.add(new THREE.Mesh(geometry, material))
     const discMaterial = material.clone()
-    discMaterial.defines.PROTOTYPE_DISC_ONLY = 1
+    delete discMaterial.defines.ORB_BLOOM_SOURCE
+    discMaterial.defines.ORB_HOVER_OUTLINE = 1
     discMaterial.uniforms = material.uniforms
     discMaterial.transparent = true
+    discMaterial.premultipliedAlpha = true
     const discScene = new THREE.Scene()
     discScene.add(new THREE.Mesh(geometry, discMaterial))
     const discPass = new RenderPass(discScene, camera)
@@ -129,7 +131,7 @@ export function OrbPreview(props: PreviewSettings) {
       if (reset) {
         seconds = 0; envelope.intensity = 0; envelope.pulse = 0; highlight = 0
       }
-      const targetHighlight = current.state === 'highlighted'
+      const targetHighlight = current.hovered || current.state === 'highlighted'
       dirty ||= lastProps !== current || lastHighlight !== targetHighlight || !current.paused
       lastProps = current
       lastHighlight = targetHighlight
@@ -159,7 +161,8 @@ export function OrbPreview(props: PreviewSettings) {
         envelope.pulse = 0
       }
       const intensity = envelope.intensity
-      highlight = current.paused ? Number(targetHighlight) : smoothResponse(highlight, Number(targetHighlight), delta)
+      const step = current.paused || current.hover.durationMs <= 0 ? 1 : delta * 1000 / current.hover.durationMs
+      highlight = targetHighlight ? Math.min(1, highlight + step) : Math.max(0, highlight - step)
       const reading = `${Math.round(intensity * 100)}%`
       if (meter.current && reading !== lastMeter) { meter.current.value = reading; lastMeter = reading }
       applyOrbState(settings, current.settings, current.state, highlight, intensity)
@@ -169,20 +172,24 @@ export function OrbPreview(props: PreviewSettings) {
         else material.uniforms[name].value = settings[name]
       }
       const filled = current.filled
-      const active = current.state === 'highlighted' ? highlight : 0
-      const musical = current.state === 'playing' ? brightnessSignal(envelope, current.response) : 0
+      const musical = current.state === 'playing' || current.state === 'selected' || current.state === 'dimmed'
+        ? brightnessSignal(envelope, current.response) : 0
       const selection = current.state === 'selected' ? liquidOrbConfig.states.selected.brightnessMultiplier : 1
-      material.uniforms.rimActivity.value = musical
-      material.uniforms.rimMinThickness.value = current.rim.minThickness
-      material.uniforms.rimMaxThickness.value = current.rim.maxThickness
-      material.uniforms.rimBrightness.value = current.rim.brightness
-      material.uniforms.rimGlow.value = current.rim.glow
-      material.uniforms.fillBrightness.value = filled.brightness * selection * (1 + active * filled.activeBrightness + musical * filled.musicBrightness)
-      // Scale the projected quad, keeping bloom in the full fixed stage so its halo has room.
+      material.uniforms.hoverAmount.value = highlight
+      material.uniforms.hoverWidth.value = current.hover.width
+      material.uniforms.hoverOpacity.value = current.hover.opacity
+      const base = filled.brightness * selection
+      const lift = musicalCoreLift(musical, filled) * (selection > 1 ? focusedCoreLiftScale : 1)
+      // The reference is the previous settled overview hover, with no music.
+      material.uniforms.fillBrightness.value = current.legacyHover ? 1.8 : base * (1 + lift)
+      material.uniforms.fillTint.value = current.legacyHover ? 0 : coreTint(lift)
+      material.uniforms.bloomEmission.value = current.legacyHover
+        ? 3.24 : filledBloomEmission(base, musicalBloomLift(musical, filled), filled)
+      // Scale the projected quad while keeping the bloom stage fixed.
       material.uniforms.halfExtent.value = liquidOrbConfig.prototype.viewExtent / (orbSizeScale(current.size) * current.zoom)
-      bloom.strength = filled.bloomStrength + active * filled.highlightBloomBoost + musical * filled.musicBloomBoost
-      bloom.radius = filled.bloomRadius
-      bloom.threshold = filled.bloomThreshold
+      bloom.strength = .1
+      bloom.radius = current.legacyHover ? .2 : filled.bloomRadius
+      bloom.threshold = current.legacyHover ? .8 : filled.bloomThreshold
       composer.render(0)
       dirty = false
     })
@@ -201,7 +208,7 @@ export function OrbPreview(props: PreviewSettings) {
   return <>
     <div ref={host} aria-label={`${liquidOrbConfig.prototype.sizes[props.size].label}, ${state.label} orb preview`} className="relative mx-auto aspect-square w-full max-w-[520px]" />
     <h2 className="mt-2 text-center text-sm">{state.label}</h2>
-    <p className="mx-auto mt-2 max-w-72 text-center text-xs leading-relaxed text-slate-400">{props.state === 'highlighted' ? 'Boosted glow and brightness while highlighted.' : state.description}</p>
+    <p className="mx-auto mt-2 max-w-72 text-center text-xs leading-relaxed text-slate-400">{props.state === 'highlighted' ? 'A white outline marks hover.' : state.description}</p>
     <p className="mt-6 text-center text-xs text-slate-400">Intensity: <output ref={meter} aria-live="off" className="tabular-nums">0%</output> · {props.paused ? 'Paused' : 'Running'} · {props.source === 'music' ? 'Music activity profile' : props.source === 'automatic' ? 'Automatic demo envelope' : 'Manual control'}</p>
     {error && <p role="alert" className="mt-4 text-sm text-amber-200">{error}</p>}
   </>

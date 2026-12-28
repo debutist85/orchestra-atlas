@@ -11,7 +11,7 @@ import { BackArrow } from '../../../components/BackArrow'
 import { labelCornerFor } from '../utils/entity-layout'
 import {
   useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
-  type AnimationEvent, type CSSProperties, type KeyboardEvent, type PointerEvent, type TransitionEvent,
+  type AnimationEvent, type CSSProperties, type FocusEvent, type KeyboardEvent, type PointerEvent, type TransitionEvent,
 } from 'react'
 import gsap from 'gsap'
 import { identityFigures, identityLayoutVariables } from '../identity-layout'
@@ -607,7 +607,9 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
               inert={!sameNavigation(navigation, canonicalNavigation)}>
               {familyInstruments(orchestraSceneConfig, canonicalNavigation.familyId).map(group => (
                 <button key={group.instrument} type="button"
-                  onFocus={() => sceneRef.current?.setHoveredTarget({ level: 'instrument', familyId: canonicalNavigation.familyId, instrumentId: group.instrument })}
+                  onFocus={event => {
+                    if (event.currentTarget.matches(':focus-visible')) sceneRef.current?.setHoveredTarget({ level: 'instrument', familyId: canonicalNavigation.familyId, instrumentId: group.instrument })
+                  }}
                   onBlur={() => sceneRef.current?.setHoveredTarget(null)}
                   onClick={() => navigateTo({ level: 'instrument', familyId: canonicalNavigation.familyId, instrumentId: group.instrument })}>
                   {group.name}
@@ -651,11 +653,15 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
           const highlighted = target.sectionIds.some(id => hoveredSections.includes(id))
           const dismissed = !incoming && departingLabelId && target.id !== departingLabelId
           const hoverProps = {
-            onPointerEnter: () => sceneRef.current?.setHoveredTarget(target.state),
-            onPointerLeave: (event: PointerEvent<HTMLElement>) => {
-              if (document.activeElement !== event.currentTarget) sceneRef.current?.setHoveredTarget(null)
+            onPointerEnter: (event: PointerEvent<HTMLElement>) => {
+              if (event.pointerType === 'mouse') sceneRef.current?.setHoveredTarget(target.state)
             },
-            onFocus: () => sceneRef.current?.setHoveredTarget(target.state),
+            onPointerLeave: (event: PointerEvent<HTMLElement>) => {
+              if (!event.currentTarget.matches(':focus-visible')) sceneRef.current?.setHoveredTarget(null)
+            },
+            onFocus: (event: FocusEvent<HTMLElement>) => {
+              if (event.currentTarget.matches(':focus-visible')) sceneRef.current?.setHoveredTarget(target.state)
+            },
             onBlur: () => sceneRef.current?.setHoveredTarget(null),
           }
           return (

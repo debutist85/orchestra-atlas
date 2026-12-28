@@ -14,11 +14,12 @@ export function createLiquidMaterial(instanced = false, filled = false) {
       orbPriorityBloom: { value: 0 },
       uTime: { value: 0 },
       fillBrightness: { value: liquidOrbConfig.filled.brightness },
-      rimActivity: { value: 0 },
-      rimMinThickness: { value: liquidOrbConfig.rim.minThickness },
-      rimMaxThickness: { value: liquidOrbConfig.rim.maxThickness },
-      rimBrightness: { value: liquidOrbConfig.rim.brightness },
-      rimGlow: { value: liquidOrbConfig.rim.glow },
+      bloomEmission: { value: 0 },
+      fillTint: { value: 0 },
+      hoverAmount: { value: 0 },
+      hoverWidth: { value: liquidOrbConfig.hover.width },
+      hoverOpacity: { value: liquidOrbConfig.hover.opacity },
+      orbPixelRatio: { value: 1 },
       halfExtent: { value: liquidOrbConfig.rendering.halfExtent },
       darkVolumeOpacity: { value: liquidOrbConfig.rendering.darkVolumeOpacity },
       ...Object.fromEntries(Object.entries(referenceSettings).map(([key, value]) =>
@@ -32,6 +33,10 @@ export function createLiquidMaterial(instanced = false, filled = false) {
         #ifdef PROTOTYPE_FILLED
           attribute float orbForeground;
           uniform float orbDrawLayer;
+          #ifdef ORB_HOVER_OUTLINE
+            attribute float orbHover;
+            varying float vHover;
+          #endif
         #endif
         attribute vec4 orbLight;
         attribute vec3 nodePalette;
@@ -49,6 +54,9 @@ export function createLiquidMaterial(instanced = false, filled = false) {
           #endif
           vLight = orbLight; vColor = nodePalette;
           #ifdef PROTOTYPE_FILLED
+            #ifdef ORB_HOVER_OUTLINE
+              vHover = orbHover;
+            #endif
             if (abs(orbForeground - orbDrawLayer) > .5) {
               gl_Position = vec4(2., 2., 2., 1.);
               return;
@@ -75,10 +83,14 @@ export function createLiquidMaterial(instanced = false, filled = false) {
         #define complexity vFlow.y
         #define distortion vFlow.z
         #define strands vFlow.w
-        #define brightness vLight.x
-        #define glow vLight.y
-        #define glowRadius vLight.z
-        #define opacity vLight.w
+        #ifdef PROTOTYPE_FILLED
+          #define opacity vLight.z
+        #else
+          #define brightness vLight.x
+          #define glow vLight.y
+          #define glowRadius vLight.z
+          #define opacity vLight.w
+        #endif
         #define color vColor
       #else
         uniform float uTime, complexity, distortion, strands, brightness;
@@ -88,13 +100,20 @@ export function createLiquidMaterial(instanced = false, filled = false) {
 
 
       #ifdef PROTOTYPE_FILLED
-        uniform float rimMinThickness, rimMaxThickness, rimBrightness, rimGlow;
         #ifdef LIQUID_INSTANCED
           uniform float orbDrawLayer, orbPriorityBloom;
           #define fillBrightness vLight.x
-          #define rimActivity vLight.y
+          #define bloomEmission vLight.y
+          #define fillTint vLight.w
+          #ifdef ORB_HOVER_OUTLINE
+            varying float vHover;
+            #define hoverAmount vHover
+          #endif
         #else
-          uniform float fillBrightness, rimActivity;
+          uniform float fillBrightness, bloomEmission, fillTint, hoverAmount;
+        #endif
+        #ifdef ORB_HOVER_OUTLINE
+          uniform float hoverWidth, hoverOpacity, orbPixelRatio;
         #endif
       #endif
       // A smooth, bounded field. Sampling on the unit circle avoids a polar seam.
@@ -114,44 +133,40 @@ export function createLiquidMaterial(instanced = false, filled = false) {
         #ifdef PROTOTYPE_FILLED
           float disk = 1. - smoothstep(1. - aa, 1. + aa, r);
           vec3 emission = color / max(max(color.r, max(color.g, color.b)), .001);
-          vec3 fill = emission * fillBrightness * disk;
-          float activity = clamp(rimActivity, 0., 1.);
-          float rimWidth = mix(rimMinThickness, max(rimMinThickness, rimMaxThickness), activity);
-          #ifdef PROTOTYPE_DISC_ONLY
-            // Repaint the foreground disc after bloom, occluding the rear corona.
-            // Keep opacity as a light fade while the silhouette remains opaque.
+          #ifdef ORB_BLOOM_SOURCE
+            // The HDR source contains only instrument-colored light. Its alpha
+            // carries disc coverage for the existing bloom compositor.
             #ifdef LIQUID_INSTANCED
-              gl_FragColor = vec4(fill * opacity, disk * opacity);
+              float occlusion = mix(1., orbDrawLayer, orbPriorityBloom);
+              gl_FragColor = vec4(emission * disk * bloomEmission * opacity, disk * opacity * occlusion);
             #else
-              gl_FragColor = vec4(emission * fillBrightness * opacity, disk);
+              gl_FragColor = vec4(emission * disk * bloomEmission * opacity, 1.);
             #endif
           #else
-            float outside = 1. - disk;
-            float distance = max(r - 1., 0.);
-            float rim = (1. - smoothstep(0., rimWidth + aa, distance)) * outside;
-            float visibility = smoothstep(0., .04, activity);
-            float shine = rimBrightness * (.7 + .3 * activity);
-            float halo = exp(-distance / max(.003, rimWidth * 1.5)) * outside * rimGlow * shine * visibility;
-            // An exponential tail never reaches zero. Fade the whole corona
-            // radially inside the billboard so its square bounds cannot show,
-            // including in the HDR bloom source and transparency coverage.
-            float haloEnd = max(1.001, halfExtent - 2. * aa);
-            float haloStart = 1. + (haloEnd - 1.) * .5;
-            float haloMask = 1. - smoothstep(haloStart, haloEnd, r);
-            float corona = (rim * shine * visibility + halo) * haloMask;
-            vec3 radiance = fill + vec3(corona);
+            vec3 core = mix(emission, vec3(1.), fillTint) * fillBrightness;
+            vec3 radiance = core * disk;
+            float coverage = disk;
+            #ifdef ORB_HOVER_OUTLINE
+              float cssPixel = max(length(vec2(dFdx(r), dFdy(r))) * orbPixelRatio, .0001);
+              if (hoverAmount > 0.) {
+                // Screen-space edges for small lights, with a capped amount
+                // of thickening when the projected disc grows on zoom-in.
+                float edgeAA = .5 * cssPixel / orbPixelRatio;
+                float room = max(.001, halfExtent - 1. - edgeAA);
+                float halfWidth = min(room, .5 * cssPixel * hoverWidth * clamp(.90 + .012 / cssPixel, .90, 1.24));
+                float distance = abs(r - 1.);
+                float fade = smoothstep(0., 1., hoverAmount);
+                float rim = (1. - smoothstep(max(0., halfWidth - edgeAA), halfWidth + edgeAA, distance))
+                  * hoverOpacity * fade;
+
+                radiance = radiance * (1. - rim) + vec3(rim);
+                coverage = disk * (1. - rim) + rim;
+              }
+            #endif
             #ifdef LIQUID_INSTANCED
-              #ifdef ORB_BLOOM_SOURCE
-                // During foreground compositing, inactive discs no longer mask
-                // bloom; only the foreground disc occludes its own inward glow.
-                float occlusion = mix(1., orbDrawLayer, orbPriorityBloom);
-                gl_FragColor = vec4(radiance * opacity * vLight.z, disk * opacity * occlusion);
-              #else
-                float coverage = max(disk, clamp(corona, 0., 1.));
-                gl_FragColor = vec4(radiance * opacity, coverage * opacity);
-              #endif
+              gl_FragColor = vec4(radiance * opacity, coverage * opacity);
             #else
-              gl_FragColor = vec4(radiance * opacity, 1.);
+              gl_FragColor = vec4(radiance * opacity, coverage);
             #endif
           #endif
         #else

@@ -43,6 +43,9 @@ const portraitCentering = process.argv.includes('--portrait-centering')
 const portraitFraming = process.argv.includes('--portrait-framing')
 const adaptiveFraming = process.argv.includes('--adaptive-framing')
 const adaptiveFramingEditor = process.argv.includes('--adaptive-framing-editor')
+const hoverCorona = process.argv.includes('--hover-corona')
+const illumination = process.argv.includes('--musical-illumination')
+const musicalBloom = process.argv.includes('--musical-bloom')
 const ensembleReveal = process.argv.includes('--ensemble-reveal')
 const ensembleGestures = process.argv.includes('--ensemble-gestures')
 const compactEnsemble = process.argv.includes('--compact-ensemble')
@@ -86,7 +89,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = ensembleReveal || ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = hoverCorona || illumination || musicalBloom || ensembleReveal || ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -369,6 +372,254 @@ try {
     }
     if (output) await writeFile(join(output, 'measurements.json'), JSON.stringify(results, null, 2) + '\n')
     console.log(JSON.stringify(results))
+  } else if (hoverCorona) {
+    const { mkdir, writeFile } = await import('node:fs/promises')
+    const output = process.env.ATLAS_BLOOM_CAPTURE
+    if (output) await mkdir(output, { recursive: true })
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-map.html' })
+    await until('Boolean(window.mapFixture?.renderActivity)', 'Map fixture unavailable')
+    await evaluate('window.mapFixture.renderActivity([])')
+    await until("document.querySelector('.production-orchestra-map__canvas canvas')?.width >= 1000", 'Map canvas unavailable')
+    const mouse = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    for (const [label, target, instrument, point] of [
+      ['orchestra', { level: 'orchestra' }, 'cello', [811, 539]],
+      ['strings', { level: 'family', familyId: 'strings' }, 'cello', [859, 313]],
+      ['cello', { level: 'instrument', familyId: 'strings', instrumentId: 'cello' }, 'cello', [728, 386]],
+      ['timpani', { level: 'instrument', familyId: 'percussion', instrumentId: 'timpani' }, 'timpani', [502, 414]],
+    ]) {
+      await evaluate(`window.mapFixture.navigate(${JSON.stringify(target)})`)
+      await wait(1800)
+      for (const [state, intensity] of [['rest', 0], ['maximum', 1]]) {
+        await mouse(25, 750)
+        await evaluate(`(() => {
+          const tracks = window.mapFixture.activity
+          tracks.clear()
+          tracks.set('${instrument}', { active: ${intensity > 0}, intensity: ${intensity}, attack: 0 })
+        })()`)
+        await wait(650)
+        await mouse(...point)
+        await wait(500)
+        if (output) {
+          const frame = await page.send('Page.captureScreenshot', { format: 'png' })
+          await writeFile(join(output, label + '-' + state + '.png'), Buffer.from(frame.result.data, 'base64'))
+        }
+      }
+    }
+    console.log('Captured hover at rest and maximum activity at all three Map depths.')
+  } else if (illumination) {
+    const { mkdir, writeFile } = await import('node:fs/promises')
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    const output = process.env.ATLAS_BLOOM_CAPTURE
+    const legacy = process.env.ATLAS_LEGACY_HOVER === '1'
+    if (output) await mkdir(output, { recursive: true })
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+    await page.send('Page.navigate', { url: origin + '/tests/fixtures/production-map.html' })
+    await until('Boolean(window.mapFixture?.renderActivity)', 'Map fixture unavailable')
+    await evaluate('window.mapFixture.renderActivity([])')
+    await until("document.querySelector('.production-orchestra-map__canvas canvas')?.width >= 1000", 'Map canvas unavailable')
+    const mouse = (x, y) => page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+    const palette = !legacy && process.env.ATLAS_ILLUMINATION_PALETTE === '1'
+    for (const [label, target, point] of palette ? [] : [
+      ['orchestra', { level: 'orchestra' }, [811, 539]],
+      ['strings', { level: 'family', familyId: 'strings' }, [859, 313]],
+      ['cello', { level: 'instrument', familyId: 'strings', instrumentId: 'cello' }, [728, 386]],
+    ]) {
+      await mouse(25, 750)
+      await evaluate(`window.mapFixture.navigate(${JSON.stringify(target)})`)
+      await wait(2100)
+      for (const [level, value] of legacy
+        ? [['legacy-hover', 0]]
+        : [['rest', 0], ['low', .15], ['medium', .5], ['strong', .75], ['maximum', 1], ['maximum-hover', 1]]) {
+        await evaluate(`(() => {
+          const tracks = window.mapFixture.activity
+          tracks.clear()
+          tracks.set('cello', { active: ${value > 0}, intensity: ${value}, attack: 0 })
+        })()`)
+        if (level.endsWith('hover')) await mouse(...point)
+        await wait(950)
+        if (output) {
+          const frame = await page.send('Page.captureScreenshot', { format: 'png' })
+          await writeFile(join(output, label + '-' + level + '.png'), Buffer.from(frame.result.data, 'base64'))
+        }
+      }
+    }
+    if (palette) {
+      const instrumentIds = await evaluate(`import('/src/domain/orchestra.ts').then(
+        ({ instrumentCatalog }) => instrumentCatalog.map(group => group.instrument),
+      )`)
+      const settings = await evaluate(`import('/src/modules/orchestra-map/activity-visualization/config.ts').then(
+        ({ liquidOrbConfig }) => ({ ...liquidOrbConfig.filled }),
+      )`)
+      const baseline = { bloomStrength: .096, musicBloomBoost: .25, musicCoreBoost: 1.75, bloomResponse: .84, coreResponse: .86 }
+      const top = { bloomStrength: .06, musicBloomBoost: .50, musicCoreBoost: 3, bloomResponse: 1.2, coreResponse: 1.2 }
+      for (const [label, target] of [
+        ['orchestra', { level: 'orchestra' }],
+        ['strings', { level: 'family', familyId: 'strings' }],
+        ['cello', { level: 'instrument', familyId: 'strings', instrumentId: 'cello' }],
+        ['timpani', { level: 'instrument', familyId: 'percussion', instrumentId: 'timpani' }],
+      ]) {
+        await mouse(25, 750)
+        await evaluate(`window.mapFixture.navigate(${JSON.stringify(target)})`)
+        await wait(2100)
+        const variants = process.env.ATLAS_ILLUMINATION_FINAL_ONLY === '1'
+          ? [['calibrated', settings]] : [['baseline', baseline], ['upper-bound', top], ['calibrated', settings]]
+        for (const [variant, values] of variants) {
+          await evaluate(`import('/src/modules/orchestra-map/activity-visualization/config.ts').then(
+            ({ liquidOrbConfig }) => Object.assign(liquidOrbConfig.filled, ${JSON.stringify(values)}),
+          )`)
+          for (const [level, value] of [['rest', 0], ['low', .15], ['medium', .5], ['strong', .75], ['maximum', 1]]) {
+            await evaluate(`(() => {
+              const tracks = window.mapFixture.activity
+              tracks.clear()
+              for (const id of ${JSON.stringify(instrumentIds)}) tracks.set(id, { active: ${value > 0}, intensity: ${value}, attack: 0 })
+            })()`)
+            await wait(1100)
+            if (output) {
+              await mkdir(join(output, variant), { recursive: true })
+              const frame = await page.send('Page.captureScreenshot', { format: 'png' })
+              await writeFile(join(output, variant, label + '-' + level + '.png'), Buffer.from(frame.result.data, 'base64'))
+            }
+          }
+        }
+      }
+      console.log('Captured the full palette at five intensities.')
+    }
+    if (!palette) console.log(legacy ? 'Captured the legacy hover reference at all three depths.'
+      : 'Captured rest, low, medium, maximum, and combined hover at all three depths.')
+  } else if (musicalBloom) {
+    const { mkdir, writeFile } = await import('node:fs/promises')
+    const origin = process.env.ATLAS_PREVIEW_URL ?? 'http://127.0.0.1:4174'
+    const output = process.env.ATLAS_BLOOM_CAPTURE
+    if (output) await mkdir(output, { recursive: true })
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false })
+    await page.send('Page.navigate', { url: origin + '/tests/fixtures/production-map.html' })
+    await until('Boolean(window.mapFixture?.renderActivity)', 'Map fixture unavailable')
+    await evaluate(`window.mapFixture.renderActivity(Object.entries({
+      violin: .2, viola: .08, cello: .85, flute: .5, oboe: .12, bassoon: .7, horn: .8, trumpet: .25, timpani: .55,
+    }).map(([id, intensity]) => [id, { active: true, intensity, attack: 0 }]))`)
+    await until("document.querySelector('.production-orchestra-map__canvas canvas')?.width >= 1000", 'Map canvas unavailable')
+    const captures = []
+    const sampleCadence = milliseconds => evaluate(`(async () => {
+      const fixture = window.mapFixture, before = fixture.samples, start = performance.now()
+      await new Promise(resolve => setTimeout(resolve, ${milliseconds}))
+      return { ms: performance.now() - start, samples: fixture.samples - before }
+    })()`)
+    const screenshot = async label => {
+      const frame = await page.send('Page.captureScreenshot', { format: 'png' })
+      const bytes = Buffer.from(frame.result.data, 'base64')
+      if (output && label) await writeFile(join(output, label + '.png'), bytes)
+      return bytes
+    }
+    const capture = async (label, selection) => {
+      await evaluate(`window.mapFixture.navigate(${JSON.stringify(selection)})`)
+      const transition = await sampleCadence(650)
+      await wait(1000)
+      const steady = await sampleCadence(600)
+      captures.push({ label, transition, steady })
+      if (output) await screenshot(label)
+    }
+    await capture('orchestra', { level: 'orchestra' })
+    if (!process.env.ATLAS_BLOOM_BASELINE) {
+      // Last pointer sample wins when moving quickly between two families.
+      for (const [x, y] of [[811, 539], [580, 312], [811, 539], [580, 312]]) {
+        await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+      }
+      await wait(400)
+      for (const [x, y] of [[811, 539], [580, 312], [24, 755]]) {
+        await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y })
+      }
+    }
+    await capture('strings', { level: 'family', familyId: 'strings' })
+    await capture('cello', { level: 'instrument', familyId: 'strings', instrumentId: 'cello' })
+    if (!process.env.ATLAS_BLOOM_BASELINE) {
+      // The fixed 1280 × 800 fixture places the upper Cello node here.
+      // Compare only its neighborhood so canvas chrome cannot affect the test.
+      const whites = async label => {
+        const pixels = await sharp(await screenshot(label))
+          .extract({ left: 694, top: 352, width: 68, height: 68 }).removeAlpha().raw().toBuffer()
+        let count = 0
+        for (let i = 0; i < pixels.length; i += 3) {
+          if (pixels[i] > 110 && pixels[i + 1] > 105 && pixels[i + 2] > 105) count++
+        }
+        return count
+      }
+      const clear = await whites(undefined)
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 728, y: 386 })
+      await wait(450)
+      const hovered = await whites('cello-hover-playing')
+      assert.ok(hovered > clear + 8, `Desktop hover did not outline the active Cello node: ${clear}, ${hovered}`)
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 24, y: 755 })
+      await wait(450)
+      assert.ok(await whites(undefined) < hovered, 'The hover outline remained after pointer exit')
+      await evaluate('window.mapFixture.playing = false; window.mapFixture.activity.clear()')
+      await wait(600)
+      const paused = await whites('cello-paused')
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 728, y: 386 })
+      await wait(450)
+      const pausedHover = await whites('cello-hover-paused')
+      assert.ok(pausedHover > paused + 8, 'The outline is unavailable during pause')
+      await page.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 728, y: 386 }] })
+      await page.send('Input.dispatchTouchEvent', { type: 'touchCancel', touchPoints: [] })
+      await wait(450)
+      assert.ok(await whites(undefined) < pausedHover, 'Touch left a persistent hover outline')
+      await evaluate('window.mapFixture.playing = true; window.mapFixture.activity.set("cello", { active: true, intensity: .85 })')
+      await page.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 24, y: 755 })
+    }
+
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+    await capture('cello-portrait', { level: 'instrument', familyId: 'strings', instrumentId: 'cello' })
+    await evaluate('window.mapFixture.playing = false; window.mapFixture.activity.clear()')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await wait(950)
+    const settled = await evaluate(`(async () => {
+      const before = window.mapFixture.samples
+      await new Promise(resolve => setTimeout(resolve, 400))
+      return window.mapFixture.samples - before
+    })()`)
+    assert.equal(settled, 0, 'Stationary map continues sampling after pause')
+    if (output) await writeFile(join(output, 'measurements.json'), JSON.stringify({ captures, settled }, null, 2) + '\n')
+    if (!process.env.ATLAS_BLOOM_BASELINE) {
+      await installAudioFixture()
+      await page.send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 900, deviceScaleFactor: 1, mobile: false })
+      await page.send('Page.navigate', { url: origin + '/dev/liquid-orb' })
+      await until("Boolean(document.querySelector('[aria-label=\"Orb preview\"] canvas'))", 'Orb calibration did not render')
+      await evaluate(`(() => {
+        const source = document.querySelector('option[value="manual"]').parentElement
+        source.value = 'manual'
+        source.dispatchEvent(new Event('change', { bubbles: true }))
+        const preset = document.querySelector('option[value="playing"]').parentElement
+        preset.value = 'playing'
+        preset.dispatchEvent(new Event('change', { bubbles: true }))
+        document.querySelector('[aria-label="Hover outline controls"] input[type="checkbox"]').click()
+      })()`)
+      await until("Boolean(document.querySelector('[aria-label=\"Manual intensity\"]'))", 'Manual bloom calibration did not activate')
+      await wait(350)
+      const clip = await evaluate(`(() => {
+        const { x, y, width, height } = document.querySelector('[aria-label="Orb preview"] canvas').getBoundingClientRect()
+        return { x: Math.ceil(x + width * .25), y: Math.ceil(y + height * .25),
+          width: Math.floor(width * .5), height: Math.floor(height * .5), scale: 1 }
+      })()`)
+      const frame = await page.send('Page.captureScreenshot', { format: 'png', clip })
+      const pixels = await sharp(Buffer.from(frame.result.data, 'base64')).removeAlpha().raw().toBuffer()
+      let bluePixels = 0
+      for (let i = 0; i < pixels.length; i += 3) {
+        if (pixels[i + 2] > 170 && pixels[i + 2] > pixels[i] + 45) bluePixels++
+      }
+      assert.ok(bluePixels > 500, 'The calibration shader did not draw the colored disc')
+      const preset = name => `[...document.querySelectorAll('button')].find(button => button.textContent.trim() === '${name}')`
+      await evaluate(`${preset('Maximum musical intensity')}.click()`)
+      await until("document.querySelector('[aria-label=\"Manual intensity\"]')?.value === '1'", 'Maximum illumination preset did not reach 100%')
+      const legacyHover = preset('Legacy overview hover')
+      await evaluate(`${legacyHover}.click()`)
+      assert.equal(await evaluate(`${legacyHover}.getAttribute('aria-pressed')`), 'true')
+      await evaluate(`${legacyHover}.click()`)
+      console.log('Verified manual bloom and hover controls in the dev Orb study.')
+    }
+    console.log(JSON.stringify({ captures, settled }))
   } else if (ensembleReveal) {
     await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-map.html' })
     await until('Boolean(window.mapFixture)', 'Embedded production Map did not mount')
