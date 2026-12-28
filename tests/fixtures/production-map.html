@@ -18,7 +18,7 @@
       function List() {
         const entries = useSyncExternalStore(ensemble.subscribe, ensemble.getSnapshot)
         return createElement(PersonalEnsemble, { entries, exiting: [], members: ensemble.getSelectedInstrumentIds(),
-          onExplore: () => {}, style: { position: 'relative', width: '100%', height: '100%', padding: 0 } })
+          onExplore: () => {}, onClear: ensemble.clear, style: { position: 'relative', width: '100%', height: '100%', padding: 0 } })
       }
       root.render(createElement(List))
     }

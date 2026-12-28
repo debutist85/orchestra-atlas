@@ -1,4 +1,4 @@
-import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type Ref } from 'react'
+import { useImperativeHandle, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from 'react'
 import { createEnsembleController, type EnsembleController } from './ensemble/ensemble'
 import { OrchestraTitle } from './components/OrchestraTitle'
 import type { OrchestraScene } from './rendering/OrchestraScene'
@@ -36,10 +36,11 @@ function syncConductor(element: HTMLDivElement | null, current: OrchestraScene |
 
 export type ProductionMapHandle = { refreshActivity: () => void }
 
-export default function ProductionMap({ connectRoute, exploration, registerCalibration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, playbackIntroduction, embedded, ensemble: suppliedEnsemble, ensembleVisible = true, ref }: MapMountOptions & {
+export default function ProductionMap({ connectRoute, exploration, registerCalibration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, playbackIntroduction, embedded, ensemble: suppliedEnsemble, ensembleVisible = true, tutti, ref }: MapMountOptions & {
   embedded?: boolean
   ensemble?: EnsembleController
   ensembleVisible?: boolean
+  tutti?: ReactNode
   ref?: Ref<ProductionMapHandle>
 }) {
   const [ensemble] = useState(() => suppliedEnsemble ?? createEnsembleController())
@@ -126,7 +127,11 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
     {onCaption && <div className="production-map-caption-slot">{contentHost}</div>}
     <div ref={ensembleHost} className="production-map-ensemble" inert={!ensembleVisible}
       data-hidden={!ensembleVisible || undefined}>
-      <PersonalEnsemble entries={entries} members={ensemble.getSelectedInstrumentIds()} exiting={[]} onExplore={mapSelection.navigate} />
+      <PersonalEnsemble entries={entries} members={ensemble.getSelectedInstrumentIds()} exiting={[]} onExplore={mapSelection.navigate}
+        tutti={tutti} onClear={() => {
+          scene.current?.cancelEnsembleGestures()
+          ensemble.clear()
+        }} />
     </div>
     <div ref={explorer} className="production-orchestra-map__explorer">
       {experience && exploration?.render?.(experience)}

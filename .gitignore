@@ -8,7 +8,7 @@ dist
 *.local
 
 # Generated local asset measurements and review reports.
-/reports/assets/
+/reports/
 
 # Local documentation working assets (experiments, exports, scratch files).
 docs/assets/

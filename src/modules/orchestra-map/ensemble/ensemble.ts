@@ -116,18 +116,22 @@ export function createEnsembleController() {
   const listeners = new Set<() => void>()
   if (migrated) saveEnsemble(selected)
 
+  const replaceSelection = (ids: readonly OrchestraInstrument[]) => {
+    selected = Object.freeze(ids)
+    projection = projectEnsemble(selected)
+    saveEnsemble(selected)
+    for (const listener of listeners) listener()
+  }
+
   const setPinned = (group: GroupReference, pinned: boolean) => {
     if (!validGroup(group)) return
     const family = familyInstrumentIds(group.familyId)
     const members = group.level === 'family' ? family : [group.instrumentId]
     const changed = members.filter(id => selected.includes(id) !== pinned)
     if (!changed.length) return
-    selected = Object.freeze(pinned
+    replaceSelection(pinned
       ? groupFullFamily([...selected, ...changed], family)
       : selected.filter(id => !changed.includes(id)))
-    projection = projectEnsemble(selected)
-    saveEnsemble(selected)
-    for (const listener of listeners) listener()
   }
 
   const getFamilyMembership = (familyId: FamilyId) => projection.memberships.get(familyId) ?? 'none'
@@ -144,6 +148,7 @@ export function createEnsembleController() {
       listeners.add(listener)
       return () => { listeners.delete(listener) }
     },
+    clear() { if (selected.length) replaceSelection([]) },
     setPinned,
     toggle,
   }

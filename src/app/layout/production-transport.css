@@ -22,7 +22,6 @@
 
 @media (orientation: landscape) {
   .production-experience .atlas-transport .playback__progress { height: 44px; }
-  .production-experience .atlas-transport .full-orchestra-lock { min-width: 44px; justify-content: center; }
 }
 
 

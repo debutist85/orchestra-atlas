@@ -71,7 +71,6 @@ function ProductionTransport({ footer, revealed, status }: { footer: Ref<HTMLEle
     data-intro-hidden={!revealed || undefined} inert={!revealed} aria-hidden={!revealed || undefined}>
     {status === 'loading' && <p className="atlas-transport-status" role="status">Loading recording</p>}
     <PlaybackControls engine={listeningEngine} onRetry={listeningEngine.retryLoad} />
-    {status === 'ready' && <FullOrchestraLock />}
   </footer>
 }
 
@@ -230,7 +229,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
     <ExplorePresentation.Provider value={{ inspector, exclusion, onSelection, onFocusProgress, onViewSettled: notifyViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview, readHotspotDraft }}>
       <ProductionMap ref={map} registerCalibration={import.meta.env.DEV ? editor?.registerMap : undefined} connectRoute={connectProductionRoute} exploration={mapExploration}
         onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight}
-        playbackIntroduction={{ phase, play: playFromConductor }} />
+        tutti={<FullOrchestraLock />} playbackIntroduction={{ phase, play: playFromConductor }} />
     </ExplorePresentation.Provider>
     {captionSlot && createPortal(<InstrumentCaption view={captionSlot.view} phase={captionPhase} suspended={focusActive || !!anatomyPart} preview={captionPreview && previewPhase !== 'map'}
       onBack={useExperienceStore.getState().exitExplore} elementRef={caption} informationRef={informationButton} informationOpen={informationOpen}

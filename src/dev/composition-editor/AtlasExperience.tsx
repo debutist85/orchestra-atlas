@@ -150,14 +150,17 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
               ensemble: rects.ensemble, playback: { x: 0, y: height - playbackHeight, width, height: playbackHeight },
             })} />}
             {ready && (reserved || exiting.length > 0) && <PersonalEnsemble entries={ensemble} members={ensembleController.getSelectedInstrumentIds()} exiting={exiting}
-              style={zoneStyle(rects.ensemble)} onExplore={navigateTo} />}
+              style={zoneStyle(rects.ensemble)} onExplore={navigateTo} tutti={<FullOrchestraLock />}
+              onClear={() => {
+                setExiting([])
+                ensembleController.clear()
+              }} />}
           </div>
           {experience && <ExploreScreen key={experience.instrumentId} experience={experience} />}
         </div>
         <footer ref={playback} className="atlas-transport" aria-label="Recording playback">
           {loadStatus === 'loading' && <span className="atlas-transport-status" role="status">Loading recording</span>}
           <PlaybackControls />
-          {loadStatus === 'ready' && <FullOrchestraLock />}
         </footer>
         {tune && guides && <CompositionGuides rects={rects} playbackHeight={playbackHeight} frame={frame} />}
         {tune && <CompositionTuner settings={settings} guides={guides} setGuides={setGuides}

@@ -94,6 +94,23 @@ try {
   assert.deepEqual(createEnsembleController().getSelectedInstrumentIds(), ensemble.getSelectedInstrumentIds())
   assert.deepEqual(createEnsembleController().getSnapshot(), ensemble.getSnapshot())
 
+  ensemble.setPinned(cello, true)
+  let clearEvents = 0
+  ensemble.subscribe(() => clearEvents++)
+  const beforeClear = writes
+  ensemble.clear()
+  const clearedSnapshot = ensemble.getSnapshot()
+  ensemble.clear()
+  assert.equal(ensemble.getSnapshot(), clearedSnapshot)
+  assert.deepEqual(clearedSnapshot, [])
+  assert.equal(ensemble.getFamilyMembership('woodwinds'), 'none')
+  assert.equal(ensemble.isInstrumentSelected('cello'), false)
+  assert.equal(clearEvents, 1)
+  assert.equal(writes, beforeClear + 1)
+  assert.deepEqual(createEnsembleController().getSelectedInstrumentIds(), [])
+  ensemble.setPinned(cello, true)
+  assert.deepEqual(panel(ensemble), ['cello'])
+
   data.set(storageKey, JSON.stringify([
     { group: flute }, { group: horn }, { group: woodwinds, muted: true }, { group: flute }, { group: invalid },
     { group: instrument('strings', 'contrabass') }, { group: instrument('percussion', 'pitched-percussion') },

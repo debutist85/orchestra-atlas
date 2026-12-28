@@ -92,4 +92,3 @@ html:has(.atlas-viewport), body:has(.atlas-viewport) {
 
 .atlas-map-layer, /* Landscape chrome stays in canvas CSS pixels independently of map zoom. */
 [data-orientation='landscape'] .atlas-transport .playback__progress { height: 44px; }
-[data-orientation='landscape'] .atlas-transport .full-orchestra-lock { min-width: 44px; justify-content: center; }

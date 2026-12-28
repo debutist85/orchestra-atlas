@@ -5,11 +5,13 @@ export function ActionSurface({ className = '', children }: { className?: string
   return <span className={`explore-action-surface ${className}`} aria-hidden="true">{children}</span>
 }
 
-// Lucide Ear / Eye / Book Open / Pause / Pin / Search (the hotspots' magnifier).
+// Lucide Ear / Eye / Book Open / Pause / Pin / Circle Dashed / Search (the hotspots' magnifier).
 // Provenance and license: public/licenses/lucide.txt.
-export function ActionIcon({ media, filled = false }: { media: 'audio' | 'video' | 'discover' | 'pause' | 'inspect' | 'pin'; filled?: boolean }) {
+export function ActionIcon({ media, filled = false }: { media: 'audio' | 'video' | 'discover' | 'pause' | 'inspect' | 'pin' | 'circle-dashed'; filled?: boolean }) {
   return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    {media === 'pin' ? <>
+    {media === 'circle-dashed' ? (
+      <path d="M10.1 2.2a10 10 0 0 1 3.8 0M17.6 3.72a10 10 0 0 1 2.68 2.68M21.8 10.1a10 10 0 0 1 0 3.8M20.28 17.6a10 10 0 0 1-2.68 2.68M13.9 21.8a10 10 0 0 1-3.8 0M6.4 20.28a10 10 0 0 1-2.68-2.68M2.2 13.9a10 10 0 0 1 0-3.8M3.72 6.4A10 10 0 0 1 6.4 3.72" />
+    ) : media === 'pin' ? <>
       <path fill={filled ? 'currentColor' : undefined} d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
       <path d="M12 17v5" />
     </> : media === 'inspect' ? <>

@@ -1,4 +1,6 @@
-import type { CSSProperties } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import { ActionIcon } from '../../../components/ActionIcon'
+import { TuttiSwitch } from '../../../components/TuttiSwitch'
 import type { GroupReference } from '../composition/composition'
 import { navigationPath } from '../navigation/navigation-path'
 import { groupName, miniatureFor, type EnsembleSnapshot } from './ensemble'
@@ -16,10 +18,12 @@ export function MiniatureConstellation({ group }: { group: GroupReference }) {
   )
 }
 
-export function PersonalEnsemble({ entries, members, exiting, onExplore, style }: {
+export function PersonalEnsemble({ entries, members, exiting, onExplore, onClear, tutti, style }: {
   entries: EnsembleSnapshot
   members: readonly OrchestraInstrument[]
   exiting: EnsembleSnapshot
+  tutti?: ReactNode
+  onClear: () => void
   onExplore: (group: GroupReference) => void
   style?: CSSProperties
 }) {
@@ -29,6 +33,13 @@ export function PersonalEnsemble({ entries, members, exiting, onExplore, style }
     (active.level === 'family' || group.level === 'family' || active.instrumentId === group.instrumentId)))
   return (
     <aside className="atlas-ensemble" style={style} aria-label="Personal ensemble">
+      <div className="atlas-ensemble-controls">
+        {tutti ?? <TuttiSwitch />}
+        <button type="button" aria-label="Remove all pinned groups" disabled={!members.length} onClick={onClear}>
+          <ActionIcon media="circle-dashed" />
+          <span>Clear</span>
+        </button>
+      </div>
       <ul ref={list} className="atlas-ensemble-list">
         {[...entries, ...departing].map(({ group }, index) => {
           const closing = index >= entries.length

@@ -373,7 +373,6 @@ try {
     await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-map.html' })
     await until('Boolean(window.mapFixture)', 'Embedded production Map did not mount')
     const list = "document.querySelector('.atlas-ensemble-list')"
-    const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
     const motion = reduce => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }] })
     await evaluate(`(async () => {
       const fixture = window.mapFixture
@@ -399,6 +398,11 @@ try {
       await removeAll()
       await evaluate(`Object.assign(document.querySelector('#map').style, { width: '240px', height: '170px' });
         document.querySelector('#map').dataset.orientation = '${orientation}'`)
+      const controls = "document.querySelector('.atlas-ensemble-controls')"
+      const setExtent = value => evaluate(`
+        document.querySelector('#map').style.${extent} = (${value} + ${controls}.getBoundingClientRect().${extent}) + 'px'
+        ${list}.${axis} = 0
+      `)
       const offset = () => evaluate(`${list}.${axis}`)
       const fullyVisible = id => `(() => {
         const list = ${list}, entry = ${member(id)}
@@ -418,7 +422,7 @@ try {
         return '${axis}' === 'scrollTop' ? item.bottom - rect.top + list.scrollTop
           : item.right - rect.left + list.scrollLeft
       })()`)
-      await evaluate(`document.querySelector('#map').style.${extent} = '${priorExtent + 22}px'; ${list}.${axis} = 0`)
+      await setExtent(priorExtent + 22)
       await motion(false)
       await set('trombone')
       await until(fullyVisible('trombone'), 'Partially visible new entry did not reveal')
@@ -434,7 +438,7 @@ try {
       await set('trumpet')
       await set('trombone')
       await until(`Boolean(${member('trombone')})`, 'Family fixture did not mount')
-      await evaluate(`document.querySelector('#map').style.${extent} = '92px'; ${list}.${axis} = 0`)
+      await setExtent(92)
       assert.equal(await evaluate(fullyVisible('trombone')), false)
       await set('tuba')
       await until(fullyVisible('brass'), 'The offscreen consolidated family did not reveal')
@@ -486,8 +490,10 @@ try {
         for (const id of [...before, 'brass', ...after]) await set(id)
         await until(`Boolean(${member('brass')})`, 'Full Brass fixture did not mount')
       }
-      const resizeList = extentValue => evaluate(`Object.assign(document.querySelector('#map').style,
-        { width: '240px', height: '190px', ${extent}: '${extentValue}px' }); ${list}.${axis} = 0`)
+      const resizeList = async extentValue => {
+        await evaluate("Object.assign(document.querySelector('#map').style, { width: '240px', height: '190px' })")
+        await setExtent(extentValue)
+      }
       for (const sample of [
         { before: [], after: ['harp'], mode: 'visible', extent: 350 },
         { before: ['cello', 'viola', 'percussion', 'flute'], after: ['harp'], mode: 'oversized', extent: 110 },
@@ -528,6 +534,19 @@ try {
       const stopped = await evaluate(`${list}.dispatchEvent(new WheelEvent('wheel')); ${list}.${axis}`)
       await wait(390)
       assert.ok(Math.abs((await offset()) - stopped) <= 1, 'Manual scroll did not interrupt expansion reveal')
+      await configure(['cello', 'viola', 'percussion'], ['piano'])
+      await evaluate(`${list}.${axis} = 0`)
+      const fixedBefore = await evaluate(`${controls}.getBoundingClientRect().toJSON()`)
+      await set('horn', false)
+      await until(`${list}.${axis} > 1`, 'Expected scrolling before Clear')
+      assert.deepEqual(await evaluate(`${controls}.getBoundingClientRect().toJSON()`), fixedBefore)
+      await evaluate(`${controls}.querySelector('[aria-label="Remove all pinned groups"]').click()`)
+      await until(`${list}.children.length === 0`, 'Clear did not empty the fixture')
+      await set('horn')
+      await wait(390)
+      assert.equal(await offset(), 0, 'A stale reveal ran after Clear and a subsequent addition')
+      assert.equal(await evaluate(fullyVisible('horn')), true)
+
     }
     console.log('Verified reveal, consolidation, expansion blocks, idempotence, retargeting, cancellation, reset and hidden scrollbars in both orientations.')
   } else if (ensembleGestures) {
@@ -822,6 +841,25 @@ try {
       await until(`!${row('Harp')} && !${preview}`, 'A scrolled entry did not remove cleanly')
       assert.deepEqual(await selected(), scrollingIds.filter(id => id !== 'harp'))
       assert.equal(await route(), '/brass/trumpet')
+      const clear = "document.querySelector('[aria-label=\"Remove all pinned groups\"]')"
+      const clearPoint = await evaluate(`(() => {
+        const rect = ${clear}.getBoundingClientRect()
+        return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }
+      })()`)
+      await down(clearPoint)
+      await move(clearPoint, 0, 54)
+      assert.equal(await evaluate(`Boolean(${preview})`), false)
+      await up({ x: clearPoint.x, y: clearPoint.y + 54 })
+      assert.deepEqual(await selected(), scrollingIds.filter(id => id !== 'harp'))
+      const lastEntry = await entryPoint('Trombone')
+      await down(lastEntry)
+      await move(lastEntry, 0, 54)
+      await until(`Boolean(${preview})`, 'Expected an active removal overlay before Clear')
+      await evaluate(`${clear}.click()`)
+      await up({ x: lastEntry.x, y: lastEntry.y + 54 })
+      assert.equal(await evaluate(`Boolean(${preview})`), false)
+      assert.deepEqual(await selected(), [])
+      assert.equal(await route(), '/brass/trumpet')
       console.log('Verified inward removal, tap, reversal, rotation, and native perpendicular scrolling.')
       await evaluate("localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify({ version: 2, selectedInstrumentIds: [] }))")
       await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' })
@@ -895,6 +933,13 @@ try {
     ` })
     await page.send('Page.navigate', { url: origin + '/' })
     await until("Boolean(document.querySelector('.production-map-ensemble[data-ready]'))", 'Ensemble panel did not mount')
+    const tutti = "document.querySelector('.atlas-tutti-switch')"
+    if (!process.env.ATLAS_ENSEMBLE_BASELINE) {
+      assert.equal(await evaluate(`${tutti}.getAttribute('aria-checked')`), 'false')
+      await evaluate(`${tutti}.click()`)
+      assert.equal(await evaluate(`${tutti}.getAttribute('aria-checked')`), 'true')
+      assert.equal(await evaluate('window.fixtureSources.length'), 0)
+    }
     await evaluate("window.dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
     const samples = []
     for (const [width, height] of [[1920,1080],[1440,900],[1024,768],[844,390],[640,480],[768,1024],[390,844],[390,740],[360,640]]) {
@@ -913,7 +958,7 @@ try {
         return { width: innerWidth, height: innerHeight, panel: [rect.x, rect.y, rect.width, rect.height],
           right: box(4), left: box(5), safeWidth, safeCenter: safeX + safeWidth / 2,
           centralWidth: innerWidth > innerHeight ? box(1)[2] - 2 * box(4)[2] : box(1)[2],
-          labels: [...panel.querySelectorAll('button > span')].map(label => ({
+          labels: [...panel.querySelectorAll('[data-ensemble-entry] > span')].map(label => ({
             name: label.textContent, accessibleName: label.parentElement.getAttribute('aria-label'),
             oneLine: getComputedStyle(label).whiteSpace === 'nowrap', ellipsis: getComputedStyle(label).textOverflow === 'ellipsis',
             buttonWidth: label.parentElement.getBoundingClientRect().width
@@ -926,7 +971,7 @@ try {
         assert.ok(Math.abs(sample.panel[2] - sample.right[2]) < .1 && sample.left[2] === sample.right[2])
       }
       samples.push(sample)
-      if (output) {
+      if (output && process.env.ATLAS_ENSEMBLE_BASELINE) {
         const screenshot = await page.send('Page.captureScreenshot', { format: 'png' })
         await writeFile(join(output, `${width}x${height}.png`), Buffer.from(screenshot.result.data, 'base64'))
       }
@@ -987,7 +1032,7 @@ try {
       await clickPin()
       const explorer = "document.querySelector('.production-map-caption-slot button[aria-label=\"Explore Timpani\"]')"
       await until(`Boolean(${explorer}) && !${explorer}.closest('[inert]')`, 'Timpani exploration unavailable')
-      await evaluate(`${explorer}.click()`)
+      await evaluate(`${tutti}.click(); ${explorer}.click()`)
       await until("Boolean(document.querySelector('.atlas-miniature-return:not([inert])'))", 'Inspector did not open')
       await until(`(() => {
         const panel = document.querySelector('.production-map-ensemble .atlas-ensemble')
@@ -996,6 +1041,7 @@ try {
       await evaluate("document.querySelector('.atlas-miniature-return').click()")
       await until("!document.querySelector('.production-map-ensemble .atlas-ensemble').inert && location.pathname === '/percussion/timpani'", 'Inspector did not restore Map and panel')
       assert.deepEqual(await evaluate(labels), ['Timpani'])
+      assert.equal(await evaluate(`${tutti}.getAttribute('aria-checked')`), 'true')
       assert.equal(await evaluate('!window.ensembleBed.stopped'), true)
       await page.send('Emulation.setDeviceMetricsOverride', { width: 844, height: 390, deviceScaleFactor: 1, mobile: false })
       const panelWidth = "document.querySelector('.production-map-ensemble').getBoundingClientRect().width"
@@ -1021,6 +1067,77 @@ try {
       await action('/woodwinds/flute', 'Unpin Flute', true)
       await evaluate('history.back()')
       await until("location.pathname === '/percussion/unpitched-percussion' && document.querySelector('.production-map-caption-slot [data-caption-pin]')?.getAttribute('aria-pressed') === 'true'", 'Browser history did not restore the pinned instrument')
+      const clear = "document.querySelector('[aria-label=\"Remove all pinned groups\"]')"
+      const metrics = `(() => {
+        const panel = document.querySelector('.production-map-ensemble')
+        const aside = panel.querySelector('aside')
+        const list = panel.querySelector('.atlas-ensemble-list')
+        const controls = panel.querySelector('.atlas-ensemble-controls')
+        const horizontal = panel.dataset.orientation === 'portrait'
+        const axis = horizontal ? 'scrollLeft' : 'scrollTop'
+        const boxes = [aside, controls, list].map(element => element.getBoundingClientRect().toJSON())
+        const buttons = [...controls.querySelectorAll('button')].map(button => button.getBoundingClientRect().toJSON())
+        return { boxes, buttons, axis, offset: list[axis], scrollbar: getComputedStyle(list).scrollbarWidth }
+      })()`
+      const captures = []
+      const captureControls = async name => {
+        if (!output) return
+        const screenshot = await page.send('Page.captureScreenshot', { format: 'png' })
+        await writeFile(join(output, name + '.png'), Buffer.from(screenshot.result.data, 'base64'))
+      }
+      for (const [width, height] of [[844,390],[390,844]]) {
+        const orientation = width > height ? 'landscape' : 'portrait'
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+        await until(`document.querySelector('.production-map-ensemble').dataset.orientation === '${orientation}'`, 'Panel did not rotate')
+        const populated = await evaluate(metrics)
+        const [aside, controls, list] = populated.boxes
+        assert.ok(populated.buttons.every(button => button.width >= 44 && button.height >= 44))
+        assert.ok(controls.bottom <= aside.bottom && controls.right <= aside.right)
+        const [tuttiBox, clearBox] = populated.buttons
+        assert.ok(orientation === 'portrait' ? tuttiBox.right <= clearBox.left : clearBox.right <= tuttiBox.left)
+        assert.equal(tuttiBox.top, clearBox.top)
+        assert.ok(orientation === 'portrait' ? controls.right <= list.left : controls.bottom <= list.top)
+        assert.equal(populated.scrollbar, 'none')
+        await evaluate(`document.querySelector('.atlas-ensemble-list').${populated.axis} = 10000`)
+        const scrolled = await evaluate(metrics)
+        assert.ok(scrolled.offset > 0)
+        assert.deepEqual(scrolled.buttons, populated.buttons)
+        assert.equal(await evaluate(`${tutti}.getAttribute('aria-checked')`), 'true')
+        await captureControls(orientation + '-populated')
+        captures.push({ orientation, populated })
+      }
+
+      const pathBeforeClear = await evaluate('location.pathname')
+      const writesBeforeClear = await evaluate('window.ensembleWrites')
+      await page.send('Page.bringToFront')
+      assert.equal(await evaluate(`${clear}.focus(); document.activeElement === ${clear}`), true)
+      for (const type of ['keyDown', 'keyUp']) {
+        await page.send('Input.dispatchKeyEvent', { type, key: ' ', code: 'Space', windowsVirtualKeyCode: 32 })
+      }
+      await until(`${clear}.disabled && ${labels}.length === 0`, 'Keyboard Clear did not empty the ensemble')
+      assert.equal(await evaluate('window.ensembleWrites'), writesBeforeClear + 1)
+      assert.equal(await evaluate('location.pathname'), pathBeforeClear)
+      assert.equal(await evaluate(`${pin}.getAttribute('aria-pressed')`), 'false')
+      assert.equal(await evaluate('!window.ensembleBed.stopped'), true)
+      assert.equal(await evaluate(`${tutti}.getAttribute('aria-checked')`), 'true')
+      for (const [width, height] of [[390,844],[844,390]]) {
+        const orientation = width > height ? 'landscape' : 'portrait'
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+        await until(`document.querySelector('.production-map-ensemble').dataset.orientation === '${orientation}'`, 'Empty panel did not rotate')
+        const empty = await evaluate(metrics)
+        const sample = captures.find(sample => sample.orientation === orientation)
+        sample.empty = empty
+        assert.equal(empty.offset, 0)
+        assert.deepEqual(empty.buttons, sample.populated.buttons)
+        assert.deepEqual(empty.boxes[0], sample.populated.boxes[0])
+        await captureControls(orientation + '-empty')
+      }
+      if (output) await writeFile(join(output, 'controls-measurements.json'), JSON.stringify(captures, null, 2) + '\n')
+      await page.send('Page.reload')
+      await until(`window.ensembleWrites === 0 && ${clear}?.disabled && ${pin}?.getAttribute('aria-pressed') === 'false' && !${pin}.closest('[inert]')`, 'Empty membership was not restored')
+      assert.deepEqual(JSON.parse(await evaluate(storage)).selectedInstrumentIds, [])
+      await clickPin()
+      await until(`!${clear}.disabled && ${labels}.length === 1`, 'Addition after Clear failed')
       console.log('Verified four family workflows, migration and reload, Inspector return, and uninterrupted conductor playback.')
     }
   } else if (landscapeSymmetry) {
@@ -2334,7 +2451,7 @@ try {
     await evaluate(`${conductor}.querySelector('button').click()`)
     await until("window.fixtureSources.some(source => source.buffer.id.includes('/full_orchestra/')) && !document.querySelector('.atlas-transport').inert", 'Synthetic orchestra bed did not start')
     await evaluate(`window.savedTransport = document.querySelector('.atlas-transport')
-      window.savedTransport.querySelector('.full-orchestra-lock').click()
+      document.querySelector('.atlas-tutti-switch').click()
       window.bed = window.fixtureSources.find(source => source.buffer.id.includes('/full_orchestra/')); window.fixtureClock = 3`)
     await goTo('/percussion')
     await until(`${mapReadout}.textContent.includes('/percussion ·')`, 'Family calibration did not follow navigation')
@@ -2425,7 +2542,7 @@ try {
     await until("Number(window.savedTransport.querySelector('input[type=range]').value) >= 4", 'Editing and exporting interrupted the transport')
     assert.ok(await evaluate(`window.savedTransport === document.querySelector('.atlas-transport') &&
       !window.bed.stopped && window.fixtureContexts.length === 1 &&
-      window.savedTransport.querySelector('.full-orchestra-lock').getAttribute('aria-pressed') === 'true'`))
+      document.querySelector('.atlas-tutti-switch').getAttribute('aria-checked') === 'true'`))
     await size(1440, 900)
     await until("document.querySelector('.inspector-calibration__status')?.textContent.includes('landscape') && Boolean(document.querySelector('[data-hotspot-calibrating]'))",
       'Landscape hotspot context did not settle before return')
@@ -2635,8 +2752,8 @@ try {
       await until(`Boolean(document.querySelector('.atlas-miniature-return') && ${marker})`, `Inspector hotspot did not load for ${fixture}`)
       const transport = "document.querySelector('.atlas-transport')"
       if (fixture === 'cello') {
-        await until(`Boolean(${transport}.querySelector('.full-orchestra-lock'))`, 'Fixture recording did not load')
-        await evaluate(`window.savedTransport = ${transport}; ${transport}.querySelector('.full-orchestra-lock').click(); ${transport}.querySelector('.playback__toggle').click()`)
+        await until(`Boolean(document.querySelector('.atlas-tutti-switch'))`, 'Fixture recording did not load')
+        await evaluate(`window.savedTransport = ${transport}; document.querySelector('.atlas-tutti-switch').click(); ${transport}.querySelector('.playback__toggle').click()`)
         await until("window.fixtureSources.some(source => source.buffer.id.includes('/full_orchestra/'))", 'Fixture recording did not start')
         await evaluate("window.bed = window.fixtureSources.find(source => source.buffer.id.includes('/full_orchestra/')); window.fixtureClock = 3")
       }
@@ -2705,7 +2822,7 @@ try {
           return back.left - arrow.right;
         })()`), 8)
         if (fixture === 'cello') {
-          assert.equal(await evaluate(`${transport} === window.savedTransport && !window.bed.stopped && window.fixtureContexts.length === 1 && ${transport}.querySelector('.full-orchestra-lock').getAttribute('aria-pressed') === 'true'`), true)
+          assert.equal(await evaluate(`${transport} === window.savedTransport && !window.bed.stopped && window.fixtureContexts.length === 1 && document.querySelector('.atlas-tutti-switch').getAttribute('aria-checked') === 'true'`), true)
           await until(`Number(${transport}.querySelector('input[type=range]').value) >= 4`, 'Playback position did not continue')
         }
         if (fixture === 'violin-bow') assert.equal(await evaluate(`document.activeElement === (${marker})`), true)
@@ -3026,9 +3143,18 @@ try {
     await until("window.productionAudio.engine.diagnostics().stems[0] === 'strings'", 'Family focus did not reach the engine')
     await goTo('/strings/cello')
     await until("window.productionAudio.engine.diagnostics().stems[0] === 'cello'", 'Instrument focus did not reach the engine')
-    await evaluate(`${footer}.querySelector('.full-orchestra-lock').click()`)
+    const tutti = "document.querySelector('.atlas-tutti-switch')"
+    const lockTransport = await state('engine.transportSnapshot()')
+    await evaluate(`${tutti}.click()`)
     assert.equal(await state('engine.diagnostics().focusMode'), 'orchestra')
-    await evaluate(`${footer}.querySelector('.full-orchestra-lock').click()`)
+    await goTo('/woodwinds')
+    await goTo('/woodwinds/flute')
+    assert.equal(await state('engine.diagnostics().focusMode'), 'orchestra')
+    assert.equal(await state('engine.transportSnapshot().epoch'), lockTransport.epoch)
+    assert.equal(await state('engine.transportSnapshot().status'), lockTransport.status)
+    assert.equal(await evaluate('Boolean(window.bed.stopped)'), false)
+    await goTo('/strings/cello')
+    await evaluate(`${tutti}.click()`)
     await until("window.productionAudio.engine.diagnostics().stems[0] === 'cello'", 'Unlock did not restore focus')
     assert.equal(await evaluate('Boolean(window.bed.stopped)'), false)
 
@@ -3046,6 +3172,7 @@ try {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${value});
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`)
+    await evaluate(`${tutti}.click()`)
     await seek(20)
     await until('window.productionAudio.lastSample?.epoch === 1', 'Playing seek did not wake the map')
     await evaluate(`${toggle}.click()`)
@@ -3055,6 +3182,9 @@ try {
       'Paused seek did not update the map sample')
     await evaluate(`${toggle}.click()`)
     await until("window.fixtureSources.some(source => !source.stopped && source.buffer.id.includes('/full_orchestra/'))", 'Resume did not schedule the bed')
+    assert.equal(await evaluate(`${tutti}.getAttribute('aria-checked')`), 'true')
+    assert.equal(await state('engine.diagnostics().focusMode'), 'orchestra')
+    await evaluate(`${tutti}.click()`)
     await evaluate("document.querySelector('.production-map-content [aria-label^=Explore]').click()")
     await until("document.activeElement?.classList.contains('atlas-miniature-return')", 'Explorer did not settle')
     const before = await evaluate('window.productionAudio.reads')

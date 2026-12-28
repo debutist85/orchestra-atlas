@@ -60,4 +60,3 @@
   padding-bottom: var(--atlas-safe-bottom);
 }
 .atlas-transport-status { color: var(--color-ivory); font-size: 0.8rem; }
-.atlas-transport .full-orchestra-lock { flex: none; min-height: 44px; }
