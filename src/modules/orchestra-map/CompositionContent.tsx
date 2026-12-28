@@ -50,7 +50,7 @@ function captionView(selection: Selection, frame: MapFrame, ensemble: EnsembleCo
   return { level: selection.level, title, displayTitle, parent, multilineTitle, style, titleSize, titleLimit,
     fitTitle: fitContentTitle,
     back: () => navigateTo(back(selection)),
-    pin: { subscribe: ensemble.subscribe, membership, toggle: () => ensemble.toggle(selection) },
+    pin: { disabled: !ensemble.canPin(selection), subscribe: ensemble.subscribe, membership, toggle: () => ensemble.toggle(selection) },
     explore: selection.level === 'instrument' && exploration?.available(selection) ? () => exploration.request(selection) : undefined,
   }
 }

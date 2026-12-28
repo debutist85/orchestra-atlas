@@ -8,12 +8,13 @@ type Props = {
   color: string
   art?: ResolvedComposition
   pinned: boolean
+  pinDisabled?: boolean
   onToggle?: () => void
   onExplore?: () => void
   inert?: boolean
 }
 
-export function InstrumentActions({ name, color, art, pinned, onToggle, onExplore, inert }: Props) {
+export function InstrumentActions({ name, color, art, pinned, pinDisabled, onToggle, onExplore, inert }: Props) {
   const values = art?.sections.actions ?? actionDefaults()
   if (!values.visible) return null
   const pinTitle = pinned ? `Unpin ${name} from Personal Ensemble` : `Pin ${name} to Personal Ensemble`
@@ -28,8 +29,8 @@ export function InstrumentActions({ name, color, art, pinned, onToggle, onExplor
   return <div className="map-instrument-actions" role="group" aria-label={`${name} actions`}
     data-map-actions={onExplore ? 2 : 1} data-arrangement={values.arrangement} style={style} inert={inert}
     onPointerDown={event => event.stopPropagation()}>
-    <button type="button" className="circular-action" aria-label={`Pin ${name} to Personal Ensemble`}
-      title={pinTitle} aria-pressed={pinned} onClick={event => { event.stopPropagation(); onToggle?.() }}>
+    <button type="button" className="circular-action" disabled={pinDisabled} aria-label={pinDisabled ? `${name} has no recording to pin` : pinTitle}
+      title={pinDisabled ? 'No audio stem in this recording' : pinTitle} aria-pressed={pinned} onClick={event => { event.stopPropagation(); onToggle?.() }}>
       <ActionSurface><ActionIcon media="pin" filled={pinned} /></ActionSurface>
     </button>
     {onExplore && <button type="button" className="circular-action" data-explore-instrument aria-label={exploreTitle}

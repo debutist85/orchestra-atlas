@@ -56,6 +56,7 @@ import { directionalGesture, tapDistance, type EnsembleDirection } from '../ense
 type EnsembleAddition = {
   direction: () => EnsembleDirection | undefined
   feedback: (state?: 'tracking' | 'ready') => void
+  canPin: (group: GroupReference) => boolean
   add: (group: GroupReference) => void
   cancelRemoval?: () => void
 }
@@ -1873,7 +1874,7 @@ export class OrchestraScene {
     if (!this.#pointerStartedOnCanvas || group.level === 'orchestra') return
     const direction = this.ensembleDirection()
     // A hit on a child region in a family view adds the viewed family.
-    if (direction && this.mapNavigationAt(event.clientX, event.clientY)?.winner) {
+    if (direction && this.#ensembleAddition?.canPin(group) && this.mapNavigationAt(event.clientX, event.clientY)?.winner) {
       this.#adding = { group, direction, track: directionalGesture(direction, event.clientX, event.clientY) }
       this.#pointerDirty = false
     }

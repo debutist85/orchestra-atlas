@@ -13,12 +13,12 @@ import { createActivityReader, fetchExcerptActivity, sampleActivityAt, type Acti
 import {
   intensityAt, orchestraIntensityAt, sharedIntensityAt, type ActivityProfile,
 } from './activity/activity-profile'
-import { createChunkScheduler } from './resources/chunk-scheduler'
+import { createChunkScheduler, nextChunkGatesPlayback } from './resources/chunk-scheduler'
 import { chunkIndexAt, chunkOffsetAt, originFromStart } from './resources/transport'
 import { instrumentStemId, playbackPlan, type PlaybackPlan } from './mixing/playback-plan'
 import {
   arrivingStemIds, BACKGROUND_FADE_SECONDS, departingStemIds, HANDOFF_SECONDS,
-  keepPriorFocusOnFailure, rampValue, restingRamp, START_LEAD, transitionKind, type GainRamp,
+  rampValue, restingRamp, START_LEAD, transitionKind, type GainRamp,
 } from './mixing/playback-transition'
 
 export type ListeningDiagnostics = {
@@ -39,6 +39,7 @@ export type ListeningDiagnostics = {
   loadedChunks: number[]
   scheduledChunks: number[]
   bufferCount: number
+  scheduledSourceCount: number
   pcmBytes: number
   lastFetchMs: number
   lastDecodeMs: number
@@ -64,7 +65,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
   const scheduler = createChunkScheduler()
   const activity = createActivityReader(currentExcerpt)
   const subscriptions = new Set<() => void>()
-  const handoffs = new Set<ReturnType<typeof setTimeout>>()
+  const retiring = new Map<string, number>()
   let stopTransport: (() => void) | undefined
   let commandId = 0
   let context: AudioContext | null = null
@@ -88,7 +89,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
   let origin = 0
   let scheduledStart = 0
   let timer: ReturnType<typeof setInterval> | null = null
-  let schedulingToken: number | null = null
+  let schedulingWindow: string | null = null
   let loadGeneration = 0
   let loadController: AbortController | null = null
   let loading: Promise<void> | null = null
@@ -101,6 +102,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
   let mix: AudioSelection = selection
   let desired = playbackPlan(mix, currentExcerpt)
   let activeFocus: readonly string[] = []
+  let activeMix = selection
   let focusReady = false
   // How far the scope has moved from orchestra (0) to focus (1), following
   // the same 0.6 s ramp as orchestraGain/focusScope.
@@ -162,7 +164,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     // Calibrated per-instrument scale: this is a single instrument's own
     // dynamics, which per-instrument calibration genuinely improves.
     const selected = selectedFocusIntensity(
-      mix.selectedInstrumentIds.map(id => intensityAt(activityProfile!, id, time)),
+      activeMix.selectedInstrumentIds.map(id => intensityAt(activityProfile!, id, time)),
     )
     const orchestraAverage = orchestraAverageIntensity(allIntensities)
     const ensemble = ensembleIntensity(allIntensities)
@@ -177,7 +179,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
   // (orchestraBoost) by applyContinuousGains so the two can be re-targeted
   // independently without one's automation cutting the other's short (see
   // orchestraBoost's declaration).
-  const targetBackground = () => backgroundGainFor(mix, undefined, focusReady && desired.mode === 'focus')
+  const targetBackground = () => backgroundGainFor(activeMix, undefined, focusReady)
 
   const fadeTo = (gain: GainNode | null, value: number, when: number, duration = HANDOFF_SECONDS) => {
     if (!gain || !context) return
@@ -189,15 +191,8 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
       gain.gain.cancelScheduledValues(start)
       gain.gain.setValueAtTime(current, start)
     }
-    gain.gain.linearRampToValueAtTime(value, start + duration)
-  }
-
-  const afterHandoff = (token: number, work: () => void, fadeSeconds = HANDOFF_SECONDS) => {
-    const timer = setTimeout(() => {
-      handoffs.delete(timer)
-      if (isCurrent(token)) work()
-    }, (START_LEAD + fadeSeconds) * 1000)
-    handoffs.add(timer)
+    if (duration > 0) gain.gain.linearRampToValueAtTime(value, start + duration)
+    else gain.gain.setValueAtTime(value, start)
   }
 
   // Refreshes both the highlighted stem's boost (focusBoost) and the
@@ -234,8 +229,8 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
       lastBackground = targetBackground() * boost
       orchestraBoost.gain.setTargetAtTime(boost, context.currentTime, 0.02)
     }
-    if (focusBoost && focusReady && desired.mode === 'focus') {
-      const value = focusBoostGain(levels.selectedIntensity, levels.ensemble)
+    if (focusBoost && focusReady) {
+      const value = focusMakeup(levels)
       lastFocusGain = value
       // Re-issued every audio tick, this is a second attack/release
       // smoother stacked on top of instrument-activity.ts's own — at 0.05s
@@ -249,30 +244,40 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     }
   }
 
-  const applyLayerGains = (when: number) => {
+  // Keep the relative levels baked into the ensemble's stems and premixes.
+  // Navigation retains its authored intensity-based focus makeup.
+  const focusMakeup = (levels: ReturnType<typeof mixLevelsAt>) =>
+    activeMix.effectiveListeningMode === 'ensemble' ? 1 : focusBoostGain(levels.selectedIntensity, levels.ensemble)
+
+  const applyLayerGains = (when: number, duration = BACKGROUND_FADE_SECONDS) => {
     const background = targetBackground()
     const levels = mixLevelsAt(clockPosition() + START_LEAD)
-    const inFocus = desired.mode === 'focus' && focusReady
-    const focus = inFocus ? focusBoostGain(levels.selectedIntensity, levels.ensemble) : 0
-    lastBackground = background * (inFocus ? 1 : soloIntensityGain(levels.ensemble))
-    lastFocusGain = focus
-    // The background duck is a musical "zoom" the listener should hear
-    // happen, not an instant cut — see BACKGROUND_FADE_SECONDS. The
-    // ensemble-intensity boost (orchestraBoost) is left alone here — it
-    // keeps tracking continuously via applyContinuousGains regardless of
-    // scope transitions. focusScope ramps over the same window as the
-    // orchestra duck so the two layers never briefly stack at full level.
-    fadeTo(orchestraGain, background, when, BACKGROUND_FADE_SECONDS)
-    fadeTo(focusScope, focus > 0 ? 1 : 0, when, BACKGROUND_FADE_SECONDS)
-    if (context) {
-      const start = Math.max(when, context.currentTime)
-      focusRamp = { from: rampValue(focusRamp, start), to: inFocus ? 1 : 0, start, duration: BACKGROUND_FADE_SECONDS }
-    }
+    lastBackground = background * (focusReady ? 1 : soloIntensityGain(levels.ensemble))
+    lastFocusGain = focusReady ? focusMakeup(levels) : 0
+    fadeTo(orchestraGain, background, when, duration)
+    fadeTo(focusScope, focusReady ? 1 : 0, when, duration)
+    if (duration === 0) focusBoost?.gain.setValueAtTime(lastFocusGain || 1, when)
+    const start = Math.max(when, clockNow())
+    focusRamp = { from: rampValue(focusRamp, start), to: focusReady ? 1 : 0, start, duration }
   }
 
-  // Desired stems plus whatever focus is still audible, so a departing
-  // focus keeps its chunks while a swap loads or after it fails.
-  const focusCoverage = () => [...new Set([...activeFocus, ...desired.stemIds])]
+  const focusCoverage = () => retiring.size || preparing
+    ? [...new Set([...activeFocus, ...retiring.keys(), ...(preparing ? desired.stemIds : [])])]
+    : activeFocus
+
+  const scheduleAudibleWindow = () => {
+    const time = clockPosition()
+    scheduler.scheduleWindow(bedStems, origin, time, true)
+    scheduler.scheduleWindow(activeFocus, origin, time, true)
+    if (retiring.size) scheduler.scheduleWindow([...retiring.keys()], origin, time, true)
+  }
+
+  const stopPlaybackSources = () => {
+    scheduler.stopSources()
+    retiring.clear()
+    activeFocus = []
+    focusReady = false
+  }
 
   const stopTicking = () => {
     if (timer !== null) clearInterval(timer)
@@ -280,6 +285,27 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
   }
   const startTicking = () => {
     if (timer === null) timer = setInterval(tick, PLAYBACK_TICK_MS)
+  }
+
+  const commitFocus = (logical: number) => {
+    const now = clockNow()
+    const when = now + START_LEAD
+    const fade = activeFocus.length || retiring.size ? BACKGROUND_FADE_SECONDS : HANDOFF_SECONDS
+    for (const id of departingStemIds(activeFocus, desired.stemIds)) {
+      scheduler.setStemGain(id, 0, when, BACKGROUND_FADE_SECONDS)
+      retiring.set(id, when + BACKGROUND_FADE_SECONDS)
+    }
+    for (const id of arrivingStemIds(activeFocus, desired.stemIds)) {
+      // A revived stem may still be fading out. Retarget from its held gain.
+      if (!retiring.delete(id)) scheduler.setStemGain(id, 0, now, 0)
+      scheduler.setStemGain(id, 1, when, fade)
+    }
+    scheduler.scheduleWindow(desired.stemIds, origin, logical, true)
+    focusReady = true
+    activeFocus = desired.stemIds
+    activeMix = mix
+    applyLayerGains(when)
+    preparing = false
   }
 
   const tick = () => {
@@ -293,31 +319,46 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     applyContinuousGains()
     if (clockPosition() >= state.duration) {
       publish(true)
-      scheduler.stopSources()
+      stopPlaybackSources()
       running = false
-      focusReady = false
       stopTicking()
       return
     }
-    // Runs regardless of navigation level so the scheduler can maintain its
-    // bounded speculative cache. Focus chunks take priority and are the only
-    // loads that gate scheduleWindow below.
+    for (const [id, until] of retiring) {
+      if (clockNow() < until) continue
+      scheduler.stopSources([id])
+      retiring.delete(id)
+    }
+    // A cold incoming stem must never gate scheduling of the already
+    // decoded bed or active parts. Retry scheduling after resource work too.
+    if (preparing || schedulingWindow !== null) scheduleAudibleWindow()
+    const time = clockPosition() + START_LEAD
+    if (preparing && desired.mode === 'focus' && scheduler.ready(desired.stemIds, time)) {
+      // A newer window can be ready while a fetch from the old slot is
+      // still pending. Commit here and invalidate its continuation.
+      nextCommand()
+      commitFocus(time)
+    }
     const token = commandId
-    // A slow fetch/decode needs only one continuation for this command, not
-    // another one at every timer wakeup. A new command may supersede it.
-    if (schedulingToken === token) return
-    schedulingToken = token
-    const focusedStems = desired.mode === 'focus' ? focusCoverage() : []
-    const time = clockPosition()
-    void scheduler.prepare(focusedStems, time).then(() => {
+    const manifest = scheduler.manifest()
+    if (!manifest) return
+    const window = `${token}:${chunkIndexAt(time, manifest)}:${nextChunkGatesPlayback(time, manifest)}`
+    if (schedulingWindow === window) return
+    schedulingWindow = window
+    void scheduler.prepare(focusCoverage(), time).then(() => {
       if (!isCurrent(token) || playback.getState().status !== 'playing') return
-      scheduler.scheduleWindow(bedStems, origin, clockPosition(), true)
-      if (desired.mode === 'focus' && focusReady) {
-        scheduler.scheduleWindow(activeFocus, origin, clockPosition(), true)
-      }
-      scheduler.prune(focusedStems, clockPosition())
-    }).catch(error => console.error(error)).finally(() => {
-      if (schedulingToken === token) schedulingToken = null
+      scheduleAudibleWindow()
+      scheduler.prune(focusCoverage(), clockPosition())
+    }).catch(error => {
+      if (!isCurrent(token)) return
+      scheduleAudibleWindow()
+      scheduler.prune(focusCoverage(), clockPosition())
+      if (preparing) return
+      const message = error instanceof Error ? error.message : String(error)
+      if (lastFailure !== message) console.error(error)
+      lastFailure = message
+    }).finally(() => {
+      if (schedulingWindow === window) schedulingWindow = null
     })
   }
 
@@ -348,14 +389,11 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
       await context.resume()
       if (!isCurrent(token) || !context || playback.getState().status !== 'playing') return
       if (!keepClock) {
-        // Play, resume, or seek: the clock stands still at store.position
-        // until the bed (and any focus stem) is decoded, then everything
-        // starts together at one scheduled instant.
         running = false
         const start = store.position
-        await scheduler.prepare(desired.mode === 'focus' ? desired.stemIds : [], start)
+        await scheduler.prepare(desired.stemIds, start)
         if (!isCurrent(token) || playback.getState().status !== 'playing') return
-        scheduler.stopSources()
+        stopPlaybackSources()
         scheduledStart = context.currentTime + START_LEAD
         origin = originFromStart(start, scheduledStart)
         lastEpoch = playback.getState().epoch
@@ -364,81 +402,60 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
         if (!manifest || !scheduler.hasScheduled(bedStemId, chunkIndexAt(start, manifest))) {
           throw new Error('Unable to schedule the orchestra recording')
         }
+        activeMix = mix.effectiveListeningMode === 'ensemble' || mix.isolated
+          ? mix : audioSelection({ level: 'orchestra' })
+        if (mix.effectiveListeningMode === 'ensemble' && desired.mode === 'focus') {
+          activeFocus = desired.stemIds
+          focusReady = true
+          for (const id of activeFocus) scheduler.setStemGain(id, 1, scheduledStart, 0)
+          scheduler.scheduleWindow(activeFocus, origin, start, true)
+        }
+        applyLayerGains(scheduledStart, 0)
         running = true
         playback.getState().confirmPlayback()
         activity.changed()
         if (!isCurrent(token) || !context) return
       }
 
+      const hadFocus = activeFocus.length > 0
       if (desired.mode === 'focus') {
         preparing = true
-        const prepareAt = clockPosition() + START_LEAD
+        // Cold requests may take longer than a logical chunk. Validate the
+        // actual handoff slot after each await, including the boundary gate.
+        let logical: number
+        do {
+          await scheduler.prepare(focusCoverage(), clockPosition() + START_LEAD)
+          if (!isCurrent(token) || playback.getState().status !== 'playing') return
+          logical = clockPosition() + START_LEAD
+          if (logical >= store.duration) {
+            preparing = false
+            startTicking()
+            return
+          }
+        } while (!scheduler.ready(desired.stemIds, logical))
 
-        const departing = departingStemIds(activeFocus, desired.stemIds)
-        const arriving = arrivingStemIds(activeFocus, desired.stemIds)
-        for (const id of arriving) scheduler.setStemGain(id, 0, context.currentTime, 0.001)
-
-        // During a continuous swap, plan the same stems tick() does so the two
-        // callers don't alternate between plans and cancel each other's loads.
-        const covered = keepClock ? focusCoverage() : desired.stemIds
-        await scheduler.prepare(covered, prepareAt)
-        if (!isCurrent(token) || playback.getState().status !== 'playing') return
-
-        const when = context.currentTime + START_LEAD
-        // Read after the prepare() await: the clock kept running while a
-        // swap's chunk loaded.
-        const logical = clampPlaybackPosition(clockPosition() + START_LEAD, store.duration)
-
-        const focusSwap = activeFocus.length > 0
-        for (const id of departing) scheduler.setStemGain(id, 0, when, BACKGROUND_FADE_SECONDS)
-        for (const id of arriving) {
-          scheduler.setStemGain(id, 1, when, focusSwap ? BACKGROUND_FADE_SECONDS : HANDOFF_SECONDS)
-        }
-        for (const id of desired.stemIds.filter(id => !arriving.includes(id))) {
-          scheduler.setStemGain(id, 1, when)
-        }
-        scheduler.scheduleWindow(desired.stemIds, origin, logical, true)
-        focusReady = true
-        activeFocus = desired.stemIds
-        applyLayerGains(when)
-        afterHandoff(token, () => {
-          scheduler.stopSources(departing)
-          scheduler.prune(desired.stemIds, clockPosition())
-        }, BACKGROUND_FADE_SECONDS)
-        preparing = false
+        commitFocus(logical)
       } else {
-        const leaving = activeFocus
-        const when = context.currentTime + (leaving.length ? START_LEAD : 0)
+        const when = context.currentTime + START_LEAD
+        for (const id of activeFocus) {
+          scheduler.setStemGain(id, 0, when, BACKGROUND_FADE_SECONDS)
+          retiring.set(id, when + BACKGROUND_FADE_SECONDS)
+        }
+        activeFocus = []
         focusReady = false
-        lastEpoch = playback.getState().epoch
-        applyLayerGains(when)
-        // Deselecting back to the orchestra fades the focus bus out over
-        // BACKGROUND_FADE_SECONDS (see applyLayerGains) rather than cutting
-        // it — match the cleanup delay so sources aren't hard-stopped early.
-        // Only the focus stems stop; the bed keeps playing.
-        afterHandoff(token, () => {
-          scheduler.stopSources(leaving)
-          // With no focused stems the scheduler retains only its bounded,
-          // low-priority speculative window.
-          scheduler.prune([], clockPosition())
-          activeFocus = []
-        }, BACKGROUND_FADE_SECONDS)
+        activeMix = mix
+        applyLayerGains(context.currentTime + (hadFocus ? START_LEAD : 0))
         preparing = false
       }
     } catch (error) {
       if (!isCurrent(token)) return
       preparing = false
-      focusReady = keepPriorFocusOnFailure(focusReady, false)
       lastFailure = error instanceof Error ? error.message : String(error)
       console.error(error)
-      if (!focusReady) {
-        fadeTo(orchestraGain, mix.isolated ? 0 : 1, context.currentTime)
-        focusRamp = { from: rampValue(focusRamp, context.currentTime), to: 0, start: context.currentTime, duration: HANDOFF_SECONDS }
-      }
-      // A failed start leaves nothing scheduled; show it as paused rather
-      // than a frozen "playing" clock.
+      // Keep the committed mix and clock on a failed live swap. An initial
+      // start failure leaves playback paused at the requested position.
       if (!running) {
-        scheduler.stopSources()
+        stopPlaybackSources()
         playback.getState().pause()
       }
     }
@@ -463,36 +480,44 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
       playback.getState().setClock(origin + clockNow(), true)
       lastEpoch = state.epoch
       preparing = false
-      scheduler.stopSources()
+      stopPlaybackSources()
+      void reconcile(token)
       return
     }
     const token = nextCommand()
     if (state.epoch !== lastEpoch) {
-      scheduler.stopSources()
+      stopPlaybackSources()
       running = false
     }
     void reconcile(token)
   }
 
-  // A focused rest still ducks the orchestra, even with no active stems.
-  const activePlan = (): PlaybackPlan => focusReady || activeFocus.length > 0
+  // A focused rest still owns the focus bus, even with no active stems.
+  const activePlan = (): PlaybackPlan => focusReady
     ? { mode: 'focus', stemIds: activeFocus }
     : { mode: 'orchestra', stemIds: [] }
 
+  const sameMix = (left: AudioSelection, right: AudioSelection, plan: PlaybackPlan) =>
+    plan.mode === 'orchestra' || (
+      focusDepth(left) === focusDepth(right) && Boolean(left.isolated) === Boolean(right.isolated)
+    )
+
   const applySelection = (next: AudioSelection) => {
     selection = next
-    const wasIsolated = mix.isolated
+    const previousMix = mix
     const previousPlan = desired
     mix = previewSelection ?? selection
     desired = playbackPlan(mix, currentExcerpt, scheduler.manifest()?.stems)
     if (!attached) return
-    if (context && (mix.isolated || wasIsolated)) {
-      const background = targetBackground()
+    if (context && (mix.isolated || previousMix.isolated)) {
+      const background = backgroundGainFor(mix, undefined, focusReady)
       fadeTo(orchestraGain, background, context.currentTime)
       lastBackground = background
     }
-    if (transitionKind(activePlan(), desired) === 'none'
-      && (!preparing || transitionKind(previousPlan, desired) === 'none')) {
+    if (preparing && transitionKind(previousPlan, desired) === 'none' && sameMix(previousMix, mix, desired)) return
+    if (!preparing && !lastFailure && transitionKind(activePlan(), desired) === 'none' && sameMix(activeMix, mix, desired)
+      && (playback.getState().status === 'playing' || transitionKind(previousPlan, desired) === 'none')) {
+      activeMix = mix
       applyContinuousGains()
       return
     }
@@ -631,15 +656,13 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
   }
 
   const releaseAudio = () => {
-    for (const timer of handoffs) clearTimeout(timer)
-    handoffs.clear()
     if (running) playback.getState().setClock(clockPosition(), true)
     playback.getState().pause()
     running = false
     attached = false
     nextCommand()
     stopTicking()
-    schedulingToken = null
+    schedulingWindow = null
     loadGeneration += 1
     loadController?.abort()
     loadController = null
@@ -655,6 +678,8 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     activityProfile = null
     desired = playbackPlan(mix, currentExcerpt)
     activeFocus = []
+    retiring.clear()
+    activeMix = selection
     focusReady = false
     preparing = false
     lastEpoch = -1
@@ -723,7 +748,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
       const time = clockPosition()
       mixLevelsAt(time)
       return {
-        focusMode: focusDepth(mix),
+        focusMode: desired.mode === 'orchestra' ? 'orchestra' : focusDepth(mix),
         preparing,
         focusReady,
         transition: transitionKind(activePlan(), desired),

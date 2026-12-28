@@ -1,5 +1,5 @@
-import { familyIds, familyInstrumentIds, type FamilyId, type OrchestraInstrument } from '../../../domain/orchestra'
-import { leafStemId, type ExcerptDefinition } from '../resources/excerpt'
+import { familyIds, familyInstrumentIds, instrumentCatalog, type FamilyId, type OrchestraInstrument } from '../../../domain/orchestra'
+import { fullOrchestraStemId, leafStemId, type ExcerptDefinition } from '../resources/excerpt'
 import type { AudioSelection } from './audio-selection'
 
 export type PlaybackMode = 'orchestra' | 'focus'
@@ -25,6 +25,43 @@ export function missingFamilyStems(excerpt: ExcerptDefinition): FamilyId[] {
     && familyInstrumentIds(familyId).some(instrument => excerpt.stems[instrument]))
 }
 
+function ensemblePlan(
+  ids: readonly OrchestraInstrument[],
+  excerpt: ExcerptDefinition,
+  playable: (stem: string | undefined) => stem is string,
+): PlaybackPlan {
+  const selected = new Set(ids)
+  const recorded = instrumentCatalog.filter(({ instrument }) => instrumentStemId(excerpt, instrument))
+  const includesPremixOnlyFamilies = familyIds.every(family => !excerpt.familyStems[family]
+    || recorded.some(group => group.familyId === family)
+    || familyInstrumentIds(family).every(id => selected.has(id)))
+  if (recorded.length && recorded.every(({ instrument }) => selected.has(instrument))
+    && includesPremixOnlyFamilies && playable(fullOrchestraStemId(excerpt))) {
+    return { mode: 'orchestra', stemIds: [] }
+  }
+
+  const stems = new Set<string>()
+  const covered = new Set<string>()
+  for (const family of familyIds) {
+    const members = familyInstrumentIds(family)
+    const premix = familyStemId(excerpt, family)
+    const recordedMembers = members.filter(id => instrumentStemId(excerpt, id))
+    const coveredMembers = recordedMembers.length ? recordedMembers : members
+    if (!playable(premix) || !coveredMembers.every(id => selected.has(id))) continue
+    const contributions = recordedMembers.map(id => instrumentStemId(excerpt, id)!)
+    if (covered.has(premix) || contributions.some(id => covered.has(id))) continue
+    stems.add(premix)
+    covered.add(premix)
+    for (const id of contributions) covered.add(id)
+  }
+  for (const { instrument } of instrumentCatalog) {
+    if (!selected.has(instrument)) continue
+    const stem = instrumentStemId(excerpt, instrument)
+    if (playable(stem) && !covered.has(stem)) stems.add(stem)
+  }
+  return { mode: 'focus', stemIds: [...stems].sort() }
+}
+
 // A family or instrument focus is exactly one pre-mixed stem, or none.
 export function playbackPlan(
   selection: AudioSelection,
@@ -34,16 +71,21 @@ export function playbackPlan(
   if (!selection.selectedInstrumentIds.length || selection.effectiveListeningMode === 'normal') {
     return { mode: 'orchestra', stemIds: [] }
   }
+  const allowed = available && new Set(available)
+  const playable = (stemId: string | undefined): stemId is string =>
+    stemId !== undefined && (!allowed || allowed.has(stemId))
+  if (selection.effectiveListeningMode === 'ensemble') {
+    return ensemblePlan(selection.selectedInstrumentIds, excerpt, playable)
+  }
   const stemId = selection.selectedFamilyId
     ? familyStemId(excerpt, selection.selectedFamilyId)
     : instrumentStemId(excerpt, selection.selectedInstrumentIds[0])
-  const playable = stemId !== undefined && (!available || new Set(available).has(stemId))
   // No stem to isolate (the instrument/family never appears in this
   // recording, e.g. trombone in Beethoven 7/ii) is not the same as nothing
   // being highlighted — it's a permanent rest. Stay in focus mode with an
   // empty stem list so the background still ducks to the scope's quiet
   // level instead of jumping back to the full, unducked orchestra.
-  return { mode: 'focus', stemIds: playable ? [stemId] : [] }
+  return { mode: 'focus', stemIds: playable(stemId) ? [stemId] : [] }
 }
 
 // Each family and instrument is one pre-mixed file. Speculation follows the

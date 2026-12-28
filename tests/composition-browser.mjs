@@ -635,18 +635,22 @@ try {
     const partialFamily = await point('flute')
     await drag(partialFamily, 56, 0)
     assert.deepEqual(await selected(), winds)
+    await goTo('/brass/trombone')
+    await until(`${pin}?.disabled && ${pin}.title === 'No audio stem in this recording'`, 'Trombone pin did not disable')
+    await drag(await point('trombone'), 56, 0)
+    assert.deepEqual(await selected(), winds, 'An instrument without a stem cannot be added by drag')
     await goTo('/brass/horn')
     const horn = await point('horn')
     await drag(horn, 56, 0)
     assert.deepEqual(await selected(), [...winds, 'horn'])
-    await goTo('/brass/trumpet')
-    const trumpet = await point('trumpet')
+    await goTo('/strings/violin')
+    const violin = await point('violin')
     await key('c')
-    await drag(trumpet, 56, 0)
+    await drag(violin, 56, 0)
     assert.deepEqual(await selected(), [...winds, 'horn'])
     await key('p')
-    await drag(await point('trumpet'), 56, 0)
-    assert.deepEqual(await selected(), [...winds, 'horn', 'trumpet'])
+    await drag(await point('violin'), 56, 0)
+    assert.deepEqual(await selected(), [...winds, 'horn', 'violin'])
     await key('c')
     await size(390, 844)
     await until(`${panel}?.dataset.orientation === 'portrait'`, 'Portrait Map did not mount')
@@ -656,17 +660,17 @@ try {
     await touch('touchStart', [{ ...cello, id: 1 }])
     await swiping(cello, 0, -55)
     await touch('touchCancel', [])
-    assert.deepEqual(await selected(), [...winds, 'horn', 'trumpet'])
+    assert.deepEqual(await selected(), [...winds, 'horn', 'violin'])
     await touch('touchStart', [{ ...cello, id: 1 }])
     await touch('touchStart', [{ ...cello, id: 1 }, { x: cello.x + 30, y: cello.y, id: 2 }])
     await swiping(cello, 0, -55)
     await touch('touchEnd', [])
-    assert.deepEqual(await selected(), [...winds, 'horn', 'trumpet'])
+    assert.deepEqual(await selected(), [...winds, 'horn', 'violin'])
     await touch('touchStart', [{ ...cello, id: 1 }])
     await swiping(cello, 0, -20)
     await swiping(cello, 0, -56)
     await touch('touchEnd', [])
-    assert.deepEqual(await selected(), [...winds, 'horn', 'trumpet', 'cello'])
+    assert.deepEqual(await selected(), [...winds, 'horn', 'violin', 'cello'])
     assert.equal(await route(), '/strings/cello')
     console.log('Verified Map addition, unchanged navigation/history, tap, cancellation, calibration, mouse and emulated touch.')
     if (!process.argv.includes('--addition-only')) {
@@ -710,12 +714,12 @@ try {
       await verifyPreview('Woodwinds', 'y', 54)
       await touch('touchCancel', [])
       assert.equal(await evaluate(`Boolean(${preview})`), false)
-      assert.deepEqual(await selected(), [...winds, 'horn', 'trumpet', 'cello'])
+      assert.deepEqual(await selected(), [...winds, 'horn', 'violin', 'cello'])
       await touch('touchStart', [{ ...woodwindEntry, id: 1 }])
       await swiping(woodwindEntry, 0, 54)
       await touch('touchEnd', [])
       await until(`!${row('Woodwinds')}`, 'Portrait touch did not remove the consolidated family')
-      assert.deepEqual(await selected(), ['horn', 'trumpet', 'cello'])
+      assert.deepEqual(await selected(), ['horn', 'violin', 'cello'])
       assert.equal(await route(), '/strings/cello')
       await page.send('Emulation.setTouchEmulationEnabled', { enabled: false })
       await size(640, 480)
@@ -725,13 +729,13 @@ try {
       await drag(hornEntry, -12, 0)
       assert.equal(await route(), '/strings/cello', 'An incomplete swipe navigated')
       await drag(hornEntry, -26, 22)
-      assert.deepEqual(await selected(), ['horn', 'trumpet', 'cello'])
+      assert.deepEqual(await selected(), ['horn', 'violin', 'cello'])
       await down(hornEntry)
       await move(hornEntry, throwDistance, 0)
       await move(hornEntry, 0, 0)
       await up(hornEntry)
       assert.equal(await route(), '/strings/cello')
-      assert.deepEqual(await selected(), ['horn', 'trumpet', 'cello'])
+      assert.deepEqual(await selected(), ['horn', 'violin', 'cello'])
       await down(hornEntry)
       await move(hornEntry, throwDistance, 0)
       await until(`${row('Horn')}?.dataset.ensembleRemoving === 'ready'`, 'Landscape removal feedback missing')
@@ -741,7 +745,7 @@ try {
       assert.equal(await evaluate(`${row('Horn')}?.dataset.ensembleRemoving`), undefined)
       assert.equal(await evaluate(`Boolean(${preview})`), false)
       await up(hornEntry)
-      assert.deepEqual(await selected(), ['horn', 'trumpet', 'cello'])
+      assert.deepEqual(await selected(), ['horn', 'violin', 'cello'])
       await size(640, 480)
       await until(`${panel}.dataset.orientation === 'landscape'`, 'Landscape panel did not return')
       hornEntry = await entryPoint('Horn')
@@ -753,13 +757,13 @@ try {
       await until(`!${preview} && getComputedStyle(${row('Horn')}).opacity === '1'`, 'Cancelled preview did not restore the original')
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
       await drag(hornEntry, 42, 0)
-      assert.deepEqual(await selected(), ['horn', 'trumpet', 'cello'], 'An outward drag must not remove an entry')
+      assert.deepEqual(await selected(), ['horn', 'violin', 'cello'], 'An outward drag must not remove an entry')
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
       await down(hornEntry)
       await move(hornEntry, -85, 0)
       await verifyPreview('Horn', 'x', -85)
       await up({ x: hornEntry.x - 85, y: hornEntry.y })
-      assert.deepEqual(await selected(), ['trumpet', 'cello'], 'An inward drag must remove the entry immediately')
+      assert.deepEqual(await selected(), ['violin', 'cello'], 'An inward drag must remove the entry immediately')
       assert.equal(await route(), '/strings/cello')
       const exit = await evaluate(`(() => {
         const overlay = ${preview}
@@ -772,21 +776,21 @@ try {
       assert.equal(exit?.duration, 180)
       assert.equal(exit.sourceRemoved, true)
       assert.deepEqual(exit.frames, [{ transform: 'translateX(-85px)', opacity: '0.65' }, { transform: 'translateX(-85px)', opacity: '0' }])
-      const trumpetEntry = await entryPoint('Trumpet')
-      await down(trumpetEntry)
+      const violinEntry = await entryPoint('Violin')
+      await down(violinEntry)
       assert.equal(await evaluate(`Boolean(${preview})`), false, 'A new gesture must clear the previous exit')
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-      await up(trumpetEntry)
-      await until("location.pathname === '/brass/trumpet'", 'Ordinary panel tap did not navigate')
-      await drag(await entryPoint('Trumpet'), -54, 0)
+      await up(violinEntry)
+      await until("location.pathname === '/strings/violin'", 'Ordinary panel tap did not navigate')
+      await drag(await entryPoint('Violin'), -54, 0)
       const celloEntry = await entryPoint('Cello')
       await drag(celloEntry, -54, 0)
       assert.deepEqual(await selected(), [])
-      assert.equal(await route(), '/brass/trumpet')
-      const scrollingIds = ['violin', 'viola', 'cello', 'flute', 'oboe', 'clarinet', 'horn', 'trumpet', 'trombone', 'harp']
+      assert.equal(await route(), '/strings/violin')
+      const scrollingIds = ['violin', 'viola', 'cello', 'flute', 'oboe', 'clarinet', 'horn', 'timpani']
       await evaluate(`localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify({ version: 2, selectedInstrumentIds: ${JSON.stringify(scrollingIds)} }))`)
       await page.send('Page.reload')
-      await until(`${panel}?.querySelectorAll('li').length === 10`, 'Scrollable panel fixture did not load')
+      await until(`${panel}?.querySelectorAll('li').length === ${scrollingIds.length}`, 'Scrollable panel fixture did not load')
       await page.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 2 })
       const listExpression = `${panel}.querySelector('.atlas-ensemble-list')`
       const scrollbarHidden = () => evaluate(`(() => {
@@ -823,24 +827,24 @@ try {
       await wait(180)
       assert.deepEqual(await selected(), scrollingIds, 'A two-finger scroll must not remove an entry')
       await evaluate(`${listExpression}.scrollLeft = ${listExpression}.scrollWidth`)
-      const harp = await entryPoint('Harp')
+      const timpani = await entryPoint('Timpani')
       const neighbor = () => evaluate(`(() => {
-        const rect = ${row('Trombone')}.getBoundingClientRect()
+        const rect = ${row('Horn')}.getBoundingClientRect()
         return [rect.left, rect.top, ${listExpression}.scrollLeft]
       })()`)
       const beforeDrag = await neighbor()
-      await down(harp)
-      await move(harp, 0, 54)
-      await verifyPreview('Harp', 'y', 54)
+      await down(timpani)
+      await move(timpani, 0, 54)
+      await verifyPreview('Timpani', 'y', 54)
       assert.deepEqual(await neighbor(), beforeDrag, 'Drag presentation must preserve the neighbor and scroll position')
       assert.deepEqual(await selected(), scrollingIds)
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
-      await up({ x: harp.x, y: harp.y + 54 })
-      assert.deepEqual(await selected(), scrollingIds.filter(id => id !== 'harp'))
+      await up({ x: timpani.x, y: timpani.y + 54 })
+      assert.deepEqual(await selected(), scrollingIds.filter(id => id !== 'timpani'))
       await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
-      await until(`!${row('Harp')} && !${preview}`, 'A scrolled entry did not remove cleanly')
-      assert.deepEqual(await selected(), scrollingIds.filter(id => id !== 'harp'))
-      assert.equal(await route(), '/brass/trumpet')
+      await until(`!${row('Timpani')} && !${preview}`, 'A scrolled entry did not remove cleanly')
+      assert.deepEqual(await selected(), scrollingIds.filter(id => id !== 'timpani'))
+      assert.equal(await route(), '/strings/violin')
       const clear = "document.querySelector('[aria-label=\"Remove all pinned groups\"]')"
       const clearPoint = await evaluate(`(() => {
         const rect = ${clear}.getBoundingClientRect()
@@ -850,8 +854,8 @@ try {
       await move(clearPoint, 0, 54)
       assert.equal(await evaluate(`Boolean(${preview})`), false)
       await up({ x: clearPoint.x, y: clearPoint.y + 54 })
-      assert.deepEqual(await selected(), scrollingIds.filter(id => id !== 'harp'))
-      const lastEntry = await entryPoint('Trombone')
+      assert.deepEqual(await selected(), scrollingIds.filter(id => id !== 'timpani'))
+      const lastEntry = await entryPoint('Horn')
       await down(lastEntry)
       await move(lastEntry, 0, 54)
       await until(`Boolean(${preview})`, 'Expected an active removal overlay before Clear')
@@ -859,7 +863,7 @@ try {
       await up({ x: lastEntry.x, y: lastEntry.y + 54 })
       assert.equal(await evaluate(`Boolean(${preview})`), false)
       assert.deepEqual(await selected(), [])
-      assert.equal(await route(), '/brass/trumpet')
+      assert.equal(await route(), '/strings/violin')
       console.log('Verified inward removal, tap, reversal, rotation, and native perpendicular scrolling.')
       await evaluate("localStorage.setItem('orchestra-atlas.personal-ensemble', JSON.stringify({ version: 2, selectedInstrumentIds: [] }))")
       await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/' })
@@ -981,11 +985,11 @@ try {
     if (!process.env.ATLAS_ENSEMBLE_BASELINE) {
       const storage = "localStorage.getItem('orchestra-atlas.personal-ensemble')"
       const labels = "Array.from(document.querySelectorAll('.production-map-ensemble li button'), button => button.textContent.trim())"
-      assert.deepEqual(await evaluate(labels), ['Strings', 'Unpitched percussions', 'Woodwinds'])
+      assert.deepEqual(await evaluate(labels), ['Strings', 'Woodwinds'])
       assert.equal(await evaluate('window.ensembleWrites'), 1)
       const migrated = await evaluate(storage)
       await page.send('Page.reload')
-      await until(`${labels}.length === 3`, 'Reloaded ensemble did not mount')
+      await until(`${labels}.length === 2`, 'Reloaded ensemble did not mount')
       assert.equal(await evaluate(storage), migrated)
       assert.equal(await evaluate('window.ensembleWrites'), 0)
       await page.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false })
@@ -1002,12 +1006,11 @@ try {
       for (const [family, familyLabel, instrumentPath, instrumentLabel, remaining, startsFull] of [
         ['woodwinds', 'Woodwinds', 'flute', 'Flute', ['Oboe', 'Clarinet', 'Bassoon'], true],
         ['strings', 'Strings', 'cello', 'Cello', ['Violin', 'Viola', 'Contrabass'], true],
-        ['brass', 'Brass', 'horn', 'Horn', ['Trumpet', 'Trombone', 'Tuba'], false],
-        ['percussion', 'Percussions', 'timpani', 'Timpani', ['Pitched percussions', 'Unpitched percussions'], false],
+        ['brass', 'Brass', 'horn', 'Horn', ['Trumpet'], false],
       ]) {
         const path = '/' + family
         if (!startsFull) {
-          const label = family === 'percussion' ? 'Complete Percussions selection' : 'Pin Brass'
+          const label = 'Pin Brass'
           await action(path, label, false)
           await clickPin()
         }
@@ -1032,7 +1035,9 @@ try {
       await clickPin()
       const explorer = "document.querySelector('.production-map-caption-slot button[aria-label=\"Explore Timpani\"]')"
       await until(`Boolean(${explorer}) && !${explorer}.closest('[inert]')`, 'Timpani exploration unavailable')
-      await evaluate(`${tutti}.click(); ${explorer}.click()`)
+      await evaluate(`if (${tutti}.getAttribute('aria-checked') === 'false') ${tutti}.click()`)
+      await until(`${tutti}.getAttribute('aria-checked') === 'true'`, 'Tutti did not enable before Inspector entry')
+      await evaluate(`${explorer}.click()`)
       await until("Boolean(document.querySelector('.atlas-miniature-return:not([inert])'))", 'Inspector did not open')
       await until(`(() => {
         const panel = document.querySelector('.production-map-ensemble .atlas-ensemble')
@@ -1050,8 +1055,7 @@ try {
       for (const [path, name] of [
         ['/strings/violin', 'Violin'], ['/strings/viola', 'Viola'], ['/strings/cello', 'Cello'],
         ['/woodwinds/flute', 'Flute'], ['/woodwinds/oboe', 'Oboe'], ['/woodwinds/clarinet', 'Clarinet'],
-        ['/brass/horn', 'Horn'], ['/brass/trumpet', 'Trumpet'], ['/brass/trombone', 'Trombone'],
-        ['/percussion/unpitched-percussion', 'Unpitched percussions'],
+        ['/brass/horn', 'Horn'],
       ]) {
         await action(path, 'Pin ' + name, false)
         await clickPin()
@@ -1066,7 +1070,7 @@ try {
       await until("location.pathname === '/woodwinds/flute'", 'The Flute miniature did not navigate')
       await action('/woodwinds/flute', 'Unpin Flute', true)
       await evaluate('history.back()')
-      await until("location.pathname === '/percussion/unpitched-percussion' && document.querySelector('.production-map-caption-slot [data-caption-pin]')?.getAttribute('aria-pressed') === 'true'", 'Browser history did not restore the pinned instrument')
+      await until("location.pathname === '/brass/horn' && document.querySelector('.production-map-caption-slot [data-caption-pin]')?.getAttribute('aria-pressed') === 'true'", 'Browser history did not restore the pinned instrument')
       const clear = "document.querySelector('[aria-label=\"Remove all pinned groups\"]')"
       const metrics = `(() => {
         const panel = document.querySelector('.production-map-ensemble')
@@ -1138,7 +1142,7 @@ try {
       assert.deepEqual(JSON.parse(await evaluate(storage)).selectedInstrumentIds, [])
       await clickPin()
       await until(`!${clear}.disabled && ${labels}.length === 1`, 'Addition after Clear failed')
-      console.log('Verified four family workflows, migration and reload, Inspector return, and uninterrupted conductor playback.')
+      console.log('Verified playable family workflows, migration and reload, Inspector return, and uninterrupted conductor playback.')
     }
   } else if (landscapeSymmetry) {
     const { writeFile, mkdir } = await import('node:fs/promises')
@@ -3158,13 +3162,53 @@ try {
     await until("window.productionAudio.engine.diagnostics().stems[0] === 'cello'", 'Unlock did not restore focus')
     assert.equal(await evaluate('Boolean(window.bed.stopped)'), false)
 
-    await until("document.querySelector('.production-map-content h1')?.textContent === 'Cello'", 'Cello caption is missing')
-    const pin = "document.querySelector('.production-map-content button[aria-pressed]')"
-    const selectionCount = await evaluate('window.productionAudio.selections')
+    const pin = "document.querySelector('.production-map-content [data-caption-pin]')"
+    const settledPin = name => until(
+      `document.querySelector('.production-map-content h1')?.textContent === '${name}' && ${pin} && !${pin}.closest('[inert]')`,
+      name + ' pin is unavailable',
+    )
+    const mix = (stems, mode) => until(`(() => {
+      const current = window.productionAudio.engine.diagnostics();
+      return current.focusMode === '${mode}' && !current.preparing
+        && JSON.stringify(current.stems) === '${JSON.stringify(stems)}'
+        && ('${mode}' !== 'ensemble' || current.backgroundGain === 0);
+    })()`, 'Listening mix did not settle at ' + stems.join(','))
+    await settledPin('Cello')
     await evaluate(`${pin}.click()`)
-    await until(`Boolean(document.querySelector('.atlas-ensemble [aria-label="Explore Cello"]'))`, 'Pinned Cello did not appear')
+    await mix(['cello'], 'ensemble')
+    const pinnedCount = await evaluate('window.productionAudio.selections')
+    await goTo('/brass/horn')
+    await settledPin('Horn')
+    assert.equal(await evaluate('window.productionAudio.selections'), pinnedCount)
     await evaluate(`${pin}.click()`)
-    assert.equal(await evaluate('window.productionAudio.selections'), selectionCount, 'Pinning changed audio policy')
+    await mix(['cello', 'horn'], 'ensemble')
+    await goTo('/woodwinds/flute')
+    await mix(['cello', 'horn'], 'ensemble')
+    assert.equal(await evaluate('window.productionAudio.selections'), pinnedCount + 1)
+
+    await evaluate(`${tutti}.click()`)
+    await mix([], 'orchestra')
+    const lockedCount = await evaluate('window.productionAudio.selections')
+    await goTo('/strings/cello')
+    await settledPin('Cello')
+    await evaluate(`${pin}.click()`)
+    assert.equal(await evaluate('window.productionAudio.selections'), lockedCount)
+    await evaluate(`${tutti}.click()`)
+    await mix(['horn'], 'ensemble')
+    assert.equal(await state('engine.transportSnapshot().epoch'), lockTransport.epoch)
+    assert.equal(await evaluate('Boolean(window.bed.stopped)'), false)
+
+    await evaluate("document.querySelector('.production-map-content [aria-label^=Explore]').click()")
+    await until("document.activeElement?.classList.contains('atlas-miniature-return')", 'Unpinned Cello Inspector did not settle')
+    await mix(['horn'], 'ensemble')
+    await evaluate("document.querySelector('.atlas-miniature-return').click()")
+    const clear = "document.querySelector('[aria-label=\"Remove all pinned groups\"]')"
+    await until(`!${clear}?.closest('[inert]') && !${clear}?.disabled`, 'Ensemble panel did not return')
+    await evaluate(`${clear}.click()`)
+    await mix(['cello'], 'instrument')
+    assert.equal(await evaluate('location.pathname'), '/strings/cello')
+    assert.equal(await state('engine.transportSnapshot().epoch'), lockTransport.epoch)
+    console.log('Verified personal ensemble pinning, locked membership edits, Inspector continuity, and Clear fallback.')
 
     const range = `${footer}.querySelector('input[type=range]')`
     const seek = value => evaluate(`(() => {

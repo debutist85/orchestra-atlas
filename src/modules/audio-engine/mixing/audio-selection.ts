@@ -1,7 +1,7 @@
 import { highlightedInstrumentIds, type OrchestraInstrument, type FamilyId, type NavigationState } from '../../../domain/orchestra'
 
-export type ListeningMode = 'normal' | 'highlight'
-export type FocusDepth = 'orchestra' | 'family' | 'instrument'
+export type ListeningMode = 'normal' | 'highlight' | 'ensemble'
+export type FocusDepth = 'orchestra' | 'family' | 'instrument' | 'ensemble'
 export type ListeningMix = {
   maxInstrumentBoostDb: number
   instrumentBoostEmphasis: number
@@ -90,6 +90,7 @@ export function linearGainFromDb(db: number) {
 
 export function focusDepth(selection: AudioSelection): FocusDepth {
   if (!selection.selectedInstrumentIds.length || selection.effectiveListeningMode === 'normal') return 'orchestra'
+  if (selection.effectiveListeningMode === 'ensemble') return 'ensemble'
   return selection.selectedFamilyId ? 'family' : 'instrument'
 }
 
@@ -101,6 +102,7 @@ export function backgroundGainFor(
   const resolved = resolvedMix(mix)
   if (selection.isolated && focusDepth(selection) !== 'orchestra') return 0
   if (!focusReady || focusDepth(selection) === 'orchestra') return resolved.orchestraBackgroundGain
+  if (focusDepth(selection) === 'ensemble') return 0
   return focusDepth(selection) === 'instrument'
     ? resolved.instrumentBackgroundGain
     : resolved.familyBackgroundGain

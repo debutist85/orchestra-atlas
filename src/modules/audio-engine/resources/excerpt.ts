@@ -14,8 +14,7 @@ export type ExcerptDefinition = {
   visualActivityUrl?: string
   activityOutput: string
   // One pre-mixed master per instrument and per family. Every family with
-  // instruments here needs its own premix (see missingFamilyStems); focus
-  // never sums instrument stems at runtime.
+  // instruments here needs its own premix for navigation focus (see missingFamilyStems).
   stems: Partial<Record<OrchestraInstrument, string>>
   familyStems: Partial<Record<FamilyId, string>>
 }
@@ -74,4 +73,8 @@ export const currentExcerpt = excerptCatalog[currentExcerptId]
 
 export function excerptById(id: string): ExcerptDefinition | undefined {
   return excerptCatalog[id]
+}
+
+export function hasRecordedStem(id: OrchestraInstrument) {
+  return Boolean(currentExcerpt.stems[id])
 }

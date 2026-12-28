@@ -4,8 +4,8 @@ import type { CaptionCalibrationFrame } from './layout/useCaptionPlacement'
 import type { InspectorLayout } from '../modules/instrument-inspector'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type Ref, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import ProductionMap, { createMapActivitySource, type MapCaptionSlot, type MapExploration, type ProductionMapHandle } from '../modules/orchestra-map'
-import { listeningEngine } from '../modules/audio-engine'
+import ProductionMap, { createEnsembleController, createMapActivitySource, type MapCaptionSlot, type MapExploration, type ProductionMapHandle } from '../modules/orchestra-map'
+import { hasRecordedStem, listeningEngine } from '../modules/audio-engine'
 import { PlaybackControls } from '../components/playback-controls/PlaybackControls'
 import { FullOrchestraLock } from '../components/playback-controls/FullOrchestraLock'
 import { connectListeningEngine } from './listening-policy/listening-policy'
@@ -91,6 +91,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
     setFocusActive(active)
   }, [])
   const map = useRef<ProductionMapHandle>(null)
+  const [ensemble] = useState(() => createEnsembleController(hasRecordedStem))
   const footer = useRef<HTMLElement>(null)
   const startPhase = useSyncExternalStore(listeningEngine.subscribeTransport, introductionPhase)
   const loadStatus = useSyncExternalStore(listeningEngine.subscribeLoad, recordingStatus)
@@ -196,7 +197,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
     let release: (() => void) | undefined
     queueMicrotask(() => {
       if (disconnected) return
-      const stopPolicy = connectListeningEngine(listeningEngine)
+      const stopPolicy = connectListeningEngine(listeningEngine, ensemble)
       const stopActivity = listeningEngine.activity.subscribe(() => map.current?.refreshActivity())
       void listeningEngine.activity.load()
       release = () => {
@@ -209,7 +210,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
       disconnected = true
       release?.()
     }
-  }, [])
+  }, [ensemble])
 
   useEffect(() => {
     const escape = (event: KeyboardEvent) => {
@@ -227,7 +228,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   const style = playbackHeight === undefined ? undefined : { '--atlas-playback-height': `${playbackHeight}px` } as CSSProperties
   return <div ref={shell} className="production-experience" data-anatomy-focus={focusActive || undefined} style={style} data-inspector-caption-outline={showInspectorCaptionOutline || undefined}>
     <ExplorePresentation.Provider value={{ inspector, exclusion, onSelection, onFocusProgress, onViewSettled: notifyViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview, readHotspotDraft }}>
-      <ProductionMap ref={map} registerCalibration={import.meta.env.DEV ? editor?.registerMap : undefined} connectRoute={connectProductionRoute} exploration={mapExploration}
+      <ProductionMap ref={map} ensemble={ensemble} registerCalibration={import.meta.env.DEV ? editor?.registerMap : undefined} connectRoute={connectProductionRoute} exploration={mapExploration}
         onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight}
         tutti={<FullOrchestraLock />} playbackIntroduction={{ phase, play: playFromConductor }} />
     </ExplorePresentation.Provider>

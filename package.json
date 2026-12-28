@@ -10,7 +10,7 @@
     "build": "tsc -b && vite build",
     "build:pre-tinted": "tsc -b && vite build --mode pre-tinted --outDir reports/assets/tinted-illustrations/build",
     "lint": "oxlint",
-    "test": "npm run test:isolation && node --experimental-strip-types tests/ensemble-gestures.mjs && node tests/production-map-ensemble.mjs && node tests/listening-runtime.mjs && node tests/listening-state.mjs",
+    "test": "npm run test:isolation && node --experimental-strip-types tests/ensemble-gestures.mjs && node tests/production-map-ensemble.mjs && node tests/personal-ensemble-listening.mjs && node tests/listening-runtime.mjs && node tests/listening-state.mjs",
     "test:composition": "node tests/atlas-composition.mjs",
     "test:composition:browser": "node tests/composition-browser.mjs",
     "test:map:gpu": "node tests/node-layering-browser.mjs",

@@ -58,6 +58,10 @@ The order puts the headless audio boundary ahead of the live miniature, and Insp
 - **Acceptance.** Navigation layout retains its title, actions and protected fit. In Explore the caption has the same instrument identity, preserves its previous position where space allows, hides pin and keeps information and available performance actions. Description opens on request. Each action has one active control for keyboard and screen-reader users.
 - **Regression.** Caption placement/framing and spatial typography tests, portrait and landscape screenshot checks, long and multiline titles, fallback for unavailable models, collision cases, keyboard focus and Escape in overlays.
 
+## Stage 10A · Personal Ensemble Listening
+
+Brought forward after the persistent Tutti and Clear controls. The shell resolves Tutti, canonical ensemble membership, and Map navigation in that priority order. The existing engine extends focus plans to non-overlapping premixes and instrument stems on one transport. See the [checkpoint](personal-ensemble-listening.md) for catalog coverage, validation, and performance observations.
+
 ## 7 · Make miniature presentation live
 
 - **Scope and reuse.** Build on `exploreLayout`, `setExperienceOverview`, `overviewBounds` and the current static transition. Split `setActive` responsibilities so an inert miniature can draw request-driven musical activity with a smaller render budget. Keep one map canvas, one scene and one activity reader. Recalculate layout on viewport/safe-area changes with explicit coordinate inputs.

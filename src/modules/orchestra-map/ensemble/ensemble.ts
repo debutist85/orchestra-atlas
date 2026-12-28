@@ -36,12 +36,12 @@ function groupFullFamily(ids: readonly OrchestraInstrument[], members: readonly 
   return [...ids.slice(0, first), ...members, ...ids.slice(first).filter(id => !members.includes(id))]
 }
 
-function projectEnsemble(ids: readonly OrchestraInstrument[]) {
-  const memberships = new Map(familyIds.map(family => [family, familyMembership(ids, familyInstrumentIds(family))]))
+function projectEnsemble(ids: readonly OrchestraInstrument[], eligible: ReadonlyMap<FamilyId, readonly OrchestraInstrument[]>) {
+  const memberships = new Map(familyIds.map(family => [family, familyMembership(ids, eligible.get(family)!)]))
   const shown = new Set<FamilyId>()
   const entries: EnsembleSnapshot = Object.freeze(ids.flatMap(instrumentId => {
     const { familyId } = instrumentMetadata(instrumentId)!
-    if (memberships.get(familyId) !== 'full') return [entry({ level: 'instrument', instrumentId, familyId })]
+    if (memberships.get(familyId) !== 'full' || eligible.get(familyId)!.length === 1 && familyInstrumentIds(familyId).length > 1) return [entry({ level: 'instrument', instrumentId, familyId })]
     if (shown.has(familyId)) return []
     shown.add(familyId)
     return [entry({ level: 'family', familyId })]
@@ -75,7 +75,7 @@ function storedInstrument(value: unknown) {
   return typeof value === 'string' ? findRoutedInstrument(value) : undefined
 }
 
-function loadEnsemble() {
+function loadEnsemble(canPinInstrument: (id: OrchestraInstrument) => boolean, eligible: ReadonlyMap<FamilyId, readonly OrchestraInstrument[]>) {
   const ids = new Set<OrchestraInstrument>()
   let migrated = false
   try {
@@ -100,7 +100,7 @@ function loadEnsemble() {
     }
   } catch { /* Missing or unusable storage starts an empty session. */ }
   const ordered = familyIds.reduce<readonly OrchestraInstrument[]>((ordered, family) =>
-    groupFullFamily(ordered, familyInstrumentIds(family)), [...ids])
+    groupFullFamily(ordered, eligible.get(family)!), [...ids].filter(canPinInstrument))
   return { ordered, migrated }
 }
 
@@ -109,23 +109,27 @@ function saveEnsemble(selectedInstrumentIds: readonly OrchestraInstrument[]) {
   catch { /* The in-memory ensemble remains usable when storage is disabled. */ }
 }
 
-export function createEnsembleController() {
-  const { ordered, migrated } = loadEnsemble()
+export function createEnsembleController(canPinInstrument: (id: OrchestraInstrument) => boolean = () => true) {
+  const eligible = new Map(familyIds.map(id => [id, familyInstrumentIds(id).filter(canPinInstrument)]))
+  const { ordered, migrated } = loadEnsemble(canPinInstrument, eligible)
   let selected = Object.freeze(ordered)
-  let projection = projectEnsemble(selected)
+  let projection = projectEnsemble(selected, eligible)
   const listeners = new Set<() => void>()
   if (migrated) saveEnsemble(selected)
 
   const replaceSelection = (ids: readonly OrchestraInstrument[]) => {
     selected = Object.freeze(ids)
-    projection = projectEnsemble(selected)
+    projection = projectEnsemble(selected, eligible)
     saveEnsemble(selected)
     for (const listener of listeners) listener()
   }
 
+  const canPin = (group: GroupReference) => validGroup(group) && (group.level === 'family'
+    ? eligible.get(group.familyId)!.length > 0 : canPinInstrument(group.instrumentId))
+
   const setPinned = (group: GroupReference, pinned: boolean) => {
-    if (!validGroup(group)) return
-    const family = familyInstrumentIds(group.familyId)
+    if (!canPin(group)) return
+    const family = eligible.get(group.familyId)!
     const members = group.level === 'family' ? family : [group.instrumentId]
     const changed = members.filter(id => selected.includes(id) !== pinned)
     if (!changed.length) return
@@ -143,6 +147,7 @@ export function createEnsembleController() {
     getSnapshot: () => projection.entries,
     getSelectedInstrumentIds: () => selected,
     getFamilyMembership,
+    canPin,
     isInstrumentSelected,
     subscribe(listener: () => void) {
       listeners.add(listener)

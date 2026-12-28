@@ -332,12 +332,21 @@ export function createChunkScheduler() {
       const planned = chunkPreloadPlan(
         backgroundStemIds, focusedStems, index, manifest.chunkCount, audibleAt, gateNext, bedStems(),
       )
-      const { criticalPairs, lookaheadPairs, focusPairs, backgroundPairs } = scopedLoadPlan(planned, scope)
-      const pairs = [...focusPairs, ...backgroundPairs]
+      const { criticalPairs, lookaheadPairs, backgroundPairs } = scopedLoadPlan(planned, scope)
+      // Large ensembles can fill the budget with one lookahead slot. Decode
+      // the closest upcoming chunks first rather than loading and evicting
+      // the entire noncritical window.
+      const capacity = backgroundChunkCapacity(0)
+      const lookahead = lookaheadPairs.length <= capacity ? lookaheadPairs : [
+        ...lookaheadPairs.filter(pair => pair.chunk === index + 1),
+        ...lookaheadPairs.filter(pair => pair.chunk > index + 1),
+        ...lookaheadPairs.filter(pair => pair.chunk < index),
+      ].slice(0, capacity)
+      const pairs = [...criticalPairs, ...lookahead, ...backgroundPairs]
       wanted.clear()
       for (const { stemId, chunk } of pairs) wanted.add(bufferKey(stemId, chunk))
       protectedKeys = new Set(criticalPairs.map(({ stemId, chunk }) => bufferKey(stemId, chunk)))
-      preferredKeys = new Set(lookaheadPairs.map(({ stemId, chunk }) => bufferKey(stemId, chunk)))
+      preferredKeys = new Set(lookahead.map(({ stemId, chunk }) => bufferKey(stemId, chunk)))
       cancelObsoleteLoads()
       trimBackgroundCache()
       lastPlannedKey = signature
@@ -347,10 +356,10 @@ export function createChunkScheduler() {
       // the focus window, and before speculation. Queue priority covers
       // whatever does not get a slot immediately.
       const focusReady = Promise.all(criticalPairs.map(({ stemId, chunk }) => loadOne(stemId, chunk, 2)))
-      const lookaheadKey = `${index}|${lookaheadPairs.map(pair => bufferKey(pair.stemId, pair.chunk)).join(',')}`
+      const lookaheadKey = `${index}|${lookahead.map(pair => bufferKey(pair.stemId, pair.chunk)).join(',')}`
       if (lookaheadKey !== lastLookaheadKey) {
         lastLookaheadKey = lookaheadKey
-        void Promise.all(lookaheadPairs.map(({ stemId, chunk }) => loadOne(stemId, chunk, 1)))
+        void Promise.all(lookahead.map(({ stemId, chunk }) => loadOne(stemId, chunk, 1)))
           .catch(error => console.error(error))
       }
       const backgroundKey = `${index}|${backgroundPairs.map(pair => pair.stemId).join(',')}`
@@ -361,6 +370,15 @@ export function createChunkScheduler() {
       }
       await focusReady
       lastReadyKey = satisfied() ? signature : null
+    },
+    ready(stems: readonly string[], time: number) {
+      if (!manifest) return false
+      const index = chunkIndexAt(time, manifest)
+      const next = index + 1
+      const needsNext = next < manifest.chunkCount && nextChunkGatesPlayback(time, manifest)
+      const readyAt = (stemId: string, chunk: number) =>
+        !audibleAt(stemId, chunk) || buffers.has(bufferKey(stemId, chunk))
+      return stems.every(stemId => readyAt(stemId, index) && (!needsNext || readyAt(stemId, next)))
     },
     scheduleChunk(
       stems: readonly string[],
@@ -425,6 +443,7 @@ export function createChunkScheduler() {
         const stemId = key.slice(0, key.lastIndexOf(':'))
         if (allow && !allow.has(stemId)) continue
         try { source.stop() } catch { /* already stopped */ }
+        source.disconnect()
         sources.delete(key)
       }
     },
@@ -464,6 +483,7 @@ export function createChunkScheduler() {
         const chunk = Number(key.slice(split + 1))
         if (scheduledChunkIsExpired(chunk, index)) {
           try { source.stop() } catch { /* already stopped */ }
+          source.disconnect()
           sources.delete(key)
         }
       }
@@ -479,7 +499,8 @@ export function createChunkScheduler() {
         gain.gain.cancelScheduledValues(start)
         gain.gain.setValueAtTime(current, start)
       }
-      gain.gain.linearRampToValueAtTime(value, start + seconds)
+      if (seconds > 0) gain.gain.linearRampToValueAtTime(value, start + seconds)
+      else gain.gain.setValueAtTime(value, start)
     },
     diagnostics() {
       const loaded = new Set<number>()
@@ -494,6 +515,7 @@ export function createChunkScheduler() {
         loadedChunks: [...loaded].sort((a, b) => a - b),
         scheduledChunks: scheduled,
         bufferCount: buffers.size,
+        scheduledSourceCount: sources.size,
         pcmBytes,
         lastFetchMs,
         lastDecodeMs,

@@ -15,7 +15,7 @@ export type InstrumentCaptionView = {
   fitTitle: (nominal: number, measured: number, available: number) => number
   style: CSSProperties
   back: () => void
-  pin: { subscribe: (listener: () => void) => () => void; membership: () => 'none' | 'partial' | 'full'; toggle: () => void }
+  pin: { disabled?: boolean; subscribe: (listener: () => void) => () => void; membership: () => 'none' | 'partial' | 'full'; toggle: () => void }
   explore?: () => void
 }
 
@@ -87,7 +87,8 @@ export function InstrumentCaption({ view, phase = 'map', information, performanc
     </div>
     <div className="map-content-actions">
       <button type="button" className="circular-action" data-caption-pin inert={phase !== 'map'} aria-pressed={pinned}
-        aria-label={pinLabel} title={pinAction} onClick={view.pin.toggle}>
+        disabled={view.pin.disabled} aria-label={view.pin.disabled ? `${title} has no recording to pin` : pinLabel}
+        title={view.pin.disabled ? 'No audio stem in this recording' : pinAction} onClick={view.pin.toggle}>
         <ActionSurface><ActionIcon media="pin" filled={pinned} /></ActionSurface>
       </button>
       <button ref={informationRef} type="button" className="circular-action caption-shifting-action"

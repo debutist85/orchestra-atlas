@@ -80,6 +80,7 @@ export function mountProductionMap({
         if (state) ensembleHost.dataset.ensembleAddition = state
         else delete ensembleHost.dataset.ensembleAddition
       },
+      canPin: ensemble.canPin,
       add: group => ensemble.setPinned(group, true),
       cancelRemoval: removal.cancel,
     })

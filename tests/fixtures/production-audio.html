@@ -6,6 +6,33 @@
 </head>
 <body>
   <div id="root"></div>
+  <script>
+    // Native Web Audio timing with silent buffers, for browsers without the
+    // Chromium fixture injector. Every recording request stays synthetic.
+    if (new URLSearchParams(location.search).has('silent-audio')) {
+      const excerptId = 'beethoven-7th-2nd'
+      const manifest = { version: 1, excerptId, duration: 90, chunkDuration: 15, chunkCount: 6,
+        stems: ['full_orchestra', 'strings', 'brass', 'woodwinds', 'cello', 'horn', 'flute'] }
+      const nativeFetch = window.fetch
+      window.fetch = (input, options) => {
+        const path = new URL(input instanceof Request ? input.url : input, location.href).pathname
+        if (path.endsWith('/stems/chunks/manifest.json')) return Promise.resolve(Response.json(manifest))
+        if (path.includes('/stems/chunks/')) return Promise.resolve(new Response(
+          new Uint8Array(1), { headers: { 'Content-Type': 'audio/mp4' } },
+        ))
+        if (path.includes('/activity/')) return Promise.resolve(Response.json({
+          version: 2, excerptId, duration: 90, sampleInterval: 15, analysisByKey: {},
+          instruments: {}, instrumentsShared: {}, orchestra: [0],
+        }))
+        return nativeFetch(input, options)
+      }
+      window.silentContexts = []
+      window.AudioContext = class extends window.AudioContext {
+        constructor() { super(); window.silentContexts.push(this) }
+        async decodeAudioData() { return this.createBuffer(2, 15 * this.sampleRate, this.sampleRate) }
+      }
+    }
+  </script>
   <script type="module">
     import { createElement, Profiler, StrictMode } from 'react'
     import { createRoot } from 'react-dom/client'

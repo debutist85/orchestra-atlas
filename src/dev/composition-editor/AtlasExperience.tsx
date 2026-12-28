@@ -10,7 +10,7 @@ import { connectNavigationRoute } from '../../app/routing/navigation-route'
 import { useListeningLoadStore } from '../../components/playback-controls/listening-load-store'
 import { FullOrchestraLock } from '../../components/playback-controls/FullOrchestraLock'
 import { PlaybackControls } from '../../components/playback-controls/PlaybackControls'
-import { listeningEngine } from '../../modules/audio-engine'
+import { hasRecordedStem, listeningEngine } from '../../modules/audio-engine'
 import { OrchestraMap } from '../../modules/orchestra-map/legacy'
 import { compositionDefaults, compositionRects, type CompositionFrame, type FocusDiagnostics, type Rect } from '../../modules/orchestra-map/composition/composition'
 import { back, sameNavigation } from '../../modules/orchestra-map/navigation/navigation'
@@ -52,7 +52,7 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
     wasExploring.current = Boolean(experience)
   }, [experience])
   const loadStatus = useListeningLoadStore(state => state.status)
-  const [ensembleController] = useState(createEnsembleController)
+  const [ensembleController] = useState(() => createEnsembleController(hasRecordedStem))
   const ensemble = useSyncExternalStore(ensembleController.subscribe, ensembleController.getSnapshot)
   const [exiting, setExiting] = useState<EnsembleEntry[]>([])
   const [settings, setSettings] = useState(compositionDefaults)
@@ -72,7 +72,7 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
   const pinnedEntry = ensemble.find(entry => sameNavigation(entry.group, navigation))
 
   useLayoutEffect(() => connectNavigationRoute(), [])
-  useEffect(() => connectListeningEngine(listeningEngine), [])
+  useEffect(() => connectListeningEngine(listeningEngine, ensembleController), [ensembleController])
 
   useLayoutEffect(() => {
     const stageElement = stage.current!
@@ -140,6 +140,7 @@ export function AtlasExperience({ drafts = finalizedDefinitions, profile = 'auto
           <div className="atlas-map-layer" ref={map} inert={Boolean(experience)}>
             <OrchestraMap height="100%" active={!experience} onExplore={enterExplore} navigation={navigation} onNavigate={navigateTo} composition={composition}
               artFor={artFor} connectActivity={connectMapActivity} onReady={setReady} pinned={pinned}
+              pinDisabled={navigation.level !== 'orchestra' && !ensembleController.canPin(navigation)}
               onTogglePin={navigation.level !== 'orchestra' ? () => {
                 if (pinnedEntry) setExiting(entries => [...entries, pinnedEntry])
                 else setExiting(entries => entries.filter(entry => !sameNavigation(entry.group, navigation)))

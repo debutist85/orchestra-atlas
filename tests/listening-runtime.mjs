@@ -122,6 +122,128 @@ try {
   assert.equal(timers.size, 0)
   assert.equal(context.closed, true)
 
+  const ensembleStems = ['full_orchestra', 'strings', 'woodwinds', 'brass', 'timpani', 'violin', 'viola', 'cello',
+    'contrabass', 'horn', 'trumpet', 'flute', 'oboe', 'clarinet', 'bassoon']
+  let releaseHorn
+  let cancelledOboe = false
+  let slowOboe = false
+  let missingBassoon = false
+  globalThis.fetch = async (url, options) => {
+    const path = String(url)
+    if (path.endsWith('manifest.json')) return Response.json({ ...manifest, stems: ensembleStems })
+    if (path.endsWith('/horn/000.m4a')) {
+      return new Promise((resolve, reject) => {
+        releaseHorn = async () => resolve(await mockFetch(url))
+        options.signal.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true })
+      })
+    }
+    if (missingBassoon && path.includes('/bassoon/')) return new Response('Unavailable', { status: 404 })
+    if (slowOboe && path.includes('/oboe/')) {
+      return new Promise((_, reject) => options.signal.addEventListener('abort', () => {
+        cancelledOboe = true
+        reject(new DOMException('Aborted', 'AbortError'))
+      }, { once: true }))
+    }
+    return mockFetch(url)
+  }
+  const mixed = createListeningEngine()
+  const selectEnsemble = (...ids) => mixed.applySelection({ selectedInstrumentIds: ids, effectiveListeningMode: 'ensemble' })
+  await mixed.load()
+  const mixedContext = contexts.at(-1)
+  selectEnsemble('cello'); await flush()
+  assert.equal(mixed.transportSnapshot().hasStarted, false)
+  assert.equal(mixed.transportSnapshot().status, 'paused')
+  assert.equal(mixedContext.sources.length, 0)
+  mixed.applySelection({ selectedInstrumentIds: [], effectiveListeningMode: 'normal' })
+  await flush()
+  const sourcesFor = id => mixedContext.sources.filter(source => source.buffer.url.includes('/' + id + '/'))
+  mixed.play(); await flush()
+  mixedContext.currentTime = 3; await wake()
+  const baseline = mixed.diagnostics()
+  const sessionCount = contexts.length
+  const epoch = mixed.transportSnapshot().epoch
+  const originalBed = sourcesFor('full_orchestra')[0]
+  selectEnsemble('cello'); await flush()
+  const originalCello = sourcesFor('cello')[0]
+  assert.ok(originalCello)
+  selectEnsemble('cello', 'horn'); await flush()
+  assert.ok(releaseHorn)
+  assert.equal(mixed.diagnostics().preparing, true)
+  assert.equal(sourcesFor('horn').length, 0)
+  mixedContext.currentTime = 14; await wake()
+  mixedContext.currentTime = 16.4; await wake()
+  assert.ok(sourcesFor('full_orchestra').some(source => source.buffer.url.endsWith('/001.m4a')))
+  assert.ok(sourcesFor('cello').some(source => source.buffer.url.endsWith('/001.m4a')))
+  assert.equal(originalCello.stopped, false)
+  assert.equal(originalBed.stopped, false)
+  await wake()
+  assert.equal(mixed.diagnostics().preparing, false, 'a stale cold chunk does not gate the new window')
+  await releaseHorn(); await flush()
+  const newHorn = sourcesFor('horn')[0]
+  assert.ok(newHorn.buffer.url.endsWith('/001.m4a'))
+  assert.ok(Math.abs(newHorn.starts[0] - 16.48) < .001)
+  assert.ok(Math.abs(newHorn.starts[1] - 1.4) < .001, JSON.stringify(newHorn.starts))
+  assert.equal(mixed.diagnostics().backgroundGain, 0)
+  assert.equal(mixed.diagnostics().soloGain, 1)
+  assert.equal(contexts.length, sessionCount)
+  assert.equal(mixed.transportSnapshot().epoch, epoch)
+
+  slowOboe = true
+  selectEnsemble('cello', 'horn', 'oboe'); await flush()
+  assert.equal(mixed.diagnostics().preparing, true)
+  selectEnsemble('cello'); await wake()
+  assert.equal(cancelledOboe, true)
+  slowOboe = false
+  assert.equal(sourcesFor('oboe').length, 0)
+  assert.equal(newHorn.stopped, false, 'departing stem survives its fade')
+  mixedContext.currentTime += .7; await wake()
+  assert.equal(newHorn.stopped, true)
+  assert.equal(newHorn.disconnected, true)
+  assert.ok(sourcesFor('cello').some(source => !source.stopped))
+  const small = mixed.diagnostics()
+  missingBassoon = true
+  const reportFailure = console.error
+  try {
+    console.error = error => {
+      if (!String(error).includes('/bassoon/')) reportFailure(error)
+    }
+    selectEnsemble('bassoon'); await flush()
+    assert.match(mixed.diagnostics().lastFailure, /bassoon/)
+    assert.equal(mixed.transportSnapshot().status, 'playing')
+    assert.equal(mixed.diagnostics().backgroundGain, 0)
+    assert.ok(sourcesFor('cello').some(source => !source.stopped))
+    assert.equal(sourcesFor('bassoon').length, 0)
+    selectEnsemble('cello'); await flush()
+  } finally { console.error = reportFailure }
+
+  mixed.pause(); await flush()
+  const pausedPosition = mixed.position()
+  selectEnsemble('violin', 'viola', 'cello', 'flute', 'oboe', 'clarinet', 'horn', 'timpani')
+  await flush()
+  assert.equal(mixed.position(), pausedPosition)
+  assert.equal(mixed.transportSnapshot().status, 'paused')
+  assert.ok(mixedContext.sources.every(source => source.stopped))
+  mixed.play(); await flush()
+  assert.equal(mixed.diagnostics().stemCount, 8)
+  const scheduledNow = mixedContext.sources.filter(source => !source.stopped && source.starts[0] < mixedContext.currentTime + 1)
+  assert.equal(scheduledNow.length, 9, 'eight selected stems plus the muted bed')
+  assert.ok(scheduledNow.every(source => source.starts[0] === scheduledNow[0].starts[0]))
+  assert.equal(mixed.diagnostics().backgroundGain, 0)
+  assert.equal(mixed.diagnostics().soloGain, 1)
+  assert.equal(mixed.transportSnapshot().epoch, epoch)
+  const large = mixed.diagnostics()
+  mixed.seek(45); await flush()
+  assert.equal(mixed.transportSnapshot().epoch, epoch + 1)
+  assert.equal(contexts.length, sessionCount)
+  mixed.dispose()
+  assert.ok(mixedContext.sources.every(source => source.stopped))
+  const resourceSummary = ({ scheduledSourceCount, bufferCount, pcmBytes, lateSchedules }) =>
+    ({ scheduledSourceCount, bufferCount, pcmBytes, lateSchedules })
+  console.log('Synthetic ensemble scheduling and resource snapshots:', JSON.stringify({
+    baseline: resourceSummary(baseline), small: resourceSummary(small), large: resourceSummary(large),
+  }))
+  globalThis.fetch = mockFetch
+
   let finishProfile
   globalThis.fetch = async url => String(url).endsWith('.gain.runtime.json')
     ? new Promise(resolve => { finishProfile = resolve }) : mockFetch(url)

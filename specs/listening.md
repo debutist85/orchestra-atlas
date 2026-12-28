@@ -45,13 +45,14 @@ One `AudioContext` is shared.
 
 - **Orchestra:** the full-mix bed is audible; no focus stems are scheduled.
 - **Family / instrument:** the full mix ducks to a quiet bed (−18 dB / −24 dB) and the selection's synchronized pre-mixed stem becomes the dominant solo layer.
-- **Full-orchestra lock:** navigation remains unchanged, but `effectiveAudioSelection()` forces orchestra audio.
+- **Personal ensemble:** canonical instrument membership supplies the focus sources at their recorded relative levels. After the crossfade the orchestra bed is muted.
+- **Tutti:** the full-orchestra lock takes first priority. With Tutti off, populated ensemble membership takes priority over navigation. Clearing the ensemble falls back to the current Map selection.
 
 Solo focus over a ducked bed is the current product behavior. The older additive highlight mix (selected part at full level over a lightly attenuated orchestra) is not implemented.
 
 ### Selection → stems
 
-Navigation is the normal selection input through `connectListeningEngine()`. `playbackPlan()` maps a family to its premix and an instrument to its stem from `excerpt.ts`, filtered by the chunk manifest. A focus is exactly one stem or none; instrument stems are never summed at runtime.
+When the ensemble is empty, `playbackPlan()` preserves the navigation focus mapping from `excerpt.ts`, filtered by the chunk manifest. A navigation focus uses one premix or instrument stem. An ensemble uses the full mix when it covers the excerpt, otherwise it uses complete-family premixes and individual stems for the remaining groups. Shared stem identities are scheduled once. A missing group contributes only where a selected family premix covers it.
 
 | Navigation | Focus stems (Beethoven 7 II) |
 |---|---|
@@ -79,7 +80,7 @@ The full mix stays audible until the requested focus chunk is decoded. Entering 
 
 Returning to orchestra performs the inverse 0.6 s gain transition (bed → 1, focus 1 → 0) without rescheduling the bed. After the fade, only the departing focus stems' sources stop. Scheduled focus sources must remain alive for the entire audible fade. `stopSources()` owns selection cleanup after the handoff; cache pruning may retire only chunks genuinely behind the playhead. Do not use the desired selection alone to stop sources during a transition.
 
-Focus-to-focus changes keep the departing stem audible while the new focus chunk loads, then crossfade departing and arriving stem gains together over 0.6 s. Interrupted fades hold their instantaneous values before a new ramp begins, avoiding jumps during rapid navigation.
+Focus-to-focus changes keep the committed mix audible while arriving chunks load, then fade departing and arriving stems using the same clock. Compatible stems keep their scheduled sources. Rapid changes supersede obsolete preparation, and the handoff verifies readiness at the current position. Departing sources are released after their gain ramps.
 
 ### Intensity-aware gain
 
@@ -89,6 +90,7 @@ Musical intensity comes from `public/audio/{excerpt}/activity/{excerpt}.json` at
 - Family selected intensity is the average of sounding selected instruments; stem count does not increase it.
 - `soloIntensityGain()` maps intensity to makeup gain using emphasis **1** and a **24 dB** ceiling. Intensity 1 gives unity; quieter non-zero values receive progressively more gain; zero returns unity.
 - `focusBoostGain()` blends selected-part and ensemble makeup gains using `soloEnsembleBlend` (**0.5**), reducing the level discontinuity between focus and orchestra while retaining support for quiet selected material.
+- Personal ensemble stems and premixes use unity makeup gain at the shared focus bus. The same master limiter handles peaks from summing and crossfades.
 - `orchestraBoost` and `focusBoost` track their targets with a 0.02 s `setTargetAtTime` constant.
 
 A fast limiter after `master` protects the sum during transitions and boosted passages: threshold −1 dB, knee 0, ratio 20:1, attack 3 ms, release 250 ms.
@@ -99,7 +101,7 @@ Playback-critical work:
 
 - logical chunks are 15 s, as declared by the manifest;
 - the full-mix bed is awaited whenever playback starts and is kept over current+next: the current chunk is awaited, and the next one joins the wait within 2 s of the boundary. It is never speculative, never pruned out, and its non-awaited next chunk shares the 24 MiB budget like the rest of the focus window;
-- the focused preload window is current−1 through current+2 for the focus stem (and, while a swap loads, the departing one);
+- the focused preload window covers current−1 through current+2 for the relevant stems. When noncritical lookahead exceeds the cache budget, the closest upcoming chunks take priority;
 - a chunk whose raw peak is at or below one 16-bit sample is not fetched or decoded. The mask is `chunks` on the activity profile, keyed by chunk stem id. A missing mask, an unknown stem, or a chunk duration that does not match the mask loads the chunk. The visual intensity envelope does not make this decision;
 - focus playback waits for the current audible chunk. The next audible chunk joins that wait when less than 2 s remain in the current chunk. The previous chunk and the chunk two ahead stay in the focus window and load ahead of speculation, without holding up the fade. A silent chunk counts as ready;
 - current and next chunks of the bed and the focus stem are scheduled on the shared AudioContext clock;
@@ -132,7 +134,7 @@ Play, resume, and seek all restart the transport the same way: the clock holds a
 
 ### Failure and races
 
-Only the newest selection or transport command may change audible state. Async work captures a command token before it starts and checks it before scheduling or pruning. Focus load failure preserves the previous valid audible state and restores the orchestra when no focus remains valid.
+Only the newest selection or transport command may change audible state. Async work captures a command token before it starts and checks it before scheduling or pruning. A failed live plan keeps the committed mix and exposes the error in diagnostics. A failed start returns the transport to paused. A group without a configured or available stem is treated as a rest in a valid plan.
 
 Chunk requests use `AbortController`. Cancellation is expected and must not be reported as a playback failure.
 
@@ -141,7 +143,7 @@ Chunk requests use `AbortController`. Cancellation is expected and must not be r
 | Concept | Source |
 |---|---|
 | Musical activity / intensity | activity profile + transport (onset gates for timing, envelopes for strength) |
-| User focus | navigation, overridden only by full-orchestra lock |
+| Effective listening intent | Tutti, then canonical personal ensemble, then navigation |
 | Audible scope | playback plan + transition state |
 | Continuous gain | ensemble and selected intensity |
 | Visual emphasis | map materials / ghosts / rings |

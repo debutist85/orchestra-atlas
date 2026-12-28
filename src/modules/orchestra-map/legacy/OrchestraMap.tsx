@@ -155,13 +155,14 @@ export type OrchestraMapProps = {
   onReady?: (ready: boolean) => void
   artFor?: (state: NavigationState) => ResolvedComposition | undefined
   pinned?: boolean
+  pinDisabled?: boolean
   onTogglePin?: () => void
   onExplore?: () => void
   active?: boolean
 }
 
 export function OrchestraMap({ initialNavigation = rootNavigation, navigation: controlledNavigation, onNavigate,
-  height, debug: initialDebug = false, composition, connectActivity, onReady, artFor, pinned = false, onTogglePin, onExplore, active = true }: Readonly<OrchestraMapProps> = {}) {
+  height, debug: initialDebug = false, composition, connectActivity, onReady, artFor, pinned = false, pinDisabled, onTogglePin, onExplore, active = true }: Readonly<OrchestraMapProps> = {}) {
   const [localNavigation, setLocalNavigation] = useState(initialNavigation)
   const canonicalNavigation = controlledNavigation ?? localNavigation
   const navigateTo = useCallback((state: NavigationState) => {
@@ -199,7 +200,7 @@ export function OrchestraMap({ initialNavigation = rootNavigation, navigation: c
       .find(group => group.instrument === state.instrumentId) : undefined
     const color = instrument?.color ?? orchestraSceneConfig.sections[familySections(state.familyId)[0]].color
     return <InstrumentActions name={contextNameFor(state) ?? ''} color={color} art={art}
-      pinned={isPinned} onToggle={onTogglePin} onExplore={canExplore(state) ? onExplore : undefined}
+      pinned={isPinned} pinDisabled={pinDisabled} onToggle={onTogglePin} onExplore={canExplore(state) ? onExplore : undefined}
       inert={departing || !sameNavigation(navigation, canonicalNavigation)} />
   }
   const sceneConfig = connectActivity ? listeningMapConfig : mapConfig
