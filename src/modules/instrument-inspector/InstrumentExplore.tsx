@@ -1,3 +1,4 @@
+import { modelObservation } from '../../shared/utilities/model-observation'
 import { useAnatomyStore } from './inspector-session'
 import { Component, type CSSProperties, type ReactNode, lazy, Suspense, useId, useState } from 'react'
 
@@ -27,7 +28,14 @@ type Props = {
 }
 
 export function InstrumentExplore({ experience, layout, allowZoom, externalPresentation, onEmptyCanvasClick, onModelError, onModelReady }: Props) {
-  const [InstrumentModel] = useState(() => lazy(() => import('./rendering/InstrumentModel').then(module => ({ default: module.InstrumentModel }))))
+  const [InstrumentModel] = useState(() => lazy(() => {
+    const observe = modelObservation()
+    observe?.('model-module:start')
+    return import('./rendering/InstrumentModel').then(module => {
+      observe?.('model-module:end')
+      return { default: module.InstrumentModel }
+    })
+  }))
   const focused = useAnatomyStore(state => state.selectedPartId !== null)
   const performanceOpen = useAnatomyStore(state => state.performanceOpen)
   // Camera angle shared by the model (writer) and the typography (reader).

@@ -1,0 +1,171 @@
+{
+  "schemaVersion": 1,
+  "platform": "darwin",
+  "architecture": "arm64",
+  "workspace": "reports/3d-optimization",
+  "tools": [
+    {
+      "name": "Blender",
+      "version": "4.5.17 LTS",
+      "executable": "reports/3d-optimization/tools/Blender.app/Contents/MacOS/Blender",
+      "args": [
+        "--version"
+      ],
+      "installation": "Signed Blender DMG, Apple Silicon payload copied into local tools",
+      "source": "https://www.blender.org/releases/4-5/",
+      "native": true,
+      "verifiedCapabilities": [
+        "ARM64 background GLB import",
+        "GUI launch and GLB round trip",
+        "Decimate modifier, UV and bake operators available"
+      ]
+    },
+    {
+      "name": "glTF Transform",
+      "version": "4.5.1",
+      "executable": "scripts/3d-toolchain/node_modules/.bin/gltf-transform",
+      "args": [
+        "--version"
+      ],
+      "installation": "Isolated npm package and lockfile",
+      "source": "https://gltf-transform.dev/cli",
+      "dependencies": [
+        "Node.js",
+        "KTX-Software for Basis encoding"
+      ],
+      "verifiedCapabilities": [
+        "Violin inspect",
+        "Synthetic dedup, prune, weld, resize and WebP",
+        "Synthetic Meshopt, Draco, quantization, ETC1S and UASTC"
+      ]
+    },
+    {
+      "name": "KTX CLI",
+      "version": "4.4.2",
+      "executable": "reports/3d-optimization/tools/ktx-4.4.2/local/bin/ktx",
+      "args": [
+        "--version"
+      ],
+      "installation": "Official Darwin-arm64 pkg extracted locally",
+      "source": "https://github.com/KhronosGroup/KTX-Software/releases/tag/v4.4.2",
+      "dependencies": [
+        "Matching libktx in sibling lib directory"
+      ],
+      "native": true,
+      "verifiedCapabilities": [
+        "Validated five glTF Basis profile payloads",
+        "Verified mip levels and color data descriptors"
+      ]
+    },
+    {
+      "name": "toktx",
+      "version": "4.4.2",
+      "executable": "reports/3d-optimization/tools/ktx-4.4.2/local/bin/toktx",
+      "args": [
+        "--version"
+      ],
+      "installation": "Same KTX-Software release payload",
+      "source": "https://github.com/KhronosGroup/KTX-Software/releases/tag/v4.4.2",
+      "native": true,
+      "verifiedCapabilities": [
+        "ETC1S and UASTC via glTF Transform",
+        "Conformant UASTC RGB linear normal payload"
+      ]
+    },
+    {
+      "name": "gltfpack",
+      "version": "1.3",
+      "executable": "reports/3d-optimization/tools/gltfpack-1.3/gltfpack",
+      "args": [
+        "-v"
+      ],
+      "installation": "Official macOS binary archive",
+      "source": "https://github.com/zeux/meshoptimizer/releases/tag/v1.3",
+      "native": true,
+      "verifiedCapabilities": [
+        "Native GLB Meshopt encoding",
+        "Synthetic grid simplification 512 to 255 triangles"
+      ]
+    },
+    {
+      "name": "uv",
+      "version": "0.14.0",
+      "executable": "reports/3d-optimization/tools/uv-0.14.0/uv",
+      "args": [
+        "--version"
+      ],
+      "installation": "Official aarch64-apple-darwin archive",
+      "source": "https://github.com/astral-sh/uv/releases/tag/0.14.0",
+      "native": true,
+      "verifiedCapabilities": [
+        "Native executable",
+        "Created CPython 3.13 venv and installed pinned wheel"
+      ]
+    },
+    {
+      "name": "uvx",
+      "version": "0.14.0",
+      "executable": "reports/3d-optimization/tools/uv-0.14.0/uvx",
+      "args": [
+        "--version"
+      ],
+      "installation": "Same uv release archive",
+      "source": "https://docs.astral.sh/uv/getting-started/installation/",
+      "native": true,
+      "verifiedCapabilities": [
+        "Native executable and version probe"
+      ]
+    },
+    {
+      "name": "Blender MCP",
+      "version": "2.7.1",
+      "executable": "reports/3d-optimization/tools/blender-mcp/bin/mcp-for-blender",
+      "probe": "reports/3d-optimization/tools/blender-mcp/bin/python",
+      "args": [
+        "-c",
+        "from importlib.metadata import version; print(version('mcp-for-blender'))"
+      ],
+      "installation": "Pinned PyPI wheel in a project-local uv venv; bundled addon from the same release",
+      "source": "https://github.com/ahujasid/mcp-for-blender",
+      "dependencies": [
+        "CPython 3.13",
+        "mcp 1.30.0",
+        "Blender GUI loopback listener"
+      ],
+      "addonSha256": "a23b09eb4b5a91cde4de137cc439ca3a2a4e61b9c51d3a9262e2a892f309cc80",
+      "verifiedCapabilities": [
+        "Actual registered stdio MCP invocation",
+        "Loopback scene inspection and Python execution",
+        "GLB import, export and two-angle previews"
+      ]
+    },
+    {
+      "name": "Khronos glTF Validator",
+      "version": "2.0.0-dev.3.10",
+      "executable": "scripts/3d-toolchain/validate-glb.mjs",
+      "probe": "node",
+      "args": [
+        "-p",
+        "require('./scripts/3d-toolchain/node_modules/gltf-validator/package.json').version"
+      ],
+      "installation": "Official JavaScript package in the isolated npm lockfile",
+      "source": "https://github.com/KhronosGroup/glTF-Validator",
+      "dependencies": [
+        "Node.js"
+      ],
+      "verifiedCapabilities": [
+        "GLB validation with machine-readable reports",
+        "Reference and round trip had zero errors and two existing tangent warnings"
+      ]
+    }
+  ],
+  "host": {
+    "os": "macOS 27.3 (26C62)",
+    "cpu": "Apple M1 Pro",
+    "memoryGiB": 32,
+    "node": "22.23.5",
+    "npm": "10.9.9",
+    "python": "CPython 3.13.18",
+    "three": "0.186.0"
+  }
+}

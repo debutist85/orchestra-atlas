@@ -1,0 +1,9 @@
+{
+  "name": "orchestra-atlas-3d-toolchain",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@gltf-transform/cli": "4.5.1",
+    "gltf-validator": "2.0.0-dev.3.10"
+  }
+}

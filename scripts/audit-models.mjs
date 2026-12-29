@@ -51,15 +51,22 @@ export async function discoverModels(root) {
   }
   const sources = [...new Set([...files, ...manifestFiles.keys()])].sort(ordered).map(file => {
     const group = path.relative(root, file).split(path.sep)[0], entry = manifestFiles.get(file)
+    const stagedPath = path.relative(root, file).split(path.sep).join('/')
     const exactRecords = records.filter(({ record }) => [record.localAssetPath, record.assetPath].filter(Boolean).some(asset => path.resolve(project, 'public', asset) === file))
+    const stagedRuntime = !exactRecords.length && stagedPath.startsWith('3d/')
+    if (stagedRuntime) {
+      exactRecords.push(...records.filter(({ file, record }) => file.includes('/licenses/optimized/') && record.assetPath === stagedPath))
+    }
     const groupRecord = records.find(({ record }) => record.localAssetPath && path.dirname(path.resolve(project, 'public', record.localAssetPath)) === path.dirname(file))
       ?? records.find(({ record }) => path.dirname(path.resolve(project, 'public', record.assetPath)) === path.dirname(file))
-    const id = exactRecords[0]?.record.instrumentId ?? groupRecord?.record.instrumentId ?? instruments.find(instrument => instrument.id === group)?.id ?? null
+    const stagedIdentities = stagedRuntime ? instruments.filter(instrument => instrument.assetPath === stagedPath) : []
+    const id = stagedIdentities[0]?.id ?? exactRecords[0]?.record.instrumentId ?? groupRecord?.record.instrumentId ?? instruments.find(instrument => instrument.id === group)?.id ?? null
     const instrument = instruments.find(instrument => instrument.id === id)
     return {
       localPath: relative(file), group, instrumentId: id, instrumentName: instrument?.name ?? entry?.instrument ?? group,
-      identitySource: exactRecords.length ? 'asset license record/catalogue' : groupRecord ? 'directory relationship; variant provenance unknown' : instrument ? 'catalogue ID matches directory; variant provenance unknown' : 'directory label only; canonical ID unknown',
+      identitySource: exactRecords.length ? 'asset path/license record; verify checksum' : groupRecord ? 'directory relationship; variant provenance unknown' : instrument ? 'catalogue ID matches directory; variant provenance unknown' : 'directory label only; canonical ID unknown',
       selectedApplicationAsset: instrument?.assetPath ?? null,
+      ...(stagedIdentities.length && { runtimeInstrumentIds: stagedIdentities.map(instrument => instrument.id) }),
       sourceUrls: exactRecords.map(({ record }) => publicUri(record.assetUrl)).filter(Boolean).sort(),
       licenseRecords: exactRecords.map(({ file }) => relative(file)).sort(),
       recordedAssetPaths: exactRecords.map(({ record }) => record.assetPath).sort(),
@@ -89,11 +96,22 @@ const rank = (models, value) => models.filter(model => value(model) !== null && 
 export function renderReports(report) {
   const columns = {
     instrument_id: model => model.instrumentId, instrument_name: model => model.instrumentName, model: model => model.localPath,
+    runtime_instrument_ids: model => model.runtimeInstrumentIds?.join(';'),
     status: model => model.status, format: model => model.format, file_bytes: model => model.fileBytes, external_bytes: model => model.externalBytes, total_transfer_bytes: model => model.totalTransferBytes,
+    json_chunk_bytes: model => model.payload?.jsonChunkBytes, bin_chunk_bytes: model => model.payload?.binaryChunkBytes,
+    bin_geometry_bytes: model => model.payload?.geometryBytes, bin_image_bytes: model => model.payload?.imageBytes,
+    other_bin_bytes: model => model.payload?.otherReferencedBytes, shared_bin_bytes: model => model.payload?.sharedCategoryBytes,
+    unattributed_bin_bytes: model => model.payload?.unreferencedBytes, bin_trailing_bytes: model => model.payload?.binTrailingBytes,
     scenes: model => model.geometry?.sceneCount, nodes: model => model.geometry?.nodeCount, meshes: model => model.geometry?.meshCount, primitives: model => model.geometry?.primitiveCount, materials: model => model.geometry?.materialCount,
     unique_triangles: model => model.geometry?.uniqueTriangles, mesh_definition_triangles: model => model.geometry?.meshDefinitionTriangles, default_scene_triangles: model => model.geometry?.defaultSceneTriangles,
     unique_stored_position_vertices: model => model.geometry?.uniqueStoredPositionVertices, indexed_primitives: model => model.geometry?.indexedPrimitiveCount, nonindexed_primitives: model => model.geometry?.nonIndexedPrimitiveCount,
     primitive_draws_estimate: model => model.geometry?.defaultScenePrimitiveDrawsEstimate, images: model => model.textureSummary?.imageCount, textures: model => model.textureSummary?.textureCount,
+    samplers: model => model.textureSummary?.samplerCount,
+    stored_indices: model => model.geometry?.uniqueStoredIndices,
+    default_scene_vertices: model => model.geometry?.scenes[model.geometry.defaultSceneIndex]?.vertices,
+    default_scene_indices: model => model.geometry?.scenes[model.geometry.defaultSceneIndex]?.indices,
+    default_scene_mesh_instances: model => model.geometry?.scenes[model.geometry.defaultSceneIndex]?.meshInstances,
+    parsed_texture_objects: model => model.independentThreeCheck?.scenes[model.geometry.defaultSceneIndex]?.textureObjects,
     decoded_rgba_bytes_estimate: model => model.textureSummary?.decodedRgbaBytesEstimate, gpu_rgba_bytes_estimate: model => model.textureSummary?.gpuRgbaBytesEstimate,
     animations: model => model.geometry?.animationCount, skins: model => model.geometry?.skinCount, morph_primitives: model => model.geometry?.morphPrimitiveCount,
     alpha_blend_materials: model => model.materialsSummary?.alphaBlend, double_sided_materials: model => model.materialsSummary?.doubleSided,
@@ -139,7 +157,7 @@ export function renderReports(report) {
   return { csv, markdown: lines.join('\n') }
 }
 
-export async function auditModels(root, { verifyThree = false } = {}) {
+export async function auditModels(root, { verifyThree = false, verifyAllThree = false } = {}) {
   const { sources, warnings } = await discoverModels(root), models = [], validation = []
   for (const { file, expectedSha256, ...source } of sources) {
     try {
@@ -157,10 +175,10 @@ export async function auditModels(root, { verifyThree = false } = {}) {
       }
     } catch (error) { models.push({ ...source, status: 'failed', error: String(error.message).replaceAll(project + path.sep, ''), warnings: [], format: path.extname(file).slice(1), fileBytes: await stat(file).then(info => info.size).catch(() => null), externalBytes: null, totalTransferBytes: null }) }
   }
-  if (verifyThree) {
+  if (verifyThree || verifyAllThree) {
     const { verifyWithThree } = await import('./lib/gltf-verify.mjs')
     const candidates = models.filter(model => model.status === 'ok' && model.format === 'glb' && !model.externalDependencies.length && !model.compression.geometry.length && !model.compression.textureContainers)
-    const samples = [...new Set([rank(candidates, model => model.fileBytes)[0], rank(candidates, model => model.geometry.defaultSceneTriangles)[0], rank(candidates, model => model.textureSummary.decodedRgbaBytesEstimate)[0]])].filter(Boolean)
+    const samples = verifyAllThree ? candidates : [...new Set([rank(candidates, model => model.fileBytes)[0], rank(candidates, model => model.geometry.defaultSceneTriangles)[0], rank(candidates, model => model.textureSummary.decodedRgbaBytesEstimate)[0]])].filter(Boolean)
     for (const model of samples) {
       try {
         const checked = await verifyWithThree(path.resolve(project, model.localPath))
@@ -170,8 +188,11 @@ export async function auditModels(root, { verifyThree = false } = {}) {
     }
   }
   return redact({
-    schemaVersion: 1, scope: relative(root), warnings, models,
+    schemaVersion: 2, scope: relative(root), warnings, models,
     method: [
+      'GLB BIN byte accounting partitions physical ranges into geometry, image, other referenced and cross-category overlap, with unreferenced gaps and bytes beyond the declared buffer accounted separately. Any zero-filled gaps can include alignment padding or unreferenced data. JSON chunk padding and container headers are included in file totals.',
+      'Three.js checks report scene-space bounds and material texture object identities in addition to triangle counts. Bounds describe pre-Atlas model coordinates; images use a header-only shim. CPU parsing is not a GPU upload or presentation measurement.',
+
       'Container sizes, hashes, dependency/image encoded byte lengths and image dimensions are measured from local files/headers. Transfer bytes here mean the model plus unique external file payloads before HTTP encoding/overhead, not measured network traffic. No remote downloads occur. Remote or missing dependencies produce partial results and unknown total transfer size. Source URLs are catalogue metadata, not live delivery measurements.',
       'Stored vertex count sums unique POSITION accessor IDs once, not primitive/node occurrences. All attributes/accessors are listed per primitive. Distinct accessors aliasing overlapping bytes, renderer expansion, morph/skinned deformation and actual post-transform vertex work are not fully counted by this metric.',
       'Unique geometry is keyed by primitive attributes, indices, mode, morph targets and Draco mapping, excluding material. Scene triangles count node instances separately, with EXT_mesh_gpu_instancing multiplication. Strip/fan counts include possible degenerate triangles. Compressed geometry counts use declared accessor metadata, not decoded topology validation.',
@@ -187,7 +208,7 @@ export async function auditModels(root, { verifyThree = false } = {}) {
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { input: { type: 'string', default: 'public/3d/instrument-pack-staging' }, 'output-dir': { type: 'string', default: 'reports/assets' }, 'verify-three': { type: 'boolean', default: false } } })
+  const { values } = parseArgs({ options: { input: { type: 'string', default: 'public/3d/instrument-pack-staging' }, 'output-dir': { type: 'string', default: 'reports/assets' }, 'verify-three': { type: 'boolean', default: false }, 'verify-all-three': { type: 'boolean', default: false } } })
   const canonicalDestination = async file => {
     try { return await realpath(file) }
     catch (error) { if (error.code !== 'ENOENT') throw error; return path.join(await canonicalDestination(path.dirname(file)), path.basename(file)) }
@@ -195,7 +216,7 @@ async function main() {
   const root = await realpath(path.resolve(values.input)), output = await canonicalDestination(path.resolve(values['output-dir']))
   const rel = path.relative(root, output)
   if (rel === '' || (!rel.startsWith('..' + path.sep) && rel !== '..' && !path.isAbsolute(rel))) throw Error('Reports must be written outside the source asset directory')
-  const report = await auditModels(root, { verifyThree: values['verify-three'] }), rendered = renderReports(report)
+  const report = await auditModels(root, { verifyThree: values['verify-three'], verifyAllThree: values['verify-all-three'] }), rendered = renderReports(report)
   await mkdir(output, { recursive: true })
   await writeFile(path.join(output, 'instrument-models.json'), JSON.stringify(report, null, 2) + '\n')
   await writeFile(path.join(output, 'instrument-models.csv'), rendered.csv)

@@ -1,3 +1,4 @@
+import type { ModelObservation } from './observation'
 import type * as THREE from 'three'
 import type { InspectionStage } from './inspection-stage'
 import { releaseModelResources } from './gpu-resources'
@@ -14,6 +15,7 @@ export function createModelSession(
   stage: InspectionStage,
   instantiate = instantiateModel,
   prepare = prepareModel,
+  observe?: ModelObservation,
 ) {
   let generation = 0
   let disposed = false
@@ -52,14 +54,19 @@ export function createModelSession(
       stage.beginPreparation()
       publish({ status: 'loading' })
       try {
-        const loaded = await instantiate(url)
+        observe?.('resource:request')
+        const loaded = await instantiate(url, observe)
         if (stale()) return undefined
         model = loaded
+        observe?.('attach:start')
         stage.scene.add(loaded)
+        observe?.('attach:end')
+        observe?.('configure:start')
         configure?.(loaded)
+        observe?.('configure:end')
         if (stale()) return undefined
         publish({ status: 'preparing' })
-        if (!await prepare(stage.renderer, loaded, stage.scene, stage.camera, stale) || stale()) return undefined
+        if (!await prepare(stage.renderer, loaded, stage.scene, stage.camera, stale, undefined, observe) || stale()) return undefined
         // Readiness means the first actual model frame, rather than merely
         // the completion of parsing or GPU preparation.
         return await new Promise<THREE.Object3D | undefined>((resolve, reject) => {
@@ -74,16 +81,18 @@ export function createModelSession(
             finishPending = undefined
             unsubscribe()
             unsubscribeError()
+            observe?.('frame:ready')
             publish({ status: 'ready' })
             resolve(loaded)
           })
           finishPending = () => { unsubscribe(); unsubscribeError(); resolve(undefined) }
-          stage.finishPreparation()
+          stage.finishPreparation(observe)
         })
       } catch (error) {
         if (stale()) return undefined
         detach()
         stage.finishPreparation()
+        observe?.('model:error', { message: String(error) })
         publish({ status: 'error', error })
         throw error
       }

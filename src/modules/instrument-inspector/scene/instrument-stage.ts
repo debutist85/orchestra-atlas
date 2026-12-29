@@ -1,3 +1,4 @@
+import type { ModelObservation } from '../../../lib/model-inspector/observation'
 import * as THREE from 'three'
 import { createModelInspector } from '../../../lib/model-inspector'
 import { instrumentExplorerConfig } from '../config'
@@ -8,8 +9,9 @@ export type InstrumentStage = ReturnType<typeof createInstrumentStage>
 
 // Atlas owns its visual treatment; the reusable inspector knows no palette,
 // lighting preset, instrument content, navigation state, or animation library.
-export function createInstrumentStage(host: HTMLElement, { lighting, enableZoom }: { lighting: LightingSettings; enableZoom: boolean }) {
+export function createInstrumentStage(host: HTMLElement, { lighting, enableZoom, observe }: { lighting: LightingSettings; enableZoom: boolean; observe?: ModelObservation }) {
   const stage = createModelInspector(host, {
+    observe,
     autoResize: false,
     autoFit: false,
     fov: instrumentExplorerConfig.camera.fov,
@@ -20,6 +22,7 @@ export function createInstrumentStage(host: HTMLElement, { lighting, enableZoom 
       maxPolarAngle: THREE.MathUtils.degToRad(instrumentExplorerConfig.controls.maxPolarAngleDeg),
     },
     setup(renderer, scene) {
+      observe?.('studio:start')
       const environment = createStudioEnvironment(renderer)
       scene.environment = environment.texture
       applyLighting(renderer, scene, lighting)
@@ -30,6 +33,7 @@ export function createInstrumentStage(host: HTMLElement, { lighting, enableZoom 
       const rim = new THREE.DirectionalLight(0x8ea9d8, 2.2)
       rim.position.set(-4, 1, -3)
       scene.add(rim)
+      observe?.('studio:end')
       return () => environment.dispose()
     },
   })

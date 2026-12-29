@@ -1,3 +1,4 @@
+import { modelObservation } from '../../shared/utilities/model-observation'
 import { navigateTo } from './navigation/navigation-store'
 import { orchestraSceneConfig } from './config'
 import type { Rect } from './composition/composition'
@@ -169,9 +170,13 @@ export function mountProductionMap({
       onEnsembleVisibility(!open)
       if (onCaption) content.inert = true
       const request = ++handoff
+      const observe = open ? modelObservation(true) : undefined
       const onSettled = () => {
         if (onCaption) content.inert = false
-        if (open) exploration?.settled?.()
+        if (open) {
+          observe?.('reveal:settled')
+          exploration?.settled?.()
+        }
         else {
           setExperience(undefined)
           ensembleHost.removeAttribute('data-handoff')
@@ -187,10 +192,17 @@ export function mountProductionMap({
         setExperience({
           selection,
           ready: () => {
-            if (request === handoff && !cancelled) transition.transition(true, instant, onSettled, exploration?.placeCaption)
+            if (request === handoff && !cancelled) {
+              observe?.('public:ready')
+              observe?.('reveal:start')
+              transition.transition(true, instant, onSettled, exploration?.placeCaption)
+            }
           },
           failed: () => {
-            if (request === handoff && !cancelled) transition.showFailure()
+            if (request === handoff && !cancelled) {
+              observe?.('public:error')
+              transition.showFailure()
+            }
           },
         })
       } else {

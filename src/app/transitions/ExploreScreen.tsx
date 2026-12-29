@@ -1,3 +1,4 @@
+import { modelObservation } from '../../shared/utilities/model-observation'
 import './explore-screen.css'
 import { lazy, Suspense, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
 import type { InspectorHandle, InspectorStatus, InstrumentExperience } from '../../modules/instrument-inspector'
@@ -6,8 +7,14 @@ import { useExploreLayoutStore } from '../layout/explore-layout-store'
 import { createInspectorMediaPolicy } from '../listening-policy/demo-playback-coordination'
 import { useExperienceStore } from '../routing/experience-store'
 import { BackArrow } from '../../components/BackArrow'
-const InstrumentInspector = lazy(() => import('../../modules/instrument-inspector')
-  .then(module => ({ default: module.InstrumentInspector })))
+const InstrumentInspector = lazy(() => {
+  const observe = modelObservation()
+  observe?.('inspector-module:start')
+  return import('../../modules/instrument-inspector').then(module => {
+    observe?.('inspector-module:end')
+    return { default: module.InstrumentInspector }
+  })
+})
 
 export default function ExploreScreen({ experience, animated = false, onModelReady, onModelFailure }: {
   experience: InstrumentExperience

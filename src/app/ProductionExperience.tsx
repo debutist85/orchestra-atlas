@@ -1,3 +1,4 @@
+import { modelObservation } from '../shared/utilities/model-observation'
 import { inspectorCompositionFor, type InspectorProfile } from '../modules/instrument-inspector/composition/definitions'
 import type { CaptionPhase } from '../components/instrument-caption/caption-motion'
 import type { CaptionCalibrationFrame } from './layout/useCaptionPlacement'
@@ -44,7 +45,12 @@ export type ExperienceCalibration = {
   readHotspot: (id: OrchestraInstrument, part: string, profile: InspectorProfile) => ReturnType<NonNullable<InspectorLayout['readHotspotDraft']>>
 }
 
-const ExploreScreen = lazy(() => import('./transitions/ExploreScreen'))
+const ExploreScreen = lazy(() => {
+  const observe = modelObservation()
+  observe?.('explore-module:start')
+  const module = import('./transitions/ExploreScreen')
+  return observe ? module.then(result => { observe('explore-module:end'); return result }) : module
+})
 
 const exploration: MapExploration = {
   available: canExplore,

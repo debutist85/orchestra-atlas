@@ -1,3 +1,4 @@
+import { modelObservation } from '../../../shared/utilities/model-observation'
 import { hotspotCompositionFor, type HotspotComposition } from '../composition/hotspot-compositions'
 import { placeHotspotDescription } from '../composition/hotspot-placement'
 import { inspectorFrame, inspectorModelFrame } from '../composition/frame'
@@ -148,10 +149,14 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     // The model's full-orbit envelope from its sampled vertices, shared by
     // the caption layout and the framing so both use the same extent.
     let orbitEnvelope: ReturnType<typeof createOrbitEnvelope> | undefined
+    const observe = modelObservation()
+    observe?.('stage:start')
     const stage = createInstrumentStage(host, {
+      observe,
       lighting: instrumentLighting(instrumentId),
       enableZoom: debug || (allowZoom ?? instrumentExplorerConfig.controls.enableZoom),
     })
+    observe?.('stage:end')
     const { camera, controls, renderer } = stage
     // The opening angle. Framing then fits the distance to the stage and
     // keeps this direction, instead of starting every instrument head-on.
@@ -958,7 +963,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       model = loadedModel
       objectBounds = createObjectBounds(model)
       placeModel(rotation)
-      if (!debug) overview = createInspectorOverview(stage, model, instrumentId, initialCamera)
+      if (!debug) overview = createInspectorOverview(stage, model, instrumentId, initialCamera, observe)
       markers.attach(model)
       syncHotspots()
       resize()
@@ -977,6 +982,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
 
     return () => {
       disposed = true
+      observe?.('stage:dispose')
       unregisterGeometry()
       if (import.meta.env.DEV) session.setHotspotInteraction?.({})
       session.setOverviewReset(undefined)

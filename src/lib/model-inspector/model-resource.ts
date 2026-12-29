@@ -1,3 +1,4 @@
+import type { ModelObservation } from './observation'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
@@ -16,16 +17,23 @@ const resources = new Map<string, ModelResource>()
 // only forgets the entry; instances still on screen keep their own references.
 const MAX_CACHED_MODELS = 2
 
-function resourceFor(url: string) {
+function resourceFor(url: string, observe?: ModelObservation) {
   let resource = resources.get(url)
+  observe?.('resource:lookup', { outcome: resource ? resource.bytes ? 'pending' : 'decoded' : 'miss' })
   if (resource) {
     resources.delete(url)
     resources.set(url, resource)
   } else {
+    observe?.('fetch:start')
     resource = {
       bytes: fetch(url).then(response => {
+        observe?.('fetch:response', { status: response.status })
         if (!response.ok) throw new Error(`Unable to load instrument model: ${response.status}`)
-        return response.arrayBuffer()
+        const body = response.arrayBuffer()
+        return observe ? body.then(bytes => {
+          observe('fetch:body', { bytes: bytes.byteLength })
+          return bytes
+        }) : body
       }),
     }
     resources.set(url, resource)
@@ -42,9 +50,13 @@ function modelPath(url: string) {
   return absolute.slice(0, absolute.lastIndexOf('/') + 1)
 }
 
-function decode(resource: ModelResource, url: string) {
+function decode(resource: ModelResource, url: string, observe?: ModelObservation) {
   resource.scene ??= resource.bytes!.then(bytes => new Promise<THREE.Object3D>((resolve, reject) => {
-    new GLTFLoader().parse(bytes, modelPath(url), gltf => resolve(gltf.scene), reject)
+    observe?.('parse:start')
+    new GLTFLoader().parse(bytes, modelPath(url), gltf => {
+      observe?.('parse:end')
+      resolve(gltf.scene)
+    }, reject)
   })).then(scene => {
     resource.bytes = undefined
     return scene
@@ -55,8 +67,12 @@ function decode(resource: ModelResource, url: string) {
   return resource.scene
 }
 
-export async function instantiateModel(url: string) {
-  return (await decode(resourceFor(url), url)).clone(true)
+export async function instantiateModel(url: string, observe?: ModelObservation) {
+  const scene = await decode(resourceFor(url, observe), url, observe)
+  observe?.('clone:start')
+  const instance = scene.clone(true)
+  observe?.('clone:end')
+  return instance
 }
 
 /** The number of decoded models the cache keeps (least recently used go). */

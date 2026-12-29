@@ -1,7 +1,9 @@
+import type { ModelObservation } from './observation'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 
 export type InspectionStageOptions = {
+  observe?: ModelObservation
   fov?: number
   maxPixelRatio?: number
   controls?: {
@@ -26,7 +28,13 @@ export type InspectionStage = ReturnType<typeof createInspectionStage>
 export function createInspectionStage(host: HTMLElement, options: InspectionStageOptions = {}) {
   const scene = new THREE.Scene()
   const camera = new THREE.PerspectiveCamera(options.fov ?? 35, 1, 0.01, 100)
+  const observe = options.observe
+  observe?.('renderer:start')
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  observe?.('renderer:end', {
+    parallelCompile: renderer.extensions.has('KHR_parallel_shader_compile'),
+    gpuTimerQuery: renderer.extensions.has('EXT_disjoint_timer_query_webgl2'),
+  })
   renderer.outputColorSpace = THREE.SRGBColorSpace
   renderer.domElement.setAttribute('aria-hidden', 'true')
   // OrbitControls owns drag/pinch gestures on this element; without this the
@@ -64,6 +72,7 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
   const settleListeners = new Set<() => void>()
   let disposed = false
   let preparing = true
+  let observeRender: ModelObservation | undefined
   let paused = false
   let frame = 0
   let looping = false
@@ -75,7 +84,10 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
     if (moved || forceRender) {
       forceRender = false
       try {
+        observeRender?.('render:start')
         renderer.render(scene, camera)
+        observeRender?.('render:return')
+        observeRender = undefined
       } catch (error) {
         looping = false
         for (const listener of errorListeners) listener(error)
@@ -150,8 +162,8 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
       camera.updateProjectionMatrix()
       return true
     },
-    beginPreparation() { preparing = true },
-    finishPreparation() { preparing = false; requestRender() },
+    beginPreparation() { preparing = true; observeRender = undefined },
+    finishPreparation(observer?: ModelObservation) { preparing = false; observeRender = observer; requestRender() },
     setPaused(value: boolean) {
       if (paused === value) return
       paused = value

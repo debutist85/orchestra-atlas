@@ -12,7 +12,7 @@ export type ModelInspector = ReturnType<typeof createModelInspector>
 // consumer supplies a sized host and owns accessible controls and captions.
 export function createModelInspector(host: HTMLElement, options: ModelInspectorOptions = {}) {
   const stage = createInspectionStage(host, options)
-  const session = createModelSession(stage)
+  const session = createModelSession(stage, undefined, undefined, options.observe)
   let disposed = false
   const fitSizedModel = () => {
     const model = session.getModel()

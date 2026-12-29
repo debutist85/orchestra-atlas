@@ -1,3 +1,4 @@
+import type { ModelObservation } from './observation'
 import * as THREE from 'three'
 
 // Let the browser paint the loading hint between uploads. One individual
@@ -14,7 +15,9 @@ export async function prepareModel(
   camera: THREE.Camera,
   cancelled: () => boolean,
   yieldFrame = yieldToPaint,
+  observe?: ModelObservation,
 ) {
+  observe?.('textures:discover')
   const textures = new Set<THREE.Texture>()
   model.traverse(object => {
     const material = (object as THREE.Mesh).material
@@ -24,13 +27,26 @@ export async function prepareModel(
       }
     }
   })
+  observe?.('textures:start', { unique: textures.size })
+  let yieldMs = 0, initMs = 0, calls = 0
   for (const texture of textures) {
+    const beforeYield = observe ? performance.now() : 0
     await yieldFrame()
     if (cancelled()) return false
+    const beforeInit = observe ? performance.now() : 0
     renderer.initTexture(texture)
+    if (observe) {
+      initMs += performance.now() - beforeInit
+      yieldMs += beforeInit - beforeYield
+      calls++
+    }
   }
+  observe?.('textures:end', { yieldMs, initMs, calls })
+  const beforeCompileYield = observe ? performance.now() : 0
   await yieldFrame()
   if (cancelled()) return false
+  observe?.('shader:start', { yieldMs: performance.now() - beforeCompileYield })
   await renderer.compileAsync(model, camera, scene)
+  observe?.('shader:end')
   return !cancelled()
 }

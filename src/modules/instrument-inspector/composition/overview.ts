@@ -1,3 +1,4 @@
+import type { ModelObservation } from '../../../lib/model-inspector/observation'
 import { Euler, Matrix4, Quaternion, Vector3, MathUtils, type Object3D } from 'three'
 import type { CameraPreset } from '../content/anatomy-camera'
 import type { InspectorLayout, InspectorOverview } from '../inspector-contract'
@@ -8,7 +9,8 @@ import { inspectorModelFrame } from './frame'
 import { inspectorCompositionFor, type InspectorProfile, type ModelPosition } from './definitions'
 import type { OrchestraInstrument } from '../../../domain/orchestra'
 
-export function createInspectorOverview(stage: InstrumentStage, model: Object3D, id: OrchestraInstrument, initialCamera?: CameraPreset) {
+export function createInspectorOverview(stage: InstrumentStage, model: Object3D, id: OrchestraInstrument, initialCamera?: CameraPreset, observe?: ModelObservation) {
+  observe?.('overview:start')
   const { camera } = stage
   const started = import.meta.env.DEV ? performance.now() : 0
   const basePosition = model.position.clone()
@@ -23,6 +25,7 @@ export function createInspectorOverview(stage: InstrumentStage, model: Object3D,
   const inverse = basis.quaternion.clone().invert()
   const points = overviewVertices(model, new Matrix4().makeRotationFromQuaternion(inverse))
   const preparationMs = import.meta.env.DEV ? performance.now() - started : 0
+  observe?.('overview:end')
   let cameraPoints = points
   let posedPoints: typeof points | undefined
   const delta = new Quaternion()
@@ -49,6 +52,7 @@ export function createInspectorOverview(stage: InstrumentStage, model: Object3D,
     resolve(layout: InspectorLayout, playback: number, safe: InspectorLayout['safeArea'], preserveModelRotation = false) {
       const { width, height } = stage.size()
       if (!width || !height) return
+      observe?.('fit:start')
       const started = import.meta.env.DEV ? performance.now() : 0
       const profile = profileFor(layout)
       const composition = (import.meta.env.DEV ? layout.compositionPreview?.composition : undefined) ?? inspectorCompositionFor(id, profile)
@@ -73,13 +77,17 @@ export function createInspectorOverview(stage: InstrumentStage, model: Object3D,
       const focal = height / (2 * Math.tan(MathUtils.degToRad(camera.fov / 2)))
       const key = JSON.stringify([frame, focal, camera.near, rotation, composition.model.scale])
       const fit = lastFit?.key === key ? lastFit.fit : fitOverview(cameraPoints, frame, focal, camera.near, composition.model.scale)
-      if (!fit) return
+      if (!fit) {
+        observe?.('fit:end', { fitted: false })
+        return
+      }
       lastFit = { key, fit }
       const { placement, bounds, shift } = place(frame, fit, width, height, composition.model.position)
       const result: InspectorOverview = {
         revision: ++revision, profile, composition, frame, bounds, placement, distance: fit.distance,
         playback, width, height, ...(import.meta.env.DEV && { preparationMs, fitMs: performance.now() - started }),
       }
+      observe?.('fit:end', { fitted: true, revision })
       return {
         result, position: direction.clone().multiplyScalar(fit.distance),
         shift,

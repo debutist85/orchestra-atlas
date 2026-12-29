@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 
-import { canExplore } from '../../modules/instrument-inspector/content/explorable-instruments'
+import { beginModelObservation, finishModelObservation } from '../../shared/utilities/model-observation'
+import { canExplore, instrumentExperience } from '../../modules/instrument-inspector/content/explorable-instruments'
 import { useNavigationStore } from '../../modules/orchestra-map/navigation/navigation-store'
 
 export type ExperienceMode = 'map' | 'explore'
@@ -16,15 +17,23 @@ type ExperienceStore = {
   exitExplore: () => void
 }
 
-export const useExperienceStore = create<ExperienceStore>((set) => ({
+export const useExperienceStore = create<ExperienceStore>((set, get) => ({
   experienceMode: 'map',
   exploreSettled: false,
   exploreCaptionReady: false,
   setExploreSettled: settled => set({ exploreSettled: settled }),
   enterExplore: () => {
-    if (!canExplore(useNavigationStore.getState().navigation)) return false
+    const navigation = useNavigationStore.getState().navigation
+    if (!canExplore(navigation)) return false
+    if (typeof window !== 'undefined' && window.__atlasModelObserver && get().experienceMode !== 'explore') {
+      const experience = instrumentExperience(navigation)
+      if (experience) beginModelObservation(experience.instrumentId, experience.modelUrl)
+    }
     set({ experienceMode: 'explore', exploreCaptionReady: false })
     return true
   },
-  exitExplore: () => set({ experienceMode: 'map', exploreSettled: false, exploreCaptionReady: false }),
+  exitExplore: () => {
+    finishModelObservation()
+    set({ experienceMode: 'map', exploreSettled: false, exploreCaptionReady: false })
+  },
 }))

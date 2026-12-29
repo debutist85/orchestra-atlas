@@ -23,7 +23,10 @@ npm run test:audit-models
 triangles, image footprint) with the installed Three.js GLTFLoader and compares
 scene triangle counts. Its Node image shim reads Sharp headers only; no browser,
 GPU draw or full pixel-decoding measurement is implied. Only self-contained,
-uncompressed GLBs are eligible for that check. Twelve original exports also
+uncompressed GLBs are eligible for that check. Use `--verify-all-three` to
+cross-check every eligible GLB and record scene-space bounds and material
+texture object counts. This check uses header-only image loading and runs
+without a renderer. Twelve original exports also
 have independent Blender triangle/byte counts in the manifest.
 
 Optional paths:
@@ -61,3 +64,12 @@ extension stack is unnecessary for metadata-only counting. Installed Node,
 Sharp, Vite (to resolve the actual catalogue) and optional Three.js inspection
 cover this baseline. Full glTF conformance and decoder-backed compressed-geometry
 validation are explicitly outside this tool's current scope.
+
+With runtime objects in a separate staging directory, retain their `3d/…`
+paths beneath that directory. The inventory can then associate the files with
+the runtime catalogue and verify published hashes against public license
+records. See the [runtime asset inventory](../3d-asset-inventory.md) for the
+retrieval evidence and measured payloads. BIN totals partition overlapping
+physical view ranges once. The declared geometry-view sum is separately useful
+for inspecting references and does not represent allocated or transferred
+bytes.

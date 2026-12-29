@@ -67,6 +67,10 @@ function connect(url) {
     })
     socket.addEventListener('open', () => resolve({ socket, send }), { once: true })
     socket.addEventListener('error', reject, { once: true })
+    socket.addEventListener('close', () => {
+      for (const done of pending.values()) done({ error: { message: 'CDP connection closed' } })
+      pending.clear()
+    })
     socket.addEventListener('message', event => {
       const message = JSON.parse(event.data)
       pending.get(message.id)?.(message)
@@ -75,7 +79,10 @@ function connect(url) {
   })
 }
 
-try {
+if (process.argv.includes('--model-performance')) {
+  const { runModelPerformance } = await import('./model-performance-browser.mjs')
+  await runModelPerformance({ connect, wait })
+} else try {
   const endpoint = 'http://127.0.0.1:9224'
   const browserVersion = () => fetch(endpoint + '/json/version').then(response => response.json()).catch(() => null)
   let version = await browserVersion()

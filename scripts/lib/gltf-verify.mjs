@@ -1,3 +1,4 @@
+import { Box3, Vector3 } from 'three'
 import { readFile } from 'node:fs/promises'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import sharp from 'sharp'
@@ -18,13 +19,26 @@ export async function verifyWithThree(file) {
     gltf = await new Promise((resolve, reject) => new GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '', resolve, reject))
     return gltf.scenes.map(scene => {
       let triangles = 0, draws = 0
+      const textures = new Set()
       scene.traverse(object => {
         if (!object.isMesh) return
         const geometry = object.geometry, count = geometry.index?.count ?? geometry.getAttribute('position')?.count
         triangles += count / 3 * (object.isInstancedMesh ? object.count : 1)
         draws += geometry.groups.length || 1
+        for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
+          for (const value of Object.values(material ?? {})) {
+            if (value?.isTexture) textures.add(value)
+          }
+        }
       })
-      return { triangles, primitiveDraws: draws }
+      const box = new Box3().setFromObject(scene, true)
+      return {
+        triangles, primitiveDraws: draws, textureObjects: textures.size,
+        bounds: box.isEmpty() ? null : {
+          min: box.min.toArray(), max: box.max.toArray(),
+          dimensions: box.getSize(new Vector3()).toArray(), center: box.getCenter(new Vector3()).toArray(),
+        },
+      }
     })
   } finally {
     const released = new Set()
