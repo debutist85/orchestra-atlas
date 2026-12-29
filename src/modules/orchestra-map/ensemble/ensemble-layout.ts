@@ -4,6 +4,7 @@ import { navigationPath } from '../navigation/navigation-path'
 import type { EnsembleSnapshot } from './ensemble'
 import { animateFamily, captureSeats, type Seat } from './ensemble-family-motion'
 import { createEnsembleOverlay, ensembleMotion } from './ensemble-overlay'
+import { ensembleViewportInsets } from './ensemble-overflow'
 
 type Axis = 'scrollLeft' | 'scrollTop'
 type LayoutEntry = {
@@ -43,11 +44,11 @@ export function captureEnsembleLayout(list: HTMLUListElement, moving: ReadonlySe
   }
   const extent = horizontal ? viewport.width : viewport.height
   const maximum = Math.max(0, (horizontal ? list.scrollWidth : list.scrollHeight) - extent)
-  return { entries, orientation, axis, offset: list[axis], viewport, horizontal, extent, maximum, host }
+  return { entries, orientation, axis, offset: list[axis], viewport, viewportInsets: ensembleViewportInsets(list), horizontal, extent, maximum, host }
 }
 
-function fadeClearedEntries(before: EnsembleLayout, timeline: gsap.core.Timeline, restores: (() => void)[], previousLayer?: HTMLElement, moving?: ReadonlySet<string>) {
-  const layer = createEnsembleOverlay(before.viewport)
+function fadeClearedEntries(panel: HTMLElement, before: EnsembleLayout, timeline: gsap.core.Timeline, restores: (() => void)[], previousLayer?: HTMLElement, moving?: ReadonlySet<string>) {
+  const layer = createEnsembleOverlay(panel, before)
   for (const [path, { button, rect, svgRect, font, opacity, labelOpacity }] of before.entries) {
     if (button.dataset.ensembleRemoving) continue
     const copy = button.cloneNode(true) as HTMLButtonElement
@@ -93,7 +94,7 @@ export function revealDestination(before: EnsembleLayout, after: EnsembleLayout,
   return Math.max(0, Math.min(maximum, offset + delta))
 }
 
-export function createEnsembleLayoutCoordinator() {
+export function createEnsembleLayoutCoordinator(onSettled: () => void) {
   let stop: (() => void) | undefined
   let moving: { read: () => Seat[]; layer: HTMLElement; paths: ReadonlySet<string> } | undefined
   return {
@@ -110,7 +111,8 @@ export function createEnsembleLayoutCoordinator() {
       outgoing: ReadonlySet<string>, incoming: ReadonlySet<string>, previousMotion: ReadonlyMap<string, Seat>,
       register?: (element: SVGSVGElement) => void | (() => void), previousLayer?: HTMLElement, previousPaths?: ReadonlySet<string>,
     ) {
-      if (!after.host || before.orientation !== after.orientation || list.closest('[inert], [data-hidden], [data-handoff]')) return
+      const panel = list.parentElement
+      if (!panel || !after.host || before.orientation !== after.orientation || list.closest('[inert], [data-hidden], [data-handoff]')) return
       const { axis, offset } = after
       const motion = matchMedia('(prefers-reduced-motion: reduce)')
       if (motion.matches) {
@@ -134,9 +136,10 @@ export function createEnsembleLayoutCoordinator() {
         controller.abort()
         observer.disconnect()
         for (const restore of restores) restore()
+        onSettled()
       }
       stop = finish
-      if (!after.entries.size && before.entries.size) fadeClearedEntries(before, timeline, restores, previousLayer, previousPaths)
+      if (!after.entries.size && before.entries.size) fadeClearedEntries(panel, before, timeline, restores, previousLayer, previousPaths)
       const { moveAt, moveFor, ease } = ensembleMotion
       for (const [path, entry] of after.entries) {
         const previous = before.entries.get(path)
@@ -154,7 +157,7 @@ export function createEnsembleLayoutCoordinator() {
         restores.push(() => gsap.set(button, { clearProps: 'transform' }))
       }
       animateFamily({
-        before, after, outgoing, incoming, destination, timeline, restores, register, previousMotion,
+        panel, before, after, outgoing, incoming, destination, timeline, restores, register, previousMotion,
         currentSeats: (read, layer) => { moving = { read, layer, paths: incoming } },
       })
       let written = offset

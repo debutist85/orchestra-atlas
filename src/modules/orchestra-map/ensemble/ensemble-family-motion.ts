@@ -68,9 +68,9 @@ export function seatTrajectories(from: readonly Seat[], to: readonly Seat[], hor
 type RegisterIllumination = (element: SVGSVGElement) => void | (() => void)
 
 export function animateFamily({
-  before, after, outgoing, incoming, destination, timeline, restores, register, currentSeats, previousMotion,
+  panel, before, after, outgoing, incoming, destination, timeline, restores, register, currentSeats, previousMotion,
 }: {
-  before: EnsembleLayout; after: EnsembleLayout
+  panel: HTMLElement; before: EnsembleLayout; after: EnsembleLayout
   outgoing: ReadonlySet<string>; incoming: ReadonlySet<string>; destination: number
   timeline: gsap.core.Timeline; restores: (() => void)[]
   register?: RegisterIllumination
@@ -89,7 +89,7 @@ export function animateFamily({
       && Math.max(start.y, end.y) + padding >= top && Math.min(start.y, end.y) - padding <= top + height
   })
   if (!trajectories.length) return
-  const layer = createEnsembleOverlay(after.viewport)
+  const layer = createEnsembleOverlay(panel, after)
   layer.dataset.ensembleFamilyMotion = ''
   const plane = svg('svg')
   plane.classList.add('atlas-ensemble-miniature', 'atlas-ensemble-motion-plane')

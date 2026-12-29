@@ -49,8 +49,9 @@
 }
 .atlas-ensemble-list svg, .atlas-ensemble-drag-preview svg { width: 100%; height: clamp(2.4rem, 7cqh, 5rem); }
 .atlas-ensemble-miniature { overflow: visible; pointer-events: none; }
-.atlas-ensemble.atlas-ensemble-layout-overlay {
-  position: fixed;
+.atlas-ensemble-layout-overlay {
+  position: absolute;
+  pointer-events: none;
   z-index: 20;
   padding: 0;
   overflow: hidden;
@@ -154,4 +155,52 @@
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.atlas-ensemble-overflow {
+  --ensemble-edge-extent: 40px;
+  --ensemble-edge-shade: rgb(0 0 0 / 85%);
+  --ensemble-edge-duration: 150ms;
+  position: absolute;
+  z-index: 21;
+  overflow: hidden;
+  pointer-events: none;
+}
+.atlas-ensemble-overflow::before,
+.atlas-ensemble-overflow::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  height: var(--ensemble-edge-extent);
+  opacity: 0;
+  transition: opacity var(--ensemble-edge-duration) linear;
+}
+.atlas-ensemble-overflow::before {
+  top: 0;
+  background: linear-gradient(to top, transparent, var(--ensemble-edge-shade));
+}
+.atlas-ensemble-overflow::after {
+  bottom: 0;
+  background: linear-gradient(to bottom, transparent, var(--ensemble-edge-shade));
+}
+.atlas-ensemble-overflow[data-horizontal]::before,
+.atlas-ensemble-overflow[data-horizontal]::after {
+  inset: 0 auto;
+  width: var(--ensemble-edge-extent);
+  height: auto;
+}
+.atlas-ensemble-overflow[data-horizontal]::before {
+  left: 0;
+  background: linear-gradient(to left, transparent, var(--ensemble-edge-shade));
+}
+.atlas-ensemble-overflow[data-horizontal]::after {
+  right: 0;
+  background: linear-gradient(to right, transparent, var(--ensemble-edge-shade));
+}
+.atlas-ensemble-overflow[data-leading-overflow]::before,
+.atlas-ensemble-overflow[data-trailing-overflow]::after { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .atlas-ensemble-overflow::before,
+  .atlas-ensemble-overflow::after { transition: none; }
 }

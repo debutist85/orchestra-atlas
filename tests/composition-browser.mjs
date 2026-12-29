@@ -46,6 +46,7 @@ const adaptiveFramingEditor = process.argv.includes('--adaptive-framing-editor')
 const hoverCorona = process.argv.includes('--hover-corona')
 const illumination = process.argv.includes('--musical-illumination')
 const musicalBloom = process.argv.includes('--musical-bloom')
+const ensembleOverflow = process.argv.includes('--ensemble-overflow')
 const ensembleSpatial = process.argv.includes('--ensemble-spatial')
 const ensembleReveal = process.argv.includes('--ensemble-reveal')
 const ensembleIllumination = process.argv.includes('--ensemble-illumination')
@@ -91,7 +92,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = hoverCorona || illumination || musicalBloom || ensembleIllumination || ensembleSpatial || ensembleReveal || ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = hoverCorona || illumination || musicalBloom || ensembleIllumination || ensembleOverflow || ensembleSpatial || ensembleReveal || ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -622,6 +623,72 @@ try {
       console.log('Verified manual bloom and hover controls in the dev Orb study.')
     }
     console.log(JSON.stringify({ captures, settled }))
+  } else if (ensembleOverflow) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false })
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-map.html' })
+    await until('Boolean(window.mapFixture)', 'Overflow fixture did not mount')
+    await evaluate(`(async () => {
+      const { createEnsembleController } = await import('/src/modules/orchestra-map/index.ts')
+      const { instrumentMetadata } = await import('/src/domain/orchestra.ts')
+      localStorage.removeItem('orchestra-atlas.personal-ensemble')
+      const ensemble = createEnsembleController()
+      window.overflowEnsemble = ensemble
+      window.overflowPin = id => ensemble.setPinned({ level: 'instrument', instrumentId: id,
+        familyId: instrumentMetadata(id).familyId }, true)
+      mapFixture.renderEnsemble(ensemble)
+    })()`)
+    const list = "document.querySelector('.atlas-ensemble-list')"
+    const overlay = "document.querySelector('.atlas-ensemble-overflow')"
+    const flags = (leading, trailing) =>
+      `Boolean(${overlay}) && ${overlay}.hasAttribute('data-leading-overflow') === ${leading}
+        && ${overlay}.hasAttribute('data-trailing-overflow') === ${trailing}`
+    const output = process.env.ATLAS_ENSEMBLE_OVERFLOW_CAPTURE
+    for (const [orientation, axis, scroll, client] of [
+      ['landscape', 'scrollTop', 'scrollHeight', 'clientHeight'],
+      ['portrait', 'scrollLeft', 'scrollWidth', 'clientWidth'],
+    ]) {
+      await evaluate(`(() => {
+        overflowEnsemble.clear()
+        const map = document.querySelector('#map')
+        map.dataset.orientation = '${orientation}'
+        Object.assign(map.style, { width: '340px', height: '255px' })
+      })()`)
+      await until(`${list}?.children.length === 0 && ${flags(false, false)}`, 'Empty list displayed an indicator')
+      await evaluate("overflowPin('cello')")
+      await until(`${list}.children.length === 1 && ${flags(false, false)}`, 'A fitting list displayed an indicator')
+      await evaluate("for (const id of ['flute','violin','horn','oboe','trumpet','viola','timpani','clarinet']) overflowPin(id)")
+      await until(`${list}.children.length === 9 && ${list}.${axis} > 1
+        && ${overlay}.hasAttribute('data-leading-overflow')
+        && ${overlay}.hasAttribute('data-trailing-overflow') === (${list}.${scroll} - ${list}.${client} - ${list}.${axis} > 1)`,
+      'Automatic reveal did not update overflow')
+      for (const [fraction, leading, trailing, position] of [
+        [0, false, true, 'beginning'], [.5, true, true, 'middle'], [1, true, false, 'end'],
+      ]) {
+        await evaluate(`${list}.${axis} = (${list}.${scroll} - ${list}.${client}) * ${fraction}`)
+        await until(flags(leading, trailing), `Wrong ${orientation} ${position} overflow state`)
+        assert.equal(await evaluate(`(() => {
+          const edges = ${overlay}
+          const a = edges.getBoundingClientRect(), b = ${list}.getBoundingClientRect()
+          const controls = document.querySelector('.atlas-ensemble-controls').getBoundingClientRect()
+          const horizontal = '${orientation}' === 'portrait'
+          const overlapsControls = horizontal ? a.left < controls.right : a.top < controls.bottom
+          return edges.inert && edges.getAttribute('aria-hidden') === 'true' &&
+            getComputedStyle(edges).pointerEvents === 'none' && !overlapsControls &&
+            getComputedStyle(edges, '::before').opacity === '${Number(leading)}' &&
+            getComputedStyle(edges, '::after').opacity === '${Number(trailing)}' &&
+            ['left', 'top', 'width', 'height'].every(key => Math.abs(a[key] - b[key]) <= 1)
+        })()`), true, 'Indicators must match only the stationary entries viewport')
+        if (output) {
+          const { mkdir, writeFile } = await import('node:fs/promises')
+          await mkdir(output, { recursive: true })
+          const shot = await page.send('Page.captureScreenshot', { format: 'png' })
+          await writeFile(join(output, orientation + '-' + position + '.png'), Buffer.from(shot.result.data, 'base64'))
+        }
+      }
+    }
+    await evaluate('overflowEnsemble.clear()')
+    await until(`${list}.children.length === 0 && ${flags(false, false)}`, 'Clear left overflow indicators')
+    console.log('Verified empty, fitting, automatic reveal, all scroll edges, viewport bounds, controls and orientation.')
   } else if (ensembleSpatial) {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 480, deviceScaleFactor: 1, mobile: false })
     await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-map.html' })
@@ -654,6 +721,9 @@ try {
     const inspect = (orientation, incoming) => evaluate(`(() => {
       const layer = ${active}, button = ${path(incoming)}, list = ${list}
       const clip = layer.getBoundingClientRect(), viewport = list.getBoundingClientRect()
+      const edges = layer.parentElement.querySelector('.atlas-ensemble-overflow')
+      if (!edges || Number(getComputedStyle(edges).zIndex) <= Number(getComputedStyle(layer).zIndex))
+        throw Error('Overflow indicators must layer above the family transformation')
       const seats = [...layer.querySelectorAll('[data-moving-seat]')]
       if (!layer.inert || layer.getAttribute('aria-hidden') !== 'true' || getComputedStyle(layer).overflow !== 'hidden')
         throw Error('Transformation layer is interactive or unclipped')

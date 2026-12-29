@@ -3,6 +3,7 @@ import type { OrchestraInstrument } from '../../../domain/orchestra'
 import { navigationPath } from '../navigation/navigation-path'
 import type { EnsembleSnapshot } from './ensemble'
 import { familyChanges } from './ensemble-family-motion'
+import { observeEnsembleOverflow } from './ensemble-overflow'
 import { captureEnsembleLayout, createEnsembleLayoutCoordinator, revealDestination, type EnsembleLayout as Layout } from './ensemble-layout'
 
 type Props = {
@@ -19,7 +20,13 @@ type Snapshot = ReturnType<ReturnType<typeof createEnsembleLayoutCoordinator>['i
 
 export class EnsembleLayout extends Component<Props, Record<string, never>, Snapshot | null> {
   private readonly list = createRef<HTMLUListElement>()
-  private readonly coordinator = createEnsembleLayoutCoordinator()
+  private readonly edges = createRef<HTMLDivElement>()
+  private readonly coordinator = createEnsembleLayoutCoordinator(() => this.overflow?.refresh())
+  private overflow?: ReturnType<typeof observeEnsembleOverflow>
+
+  componentDidMount() {
+    this.overflow = observeEnsembleOverflow(this.list.current!, this.edges.current!)
+  }
 
   getSnapshotBeforeUpdate(previous: Props) {
     const list = this.list.current
@@ -40,11 +47,19 @@ export class EnsembleLayout extends Component<Props, Record<string, never>, Snap
     const after = captureEnsembleLayout(list, before.entries.size && !matchMedia('(prefers-reduced-motion: reduce)').matches ? incoming : new Set())
     const destination = members.length ? revealDestination(before, after, entries, previous.members, members) : 0
     this.coordinator.play(list, before, after, destination, outgoing, incoming, previousMotion, attachMiniature, previousLayer, previousPaths)
+    this.overflow?.refresh()
   }
 
-  componentWillUnmount() { this.coordinator.settle() }
+  componentWillUnmount() {
+    this.overflow?.dispose()
+    this.overflow = undefined
+    this.coordinator.settle()
+  }
 
   render() {
-    return <ul ref={this.list} className="atlas-ensemble-list">{this.props.children}</ul>
+    return <>
+      <ul ref={this.list} className="atlas-ensemble-list">{this.props.children}</ul>
+      <div ref={this.edges} className="atlas-ensemble-overflow" aria-hidden="true" inert />
+    </>
   }
 }

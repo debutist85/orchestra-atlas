@@ -43,6 +43,7 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 | [Directional Ensemble gestures](ensemble-gestures.md) | Input ownership, thresholds, manual testing and validation |
 | [Compact Personal Ensemble](compact-personal-ensemble.md) | Landscape sizing, canonical membership, migration and verification |
 | [Stage 6.6D · Ensemble spatial transformations](ensemble-spatial-transformations.md) | Layout and reveal, family seat motion, live illumination, and browser validation |
+| [Stage 6.6D.4 · Ensemble scroll overflow](ensemble-scroll-overflow.md) | Edge fades, viewport layering, and browser comparisons |
 | [Stage 10A · Personal ensemble listening](personal-ensemble-listening.md) | Listening priority, source coverage, transition behavior, and validation |
 | [Stage 10B.1 · Musical bloom](musical-bloom.md) | Rendering audit, hover separation, screenshots, and verification |
 | [Stage 10B.1 · Illumination refinement](musical-illumination.md) | Legacy hover comparison, measured input dynamics, and calibration |
