@@ -60,3 +60,9 @@
   padding-bottom: var(--atlas-safe-bottom);
 }
 .atlas-transport-status { color: var(--color-ivory); font-size: 0.8rem; }
+
+.playback-width { width: min(100%, 29rem); }
+
+@container atlas-canvas (max-width: 600px) {
+  .playback-width { width: 100%; }
+}

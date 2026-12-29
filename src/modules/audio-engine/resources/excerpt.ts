@@ -1,9 +1,20 @@
 import type { OrchestraInstrument, FamilyId } from '../../../domain/orchestra'
 import { mediaUrl } from '../../../shared/utilities/media-url'
 
+export type RecordingMetadata = {
+  composer: string
+  workTitle: string
+  key?: string
+  catalogueNumber?: string
+  movementNumber?: number
+  movementTitle?: string
+  displayTitle: string
+}
+
 export type ExcerptDefinition = {
   id: string
   title: string
+  metadata: RecordingMetadata
   stemDirectory: string
   opusDirectory?: string
   chunkDirectory?: string
@@ -37,6 +48,15 @@ export const excerptCatalog: Record<string, ExcerptDefinition> = {
   'beethoven-7th-2nd': {
     id: 'beethoven-7th-2nd',
     title: 'Beethoven 7 II',
+    metadata: {
+      composer: 'Ludwig van Beethoven',
+      workTitle: 'Symphony No. 7',
+      key: 'A major',
+      catalogueNumber: 'Op. 92',
+      movementNumber: 2,
+      movementTitle: 'Allegretto',
+      displayTitle: 'Ludwig van Beethoven · Symphony No. 7 in A major, Op. 92 · II. Allegretto',
+    },
     stemDirectory: import.meta.env?.PROD ? '' : 'public/audio/beethoven-7th-2nd/stems/raw',
     opusDirectory: import.meta.env?.PROD ? undefined : 'public/audio/beethoven-7th-2nd/stems/opus',
     chunkDirectory: 'public/audio/beethoven-7th-2nd/stems/chunks',

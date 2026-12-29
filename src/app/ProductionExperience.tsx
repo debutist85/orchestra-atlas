@@ -5,8 +5,9 @@ import type { InspectorLayout } from '../modules/instrument-inspector'
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type Ref, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import ProductionMap, { createEnsembleController, createMapActivitySource, type MapCaptionSlot, type MapExploration, type ProductionMapHandle } from '../modules/orchestra-map'
-import { hasRecordedStem, listeningEngine } from '../modules/audio-engine'
+import { currentExcerpt, hasRecordedStem, listeningEngine } from '../modules/audio-engine'
 import { PlaybackControls } from '../components/playback-controls/PlaybackControls'
+import { RecordingCaption } from '../components/playback-controls/RecordingCaption'
 import { FullOrchestraLock } from '../components/playback-controls/FullOrchestraLock'
 import { connectListeningEngine } from './listening-policy/listening-policy'
 import { connectProductionRoute } from './routing/navigation-route'
@@ -66,11 +67,21 @@ function introductionPhase() {
 
 const recordingStatus = () => listeningEngine.loadSnapshot().status
 
-function ProductionTransport({ footer, revealed, status }: { footer: Ref<HTMLElement>; revealed: boolean; status: ReturnType<typeof recordingStatus> }) {
+function ProductionTransport({ footer, revealed, status, displayTitle }: {
+  footer: Ref<HTMLElement>
+  revealed: boolean
+  status: ReturnType<typeof recordingStatus>
+  displayTitle: string
+}) {
   return <footer ref={footer} className="atlas-transport" aria-label="Recording playback"
     data-intro-hidden={!revealed || undefined} inert={!revealed} aria-hidden={!revealed || undefined}>
-    {status === 'loading' && <p className="atlas-transport-status" role="status">Loading recording</p>}
-    <PlaybackControls engine={listeningEngine} onRetry={listeningEngine.retryLoad} />
+    <div className="atlas-transport-layout playback-width">
+      <RecordingCaption title={displayTitle} />
+      <div className="atlas-transport-row">
+        {status === 'loading' && <p className="atlas-transport-status" role="status">Loading recording</p>}
+        <PlaybackControls engine={listeningEngine} onRetry={listeningEngine.retryLoad} />
+      </div>
+    </div>
   </footer>
 }
 
@@ -253,6 +264,6 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
         setPreviewPhase('explore')
       }}>Handoff</button>
     </nav>}
-    <ProductionTransport footer={footer} revealed={phase === 'complete'} status={loadStatus} />
+    <ProductionTransport footer={footer} revealed={phase === 'complete'} status={loadStatus} displayTitle={currentExcerpt.metadata.displayTitle} />
   </div>
 }

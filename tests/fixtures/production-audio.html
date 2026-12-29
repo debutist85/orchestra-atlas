@@ -56,6 +56,7 @@
     import { createElement, Profiler, StrictMode } from 'react'
     import { createRoot } from 'react-dom/client'
     import { App } from '/src/app/App.tsx'
+    import { RecordingCaption } from '/src/components/playback-controls/RecordingCaption.tsx'
     import { listeningEngine } from '/src/modules/audio-engine/index.ts'
 
     const read = listeningEngine.activity.read
@@ -74,6 +75,14 @@
     fixture.read = read
     const root = createRoot(document.querySelector('#root'))
     fixture.unmount = () => root.unmount()
+    fixture.mountCaption = title => {
+      const host = document.createElement('div')
+      host.style.cssText = 'position:fixed;left:-10000px;width:700px'
+      document.body.append(host)
+      const preview = createRoot(host)
+      preview.render(createElement(RecordingCaption, { title }))
+      return () => { preview.unmount(); host.remove() }
+    }
     root.render(createElement(StrictMode, {}, createElement(Profiler, {
       id: 'production', onRender: () => { fixture.commits++ },
     }, createElement(App))))

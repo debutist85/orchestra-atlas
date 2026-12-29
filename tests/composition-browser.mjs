@@ -3612,7 +3612,7 @@ try {
     await evaluate('productionAudio.unmount()')
     console.log('Passed audible SVG illumination, geometry, family independence, both orientations, cloned gradients, membership, pause, seek, resume and completion.')
   } else if (stageFourAudio) {
-    const output = process.env.ATLAS_AUDIBLE_CAPTURE ?? process.env.ATLAS_CONDUCTOR_CAPTURE
+    const output = process.env.ATLAS_RECORDING_CAPTION_CAPTURE ?? process.env.ATLAS_AUDIBLE_CAPTURE ?? process.env.ATLAS_CONDUCTOR_CAPTURE
     const captureIntro = async name => {
       if (!output) return
       const { mkdir, writeFile } = await import('node:fs/promises')
@@ -3639,6 +3639,8 @@ try {
     await page.send('Emulation.setDeviceMetricsOverride', { width: 640, height: 480, deviceScaleFactor: 1, mobile: false })
     await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-audio.html' })
     const footer = "document.querySelector('.production-experience .atlas-transport')"
+    const work = `${footer}.querySelector('.atlas-recording-caption')`
+    const workTrack = `${work}.querySelector('.atlas-recording-caption__track')`
     const toggle = `${footer}.querySelector('.playback__toggle')`
     const state = expression => evaluate(`(() => { const { engine, read } = window.productionAudio; return ${expression} })()`)
     const invitation = "document.querySelector('.conductor-invitation')"
@@ -3692,6 +3694,44 @@ try {
       const observed = await state('({ transport: engine.transportSnapshot(), lastSample: window.productionAudio.lastSample?.position, scheduler: engine.diagnostics() })')
       throw new Error(`${error.message}: ${JSON.stringify(observed)}`)
     })
+    const alignCaption = () => evaluate(`(() => {
+      const caption = ${work}.getBoundingClientRect()
+      const controls = ${footer}.querySelector('.playback').getBoundingClientRect()
+      const row = ${footer}.querySelector('.atlas-transport-row').getBoundingClientRect()
+      return caption.left === controls.left && caption.width === controls.width
+        && row.top - caption.bottom === 3 && getComputedStyle(${work}).maskImage !== 'none'
+    })()`)
+    await until(`${workTrack}.getAnimations()[0]?.playState === 'running'`, 'The title did not scroll in landscape')
+    assert.ok(await alignCaption(), 'The title and controls did not share the landscape width and spacing')
+    assert.equal(await evaluate(`${work}.querySelector('.sr-only').textContent`),
+      'Ludwig van Beethoven · Symphony No. 7 in A major, Op. 92 · II. Allegretto')
+    if (process.env.ATLAS_RECORDING_CAPTION_CAPTURE) await captureIntro('work-caption-landscape')
+    await evaluate("window.clearShortCaption = productionAudio.mountCaption('Trio')")
+    const short = "document.querySelector('body > div[style*=\"-10000px\"] .atlas-recording-caption__track')"
+    await until(`${short}?.children.length > 2`, 'Short title did not create enough repetitions')
+    assert.ok(await evaluate(`(() => {
+      const track = ${short}
+      const [first, second] = track.children
+      const step = second.getBoundingClientRect().left - first.getBoundingClientRect().left
+      return track.getBoundingClientRect().width - step >= track.parentElement.clientWidth
+    })()`), 'The short title leaves an unfilled track before its wrap point')
+    await evaluate('clearShortCaption()')
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false })
+    await until(`${workTrack}.getAnimations()[0]?.playState === 'running' && ${work}.getBoundingClientRect().width < 400`,
+      'The musical title did not scroll after resizing to portrait')
+    assert.ok(await alignCaption(), 'The title and controls did not share the portrait width and spacing')
+    await evaluate(`window.workCaptionAnimation = ${workTrack}.getAnimations()[0]`)
+    assert.ok(await evaluate(`(() => {
+      const track = ${workTrack}
+      const [first, second] = track.children
+      const distance = second.getBoundingClientRect().left - first.getBoundingClientRect().left
+      const duration = window.workCaptionAnimation.effect.getTiming().duration
+      return track.getAttribute('aria-hidden') === 'true'
+        && first.textContent === second.textContent
+        && Math.abs(distance - duration * .022) < .1
+        && ${footer}.getBoundingClientRect().height >= 72
+    })()`), 'The recurring title or measured footer height did not match its layout')
+    if (process.env.ATLAS_RECORDING_CAPTION_CAPTURE) await captureIntro('work-caption-scrolling')
     await goTo('/strings')
     await until("window.productionAudio.engine.diagnostics().stems[0] === 'strings'", 'Family focus did not reach the engine')
     await goTo('/strings/cello')
@@ -3819,6 +3859,11 @@ try {
     assert.equal(await state('engine.transportSnapshot().status'), 'playing')
     assert.equal(await state('engine.transportSnapshot().epoch'), 2)
     assert.ok(Math.abs((await evaluate('window.productionAudio.lastSample.position')) - await state('read().position')) < .001)
+    assert.ok(await evaluate(`${workTrack}.getAnimations()[0] === window.workCaptionAnimation`),
+      'Listening actions or Inspector navigation restarted the musical title')
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
+    await until(`${workTrack}.getAnimations().length === 0 && getComputedStyle(${workTrack}).textOverflow === 'ellipsis'`,
+      'The compact title did not become static with reduced motion')
 
     await evaluate("dispatchEvent(new KeyboardEvent('keydown', { key: 'd' }))")
     for (const [width, height] of [[640, 480], [390, 844], [844, 390]]) {
