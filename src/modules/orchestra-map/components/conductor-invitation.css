@@ -29,6 +29,7 @@
   translate: -50% -50%;
   border-radius: 50%;
   background: radial-gradient(circle at 42% 37%, #6b7177, #383c41);
+  transition: box-shadow 150ms ease-out;
 }
 
 .conductor-invitation__play {
@@ -48,7 +49,7 @@
 
 .conductor-invitation[data-overview][data-settled] .conductor-invitation__play { pointer-events: auto; }
 .conductor-invitation__play[aria-disabled] { cursor: progress; }
-.conductor-invitation__play:is(:hover, :focus-visible) { color: white; }
+.conductor-invitation__play:focus-visible { color: white; }
 .conductor-invitation__play:focus-visible { outline: 2px solid var(--color-bone); outline-offset: 2px; }
 
 .conductor-invitation__play svg {
@@ -57,6 +58,15 @@
   height: 22px;
   fill: currentColor;
   filter: drop-shadow(0 0 3px #0c0e10);
+  transition: scale 150ms ease-out, fill 150ms ease-out;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .conductor-invitation__play:hover:not([aria-disabled]) { color: white; }
+  .conductor-invitation__play:hover:not([aria-disabled]) svg { scale: 1.1; }
+  .conductor-invitation:has(.conductor-invitation__play:hover:not([aria-disabled]))::before {
+    box-shadow: inset 0 0 0 100px rgb(155 188 214 / 18%), 0 0 8px rgb(240 244 247 / 24%);
+  }
 }
 
 .conductor-invitation__play::before,
@@ -104,6 +114,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .conductor-invitation { transition: none; }
+  .conductor-invitation::before,
+  .conductor-invitation__play svg { transition: none; }
+  .conductor-invitation__play:hover:not([aria-disabled]) svg { scale: none; }
   .conductor-invitation__play::before,
   .conductor-invitation__play::after { animation: none; display: none; }
 }

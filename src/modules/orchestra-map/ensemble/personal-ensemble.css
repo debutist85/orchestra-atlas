@@ -49,6 +49,14 @@
 }
 .atlas-ensemble-list svg, .atlas-ensemble-drag-preview svg { width: 100%; height: clamp(2.4rem, 7cqh, 5rem); }
 .atlas-ensemble-miniature { overflow: visible; pointer-events: none; }
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .atlas-ensemble-list [data-ensemble-entry] > .atlas-ensemble-miniature {
+    transition: scale 150ms ease-out;
+  }
+  .atlas-ensemble-list [data-ensemble-entry]:hover:not([data-ensemble-removing]) > .atlas-ensemble-miniature {
+    scale: 1.05;
+  }
+}
 .atlas-ensemble-layout-overlay {
   position: absolute;
   pointer-events: none;
