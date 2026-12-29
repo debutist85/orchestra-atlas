@@ -61,7 +61,7 @@ function createMiniature(group: GroupReference) {
   const pad = Math.max(bounds.right - bounds.left, bounds.top - bounds.bottom) * 0.1
   return {
     viewBox: [bounds.left - pad, -bounds.top - pad, bounds.right - bounds.left + pad * 2, bounds.top - bounds.bottom + pad * 2].join(' '),
-    lights: seats.map(node => ({ id: node.id, x: node.position[0], y: -node.position[1], radius: node.radius,
+    lights: seats.map(node => ({ id: node.id, instrument: node.instrument, x: node.position[0], y: -node.position[1], radius: node.radius,
       color: orchestraSceneConfig.polarGrid.monochromeGrid ? orchestraSceneConfig.sections.grid.color : nodeBaseColor(node, orchestraSceneConfig) })),
   }
 }

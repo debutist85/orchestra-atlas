@@ -118,6 +118,9 @@ const ADAPTIVE_BLOOM_RESOLUTION_SCALE = 0.5 // steps 1-2: bloom's internal worki
 type MapHitDebugDraw = (frame: MapFrame, regions: ReturnType<typeof eligibleGroupHitRegions>,
   projection: ReturnType<typeof compositionCamera>) => void
 
+export type MapActivityFrame = { activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>; position: number; playing: boolean; epoch: number }
+type ActivityPresentation = (frame: MapActivityFrame, time: number, delta: number, reducedMotion: boolean) => boolean
+
 export class OrchestraScene {
   readonly #container: HTMLElement
   readonly #scene = new THREE.Scene()
@@ -283,7 +286,8 @@ export class OrchestraScene {
   #sectionHoverNodes: { id: string; sectionId: OrchestraSectionId; point: THREE.Vector2; radius: number }[] = []
   #instrumentHoverNodes: { id: string; sectionId: OrchestraSectionId; instrument: OrchestraInstrument; point: THREE.Vector2; radius: number }[] = []
   #sectionMaterials = new Map<OrchestraSectionId, Omit<ReturnType<typeof createNodeMaterial>, 'material'> & { material: THREE.Material }>()
-  #activitySource: (() => { activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>; position: number; playing: boolean; epoch: number }) | null = null
+  #activitySource: (() => MapActivityFrame) | null = null
+  #activityPresentation?: ActivityPresentation
   #activityEpoch = -1
   #activityPlaying = false
   #bloomInputs = new RenderInputCache()
@@ -536,6 +540,7 @@ export class OrchestraScene {
     this.#annotationResize?.disconnect()
     this.#annotationMutation?.disconnect()
     this.#activitySource = null
+    this.#activityPresentation = undefined
     this.#motion.dispose()
     this.#conductorPresence?.kill()
     this.#experienceCameraTimeline?.kill()
@@ -1004,10 +1009,11 @@ export class OrchestraScene {
   }
 
   // The scene owns sampling cadence; React wakes it only on playback/seek changes.
-  setActivitySource(source: (() => { activity: ReadonlyMap<OrchestraInstrument, AudibleActivity>; position: number; playing: boolean; epoch: number }) | null) {
+  setActivitySource(source: (() => MapActivityFrame) | null, present?: ActivityPresentation) {
     if (this.#disposed) return
     if (this.#activitySource && !source) this.#audibleActivity = new Map()
     this.#activitySource = source
+    this.#activityPresentation = present
     this.refreshActivity()
   }
 
@@ -2302,6 +2308,8 @@ export class OrchestraScene {
     this.#lastFrameTime = time
     this.#updateSuppression()
     const opacity = this.#suppression
+    const reducedMotion = this.#motionPreference.matches
+    let stateChanging = false
     if (this.#activitySource) {
       const sample = this.#activitySource()
       if (sample.epoch !== this.#activityEpoch) {
@@ -2310,10 +2318,10 @@ export class OrchestraScene {
       }
       this.setAudibleActivity(sample.activity, sample.position)
       this.#activityPlaying = sample.playing
+      stateChanging = this.#activityPresentation?.(sample, time, delta, reducedMotion) ?? false
     } else this.#activityPlaying = false
     if (this.#pointerDirty) this.#updatePointerHover()
     if (this.#canAnimateMaterial()) this.#materialTime += delta
-    let stateChanging = false
     const duration = this.#config.visuals.interaction.transitionSeconds
     const pointerHover = this.#hoveredSections.size > 0
       || !!this.#mapHoveredInstrument
@@ -2368,7 +2376,6 @@ export class OrchestraScene {
       }
       sectionAppearanceChanged.set(id, sectionChanged)
     }
-    const reducedMotion = this.#motionPreference.matches
     const legacyIdleEnabled = idleAnimationEnabled && this.#config.visuals.nodes.idle.enabled && !reducedMotion
     const idleSettings = this.#config.visuals.idleAnimation
     const idleLive = idleAnimationEnabled && idleSettings.enabled && !reducedMotion

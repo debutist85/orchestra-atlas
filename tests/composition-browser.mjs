@@ -47,6 +47,7 @@ const hoverCorona = process.argv.includes('--hover-corona')
 const illumination = process.argv.includes('--musical-illumination')
 const musicalBloom = process.argv.includes('--musical-bloom')
 const ensembleReveal = process.argv.includes('--ensemble-reveal')
+const ensembleIllumination = process.argv.includes('--ensemble-illumination')
 const ensembleGestures = process.argv.includes('--ensemble-gestures')
 const compactEnsemble = process.argv.includes('--compact-ensemble')
 const landscapeSymmetry = process.argv.includes('--landscape-symmetry')
@@ -89,7 +90,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = hoverCorona || illumination || musicalBloom || ensembleReveal || ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = hoverCorona || illumination || musicalBloom || ensembleIllumination || ensembleReveal || ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -1078,6 +1079,8 @@ try {
       await wait(180)
       assert.deepEqual(await selected(), scrollingIds, 'A two-finger scroll must not remove an entry')
       await evaluate(`${listExpression}.scrollLeft = ${listExpression}.scrollWidth`)
+      // Let the scroll event clear prior tracking before beginning the next drag.
+      await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))')
       const timpani = await entryPoint('Timpani')
       const neighbor = () => evaluate(`(() => {
         const rect = ${row('Horn')}.getBoundingClientRect()
@@ -3313,6 +3316,127 @@ try {
     assert.equal(await evaluate(`${fixture}.modelRequests.length`), 3, 'Decoded cache was lost across mounts')
     assert.equal(await evaluate(`performance.getEntriesByType('resource').some(({ name }) => name.includes('/modules/orchestra-map/') || name.includes('/modules/audio-engine/'))`), false)
     console.log('Standalone Inspector passed error/retry, first frame, projection, portrait resize, media intents, stale replacement, disposal, remount, and module isolation.')
+  } else if (ensembleIllumination) {
+    const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+    const panel = "document.querySelector('.production-map-ensemble')"
+    const core = id => `document.querySelector('[data-miniature-core="${id}"]')`
+    const opacity = id => `Number(document.querySelector('[data-miniature-halo="${id}"]')?.getAttribute('fill-opacity'))`
+    const mix = mode => until(`productionAudio.engine.diagnostics().focusMode === '${mode}' && !productionAudio.engine.diagnostics().preparing`, 'Mix did not commit')
+      .catch(async error => { throw Error(error.message + ': ' + JSON.stringify(await evaluate(
+        '({ mix: productionAudio.engine.diagnostics(), load: productionAudio.engine.loadSnapshot(), transport: productionAudio.engine.transportSnapshot() })'
+      ))) })
+    const tutti = "document.querySelector('.atlas-tutti-switch')"
+    const pin = "document.querySelector('.production-map-content [data-caption-pin]')"
+    const toggle = "document.querySelector('.playback__toggle')"
+    const capture = async name => {
+      const output = process.env.ATLAS_ENSEMBLE_CAPTURE
+      if (!output) return
+      const { mkdir, writeFile } = await import('node:fs/promises')
+      await mkdir(output, { recursive: true })
+      const shot = await page.send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(join(output, name + '.png'), Buffer.from(shot.result.data, 'base64'))
+    }
+    const seek = position => evaluate(`productionAudio.engine.seek(${position})`)
+    const orientations = [[960, 600, 'landscape'], [430, 850, 'portrait']]
+    await size(...orientations[0])
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-audio.html?silent-audio&ensemble-activity' })
+    await until(`Boolean(${core('cello')} && ${core('horn')})`, 'Persisted Strings and Horn miniatures missing')
+    const geometry = () => evaluate(`[...document.querySelectorAll('.atlas-ensemble-miniature')].map(svg => [
+      svg.getAttribute('viewBox'), ...[...svg.querySelectorAll('[data-miniature-core] circle')].map(circle =>
+        ['cx', 'cy', 'r'].map(key => circle.getAttribute(key)))])`)
+    const initialGeometry = await geometry()
+    for (const [width, height, orientation] of orientations) {
+      await size(width, height)
+      await until(`${panel}.dataset.orientation === '${orientation}'`, 'Ensemble orientation did not settle')
+      assert.equal(await evaluate(opacity('cello')), 0)
+      await capture(orientation + '-rest')
+    }
+    await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] })
+    await until("document.querySelector('.conductor-invitation')?.matches('[data-settled]:not([inert])')", 'Conductor was unavailable')
+    const conductor = await evaluate(`(() => {
+      const box = document.querySelector('.conductor-invitation button').getBoundingClientRect()
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    })()`)
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await page.send('Input.dispatchMouseEvent', { type, ...conductor, button: 'left', clickCount: 1 })
+    }
+    await mix('ensemble')
+    for (const [width, height, orientation] of orientations) {
+      await size(width, height)
+      await until(`${panel}.dataset.orientation === '${orientation}' && ${opacity('cello')} > .82 && ${opacity('horn')} > .82`, 'Peak miniature illumination did not appear')
+      assert.ok(await evaluate(`${opacity('viola')} > 0 && ${opacity('viola')} < ${opacity('cello')}`))
+      assert.deepEqual(await geometry(), initialGeometry)
+      assert.equal(await evaluate(`getComputedStyle(${core('cello')}.closest('svg')).overflow`), 'visible')
+      await capture(orientation + '-peak')
+    }
+    await evaluate(`(() => {
+      const button = document.querySelector('[data-ensemble-entry="/brass/horn"]')
+      const box = button.getBoundingClientRect()
+      const x = box.x + box.width / 2, y = box.y + box.height / 2
+      const event = (type, dy) => new PointerEvent(type, { bubbles: true, isPrimary: true,
+        pointerId: 55, button: 0, pointerType: 'mouse', clientX: x, clientY: y + dy })
+      button.dispatchEvent(event('pointerdown', 0))
+      document.dispatchEvent(event('pointermove', 26))
+      const clone = document.querySelector('.atlas-ensemble-drag-preview')
+      if (!clone) throw Error('Missing removal clone')
+      const halo = clone.querySelector('[data-miniature-halo="horn"]')
+      if (Number(halo.getAttribute('fill-opacity')) < .82) throw Error('Removal clone lost activity')
+      for (const circle of halo.querySelectorAll('circle')) {
+        const id = circle.getAttribute('fill').slice(5, -1)
+        if (!clone.contains(document.getElementById(id))) throw Error('Removal clone gradient was not local')
+      }
+      document.dispatchEvent(event('pointerup', 0))
+    })()`)
+    await goTo('/woodwinds/flute')
+    await until(`${pin} && !${pin}.closest('[inert]')`, 'Navigation to unpinned Flute did not settle')
+    assert.ok(await evaluate(`${opacity('cello')} > 0 && productionAudio.read().audibleWeights.get('flute') === 0`))
+    await evaluate(`${tutti}.click()`)
+    await mix('orchestra')
+    await goTo('/strings/cello')
+    await until(`${pin} && !${pin}.closest('[inert]') && document.querySelector('.production-map-content h1')?.textContent === 'Cello'`, 'Cello pin unavailable')
+    await evaluate(`${pin}.click()`)
+    await until("document.querySelector('[data-ensemble-entry=\"/strings/viola\"]') && !document.querySelector('[data-ensemble-entry=\"/strings\"]')", 'Strings did not expand')
+    assert.equal(await evaluate(`Boolean(${core('cello')})`), false)
+    await evaluate(`${pin}.click()`)
+    await until(`document.querySelector('[data-ensemble-entry="/strings"]') && ${opacity('cello')} > 0`, 'New Strings miniature did not synchronize')
+    await evaluate(`${tutti}.click()`)
+    await mix('ensemble')
+    await seek(15)
+    const observe = duration => evaluate(`new Promise(resolve => {
+      const start = performance.now(), reads = productionAudio.reads, commits = productionAudio.commits
+      let writes = 0, batches = 0
+      const observer = new MutationObserver(records => {
+        const count = records.filter(record => record.target.matches('[data-miniature-core], [data-miniature-halo]')).length
+        if (count) { writes += count; batches++ }
+      })
+      observer.observe(${panel}, { subtree: true, attributes: true, attributeFilter: ['style', 'fill-opacity'] })
+      setTimeout(() => {
+        observer.disconnect()
+        resolve({ ms: performance.now() - start, writes, batches, reads: productionAudio.reads - reads, commits: productionAudio.commits - commits })
+      }, ${duration})
+    })`)
+    const playing = await observe(1400)
+    assert.ok(playing.writes > 0 && playing.batches <= Math.ceil(playing.ms / 1000 * 30) + 2)
+    await evaluate(`${toggle}.click()`)
+    await until(`${opacity('cello')} === 0 && ${opacity('horn')} === 0`, 'Paused miniatures did not decay')
+    const idle = await observe(700)
+    assert.equal(idle.writes, 0)
+    await seek(2)
+    await evaluate(`${toggle}.click()`)
+    await until(`${opacity('cello')} > .82`, 'Resumed miniature did not regain activity')
+    await seek(89.8)
+    await until(`${toggle}.getAttribute('aria-label') === 'Play' && ${opacity('cello')} === 0 && ${opacity('horn')} === 0`,
+      'Completion left the miniatures illuminated')
+    await seek(2)
+    await evaluate(`${toggle}.click()`)
+    await until(`${opacity('cello')} > .82`, 'Restarted miniature did not regain activity')
+    await evaluate("document.querySelector('[aria-label=\"Remove all pinned groups\"]').click()")
+    await until("!document.querySelector('.atlas-ensemble-miniature')", 'Clear left attached miniatures')
+    const empty = await observe(700)
+    assert.equal(empty.writes, 0)
+    console.log(JSON.stringify({ playing, idle, empty }))
+    await evaluate('productionAudio.unmount()')
+    console.log('Passed audible SVG illumination, geometry, family independence, both orientations, cloned gradients, membership, pause, seek, resume and completion.')
   } else if (stageFourAudio) {
     const output = process.env.ATLAS_AUDIBLE_CAPTURE ?? process.env.ATLAS_CONDUCTOR_CAPTURE
     const captureIntro = async name => {

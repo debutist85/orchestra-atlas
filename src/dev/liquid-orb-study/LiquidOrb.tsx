@@ -15,6 +15,9 @@ import { useListeningLoadStore } from '../../components/playback-controls/listen
 import { usePlaybackStore } from '../../components/playback-controls/playback-store'
 import { instrumentCatalog } from '../../modules/orchestra-map/catalog'
 import { orchestraSceneConfig } from '../../modules/orchestra-map/config'
+import { MiniatureConstellation } from '../../modules/orchestra-map/ensemble/PersonalEnsemble'
+import { paintMiniatureIntensity } from '../../modules/orchestra-map/ensemble/miniature-illumination'
+import { brightnessSignal } from '../../modules/orchestra-map/activity-visualization/brightness-envelope'
 
 const instrumentColors = instrumentCatalog.flatMap(group => [
   { id: group.instrument, label: group.name, color: group.color ?? orchestraSceneConfig.sections[group.sectionId].color },
@@ -193,6 +196,23 @@ export default function LiquidOrb() {
           </>}
         </div>
       </section>
+      {source === 'manual' && <section aria-label="Ensemble miniature preview" className="mb-6 rounded-xl border border-white/10 p-4">
+        <h2 className="text-sm">Ensemble miniature preview</h2>
+        <div className="mt-4 flex flex-wrap gap-8">
+          {([{ level: 'instrument', familyId: 'strings', instrumentId: 'cello' }, { level: 'family', familyId: 'strings' }] as const)
+            .map(group => <div key={group.level} className="w-24">
+              <div className="flex h-16"><MiniatureConstellation group={group} attach={svg => {
+                if (!svg) return
+                const halos = svg.querySelectorAll<SVGGElement>('[data-miniature-halo]')
+                svg.querySelectorAll<SVGGElement>('[data-miniature-core]').forEach((core, index) => {
+                  const level = core.dataset.miniatureCore === 'cello' ? intensity : intensity * .15
+                  paintMiniatureIntensity(core, halos[index], brightnessSignal({ intensity: level, pulse: 0 }, response))
+                })
+              }} /></div>
+              <p className="mt-2 text-center text-xs">{group.level === 'instrument' ? 'Cello' : 'Strings'}</p>
+            </div>)}
+        </div>
+      </section>}
       <section aria-label="Hover outline controls" className="mb-6 rounded-xl border border-white/10 p-4">
         <h2 className="text-sm">Hover outline</h2>
         <label className="mt-2 inline-flex items-center gap-2 text-xs">

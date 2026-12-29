@@ -48,6 +48,10 @@
   cursor: pointer;
 }
 .atlas-ensemble-list svg, .atlas-ensemble-drag-preview svg { width: 100%; height: clamp(2.4rem, 7cqh, 5rem); }
+.atlas-ensemble-miniature { overflow: visible; pointer-events: none; }
+.atlas-ensemble-miniature [data-miniature-core] circle {
+  fill: color-mix(in srgb, var(--miniature-color), white var(--miniature-tint, 0%));
+}
 
 [data-orientation='portrait'] .atlas-ensemble {
   flex-direction: row;

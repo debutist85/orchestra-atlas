@@ -45,7 +45,19 @@ export function bindEnsembleRemoval(panel: HTMLElement, direction: () => Ensembl
     Object.assign(copy.style, { font: style.font, color: style.color, padding: style.padding, height: `${height}px` })
     const svg = source.querySelector('svg')
     const copiedSvg = copy.querySelector('svg')
-    if (svg && copiedSvg) copiedSvg.style.height = getComputedStyle(svg).height
+    if (svg && copiedSvg) {
+      copiedSvg.style.height = getComputedStyle(svg).height
+      const gradients = new Map<string, string>()
+      for (const gradient of copiedSvg.querySelectorAll('radialGradient[id]')) {
+        const id = gradient.id
+        gradient.id = id + '-drag'
+        gradients.set(`url(#${id})`, `url(#${gradient.id})`)
+      }
+      for (const circle of copiedSvg.querySelectorAll('[data-miniature-halo] circle')) {
+        const fill = gradients.get(circle.getAttribute('fill') ?? '')
+        if (fill) circle.setAttribute('fill', fill)
+      }
+    }
     layer.append(copy)
     document.body.append(layer)
     presentation = { source, layer }

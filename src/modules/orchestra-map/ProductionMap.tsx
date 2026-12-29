@@ -6,6 +6,7 @@ import type { MapInspection, MapMountOptions } from './contracts'
 import { mountProductionMap } from './mount-production-map'
 import { mapSelection } from './navigation/selection'
 import { PersonalEnsemble } from './ensemble/PersonalEnsemble'
+import { createMiniatureIllumination } from './ensemble/miniature-illumination'
 import './production-map.css'
 import './components/conductor-invitation.css'
 
@@ -64,6 +65,7 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
   const showInvitation = Boolean(playbackIntroduction && playbackIntroduction.phase !== 'complete')
 
   const scene = useRef<OrchestraScene>(null)
+  const [miniatureIllumination] = useState(createMiniatureIllumination)
   const inputs = useRef({ activitySource, onLayout, showInvitation })
   useLayoutEffect(() => {
     inputs.current = { activitySource, onLayout, showInvitation }
@@ -72,11 +74,15 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
     syncConductor(conductor.current, scene.current, showInvitation)
   }, [showInvitation])
   useLayoutEffect(() => {
-    scene.current?.setActivitySource(activitySource ?? null)
-  }, [activitySource])
+    scene.current?.setActivitySource(activitySource ?? null, miniatureIllumination.present)
+  }, [activitySource, miniatureIllumination])
   useLayoutEffect(() => {
     if (!ensembleVisible) scene.current?.cancelEnsembleGestures()
-  }, [ensembleVisible])
+    miniatureIllumination.setVisible(ensembleVisible)
+  }, [ensembleVisible, miniatureIllumination])
+  useLayoutEffect(() => {
+    if (activitySource && ensembleVisible && entries.length) scene.current?.refreshActivity()
+  }, [activitySource, ensembleVisible, entries])
   useImperativeHandle(ref, () => ({ refreshActivity: () => scene.current?.refreshActivity() }), [])
   useLayoutEffect(() => {
     scene.current?.refreshMapConstraints()
@@ -91,11 +97,11 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
     onLayout: layout => inputs.current.onLayout?.(layout),
     mounted: next => {
       scene.current = next
-      next?.setActivitySource(inputs.current.activitySource ?? null)
+      next?.setActivitySource(inputs.current.activitySource ?? null, miniatureIllumination.present)
       syncConductor(conductor.current, next, inputs.current.showInvitation)
     },
     failed: () => setFailed(true),
-  }), [connectRoute, exploration, registerCalibration, ensemble, onCaption])
+  }), [connectRoute, exploration, registerCalibration, ensemble, onCaption, miniatureIllumination])
 
   const style = {
     ...safeInsets && Object.fromEntries(Object.entries(safeInsets)
@@ -128,6 +134,7 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
     <div ref={ensembleHost} className="production-map-ensemble" inert={!ensembleVisible}
       data-hidden={!ensembleVisible || undefined}>
       <PersonalEnsemble entries={entries} members={ensemble.getSelectedInstrumentIds()} exiting={[]} onExplore={mapSelection.navigate}
+        attachMiniature={activitySource ? miniatureIllumination.attach : undefined}
         tutti={tutti} onClear={() => {
           scene.current?.cancelEnsembleGestures()
           ensemble.clear()
