@@ -46,6 +46,7 @@ const adaptiveFramingEditor = process.argv.includes('--adaptive-framing-editor')
 const hoverCorona = process.argv.includes('--hover-corona')
 const illumination = process.argv.includes('--musical-illumination')
 const musicalBloom = process.argv.includes('--musical-bloom')
+const ensembleSpatial = process.argv.includes('--ensemble-spatial')
 const ensembleReveal = process.argv.includes('--ensemble-reveal')
 const ensembleIllumination = process.argv.includes('--ensemble-illumination')
 const ensembleGestures = process.argv.includes('--ensemble-gestures')
@@ -90,7 +91,7 @@ try {
   if (!version) throw Error('Automation browser unavailable')
   browser = await connect(version.webSocketDebuggerUrl)
   const productionMap = stageTwoModule || stageTwoBaseline || exploreTransition || phaseOne || artworkMotion || captionEntry || hitRegions || illustrationLoading || navigationPerformance || percussionTitles || orchestraCamera || portraitFraming || landscapeFraming
-  const url = hoverCorona || illumination || musicalBloom || ensembleIllumination || ensembleReveal || ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
+  const url = hoverCorona || illumination || musicalBloom || ensembleIllumination || ensembleSpatial || ensembleReveal || ensembleGestures || compactEnsemble || artDirectionExport || productionIsolation || hotspotEditorSmoke || unifiedCalibration || hotspotComposition || simplifiedHotspots || inspectorPosition || landscapeSymmetry || inspectorSymmetry || captionFailure || captionChoreography || portraitCentering || adaptiveFramingEditor || adaptiveFraming || inspectorCanvasBack || captionTween || inspectorHotkeys || stage65Inspector || stageFiveInspector || exploreTransition || stage45DevRoutes || stageFourAudio || illustrationLoading || generatedArtwork ? 'about:blank'
     : stageThreeAudio ? 'http://127.0.0.1:4174/?audio-engine'
       : stageTwoModule ? 'http://127.0.0.1:4174/?standalone-map'
       : productionMap ? 'http://127.0.0.1:4174/' : 'http://127.0.0.1:4174/?composition-preview'
@@ -621,6 +622,95 @@ try {
       console.log('Verified manual bloom and hover controls in the dev Orb study.')
     }
     console.log(JSON.stringify({ captures, settled }))
+  } else if (ensembleSpatial) {
+    await page.send('Emulation.setDeviceMetricsOverride', { width: 720, height: 480, deviceScaleFactor: 1, mobile: false })
+    await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-map.html' })
+    await until('Boolean(window.mapFixture)', 'Spatial fixture did not mount')
+    await evaluate(`(async () => {
+      const { createEnsembleController } = await import('/src/modules/orchestra-map/index.ts')
+      const { instrumentMetadata } = await import('/src/domain/orchestra.ts')
+      localStorage.removeItem('orchestra-atlas.personal-ensemble')
+      const ensemble = createEnsembleController()
+      window.spatialEnsemble = ensemble
+      window.spatialPin = (instrumentId, pinned = true) => ensemble.setPinned({
+        level: 'instrument', instrumentId, familyId: instrumentMetadata(instrumentId).familyId,
+      }, pinned)
+      mapFixture.renderEnsemble(ensemble)
+    })()`)
+    const list = "document.querySelector('.atlas-ensemble-list')"
+    const active = "document.querySelector('[data-ensemble-family-motion]')"
+    const path = id => `document.querySelector('[data-ensemble-entry="${id}"]')`
+    const labels = () => evaluate(`[...${list}.querySelectorAll('button')].map(button => button.textContent.trim())`)
+    const motion = reduce => page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: reduce ? 'reduce' : 'no-preference' }] })
+    const pin = (id, value = true) => evaluate(`spatialPin('${id}', ${value})`)
+    const capture = async name => {
+      const directory = process.env.ATLAS_ENSEMBLE_SPATIAL_CAPTURE
+      if (!directory) return
+      const { mkdir, writeFile } = await import('node:fs/promises')
+      await mkdir(directory, { recursive: true })
+      const shot = await page.send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(join(directory, name + '.png'), Buffer.from(shot.result.data, 'base64'))
+    }
+    const inspect = (orientation, incoming) => evaluate(`(() => {
+      const layer = ${active}, button = ${path(incoming)}, list = ${list}
+      const clip = layer.getBoundingClientRect(), viewport = list.getBoundingClientRect()
+      const seats = [...layer.querySelectorAll('[data-moving-seat]')]
+      if (!layer.inert || layer.getAttribute('aria-hidden') !== 'true' || getComputedStyle(layer).overflow !== 'hidden')
+        throw Error('Transformation layer is interactive or unclipped')
+      if (Math.abs(clip.left - viewport.left) > 1 || Math.abs(clip.top - viewport.top) > 1 ||
+          Math.abs(clip.width - viewport.width) > 1 || Math.abs(clip.height - viewport.height) > 1)
+        throw Error('Transformation layer does not match the scroll viewport')
+      if (getComputedStyle(button.querySelector('svg')).visibility !== 'hidden')
+        throw Error('Destination displays a duplicate miniature')
+      if (new Set(seats.map(seat => seat.dataset.movingSeat)).size !== seats.length)
+        throw Error('A seat is represented twice')
+      for (const halo of layer.querySelectorAll('[data-miniature-halo] circle')) {
+        const id = halo.getAttribute('fill').slice(5, -1)
+        if (!layer.contains(document.getElementById(id))) throw Error('Temporary gradient is unresolved')
+      }
+      return {orientation: '${orientation}', seats: seats.length, svgElements: layer.querySelectorAll('svg *').length}
+    })()`)
+    const profiles = []
+    for (const orientation of ['landscape', 'portrait']) {
+      await motion(true)
+      await evaluate(`(() => { spatialEnsemble.clear(); const map = document.querySelector('#map');
+        map.dataset.orientation = '${orientation}'; Object.assign(map.style, {width: '310px', height: '280px'});
+        for (const id of ['horn','cello','trumpet','flute','trombone']) spatialPin(id) })()`)
+      await until(`Boolean(${path('/brass/trombone')})`, 'Separated Brass entries never mounted')
+      assert.deepEqual(await labels(), ['Horn', 'Cello', 'Trumpet', 'Flute', 'Trombone'])
+      await motion(false)
+      await capture(orientation + '-consolidation-before')
+      await pin('tuba')
+      await until(`Boolean(${active})`, 'Consolidation did not animate')
+      assert.deepEqual(await labels(), ['Brass', 'Cello', 'Flute'])
+      profiles.push(await inspect(orientation, '/brass'))
+      await wait(150)
+      await capture(orientation + '-consolidation-during')
+      await until(`!${active}`, 'Consolidation resources were retained')
+      await capture(orientation + '-consolidation-after')
+      await capture(orientation + '-expansion-before')
+      await pin('tuba', false)
+      await until(`Boolean(${active})`, 'Expansion did not animate')
+      assert.deepEqual(await labels(), ['Horn', 'Trumpet', 'Trombone', 'Cello', 'Flute'])
+      profiles.push(await inspect(orientation, '/brass/horn'))
+      await wait(150)
+      await capture(orientation + '-expansion-during')
+      await until(`!${active}`, 'Expansion resources were retained')
+      await capture(orientation + '-expansion-after')
+      await pin('tuba')
+      await until(`Boolean(${active})`, 'Second consolidation did not start')
+      await pin('tuba', false)
+      await until(`Boolean(${active} && ${path('/brass/horn')})`, 'Latest transaction did not replace consolidation')
+      await evaluate('spatialEnsemble.clear()')
+      await until(`!${active} && !${list}.children.length`, 'Clear did not supersede the transformation')
+      await until("!document.querySelector('.atlas-ensemble-layout-overlay')", 'Clear left temporary DOM')
+      await motion(true)
+      await evaluate("for (const id of ['horn','trumpet','trombone','tuba']) spatialPin(id)")
+      await until(`Boolean(${path('/brass')})`, 'Reduced-motion family did not consolidate')
+      assert.equal(await evaluate(`Boolean(${active})`), false)
+    }
+    console.log(JSON.stringify(profiles))
+    console.log('Verified non-adjacent consolidation, viewport clipping, stable ordering, expansion, interruption, Clear and reduced motion.')
   } else if (ensembleReveal) {
     await page.send('Page.navigate', { url: 'http://127.0.0.1:4174/tests/fixtures/production-map.html' })
     await until('Boolean(window.mapFixture)', 'Embedded production Map did not mount')
@@ -660,8 +750,12 @@ try {
         const list = ${list}, entry = ${member(id)}
         if (!entry) return false
         const rect = list.getBoundingClientRect(), item = entry.getBoundingClientRect()
-        return '${axis}' === 'scrollTop' ? item.top >= rect.top - 1 && item.bottom <= rect.bottom + 1
-          : item.left >= rect.left - 1 && item.right <= rect.right + 1
+        const [start, end, viewStart, viewEnd] = '${axis}' === 'scrollTop'
+          ? [item.top, item.bottom, rect.top, rect.bottom]
+          : [item.left, item.right, rect.left, rect.right]
+        return end - start > viewEnd - viewStart
+          ? Math.abs(start - viewStart) <= 1
+          : start >= viewStart - 1 && end <= viewEnd + 1
       })()`
       await set('horn')
       await until(fullyVisible('horn'), 'First entry was not visible')
@@ -693,7 +787,13 @@ try {
       await setExtent(92)
       assert.equal(await evaluate(fullyVisible('trombone')), false)
       await set('tuba')
-      await until(fullyVisible('brass'), 'The offscreen consolidated family did not reveal')
+      await until(fullyVisible('brass'), 'The offscreen consolidated family did not reveal').catch(async error => {
+        const layout = await evaluate(`({orientation: document.querySelector('#map').dataset.orientation,
+          scroll: ${list}.${axis}, limit: [${list}.scrollWidth, ${list}.scrollHeight],
+          viewport: ${list}.getBoundingClientRect().toJSON(),
+          brass: ${member('brass')}?.getBoundingClientRect().toJSON()})`)
+        throw Error(error.message + ': ' + JSON.stringify(layout))
+      })
       assert.ok(await offset() > 0)
       assert.equal(await evaluate(`Boolean(${member('tuba')})`), false)
       await set('flute')
@@ -763,8 +863,7 @@ try {
         if (sample.mode === 'visible') assert.equal(expected, 0)
         else assert.ok(expected > 0)
         assert.deepEqual(block.labels.slice(sample.before.length, sample.before.length + 3), ['Trumpet', 'Trombone', 'Tuba'])
-        await wait(400)
-        assert.ok(Math.abs((await offset()) - expected) <= 1, JSON.stringify({ block, expected }))
+        await until(`Math.abs(${list}.${axis} - ${expected}) <= 1`, JSON.stringify({ block, expected }))
         await set('horn')
         await until(fullyVisible('brass'), 'Reconsolidated family did not reveal')
         await wait(380)
@@ -3319,7 +3418,7 @@ try {
   } else if (ensembleIllumination) {
     const size = (width, height) => page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
     const panel = "document.querySelector('.production-map-ensemble')"
-    const core = id => `document.querySelector('[data-miniature-core="${id}"]')`
+    const core = id => `document.querySelector('[data-ensemble-entry] [data-miniature-core="${id}"]')`
     const opacity = id => `Number(document.querySelector('[data-miniature-halo="${id}"]')?.getAttribute('fill-opacity'))`
     const mix = mode => until(`productionAudio.engine.diagnostics().focusMode === '${mode}' && !productionAudio.engine.diagnostics().preparing`, 'Mix did not commit')
       .catch(async error => { throw Error(error.message + ': ' + JSON.stringify(await evaluate(
@@ -3397,6 +3496,11 @@ try {
     await evaluate(`${pin}.click()`)
     await until("document.querySelector('[data-ensemble-entry=\"/strings/viola\"]') && !document.querySelector('[data-ensemble-entry=\"/strings\"]')", 'Strings did not expand')
     assert.equal(await evaluate(`Boolean(${core('cello')})`), false)
+    const movingViola = "document.querySelector('[data-ensemble-family-motion] [data-miniature-halo=viola]')"
+    await until(`Boolean(${movingViola}) && Number(${movingViola}.getAttribute('fill-opacity')) > 0`,
+      'The moving Viola seats did not inherit their illumination')
+    assert.ok(await evaluate(`Number(${movingViola}.getAttribute('fill-opacity')) === ${opacity('viola')}`),
+      'Moving and destination Viola seats should share one envelope')
     await evaluate(`${pin}.click()`)
     await until(`document.querySelector('[data-ensemble-entry="/strings"]') && ${opacity('cello')} > 0`, 'New Strings miniature did not synchronize')
     await evaluate(`${tutti}.click()`)

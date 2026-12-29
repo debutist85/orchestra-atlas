@@ -10,6 +10,8 @@ export const miniatureIllumination = {
   updatesPerSecond: 30,
 }
 
+export const miniatureHaloStops = [[0, 1], [.48, .72], [1, 0]] as const
+
 function paint(core: SVGGElement, halo: SVGGElement, tint: number, opacity: number) {
   core.style.setProperty('--miniature-tint', tint + '%')
   halo.setAttribute('fill-opacity', String(opacity / 100))
@@ -23,17 +25,16 @@ const coreTint = (level: number) => Math.round(100 * miniatureIllumination.maxCo
 const haloOpacity = (level: number) => Math.round(100 * miniatureIllumination.maxHaloOpacity * level ** liquidOrbConfig.filled.bloomResponse)
 
 export function createMiniatureIllumination() {
+  type Target = { core: SVGGElement; halo: SVGGElement }
   type Track = {
-    id: OrchestraInstrument
-    core: SVGGElement
-    halo: SVGGElement
+    targets: Set<Target>
     intensity: number
     pulse: number
     tint: number
     opacity: number
     fresh: boolean
   }
-  const tracks = new Set<Track>()
+  const tracks = new Map<OrchestraInstrument, Track>()
   let visible = true
   let epoch: number | undefined
   let lastWrite = -Infinity
@@ -41,20 +42,34 @@ export function createMiniatureIllumination() {
 
   return {
     attach(svg: SVGSVGElement) {
-      const owned: Track[] = []
+      const owned: { id: OrchestraInstrument; track: Track; target: Target }[] = []
       const halos = svg.querySelectorAll<SVGGElement>('[data-miniature-halo]')
       svg.querySelectorAll<SVGGElement>('[data-miniature-core]').forEach((core, index) => {
         const id = core.dataset.miniatureCore as OrchestraInstrument
-        const track = { id, core, halo: halos[index], intensity: 0, pulse: 0, tint: 0, opacity: 0, fresh: true }
-        tracks.add(track)
-        owned.push(track)
+        let track = tracks.get(id)
+        if (!track) {
+          track = { targets: new Set(), intensity: 0, pulse: 0, tint: 0, opacity: 0, fresh: true }
+          tracks.set(id, track)
+        }
+        const target = { core, halo: halos[index] }
+        track.targets.add(target)
+        owned.push({ id, track, target })
+        if (track.tint || track.opacity) paint(core, target.halo, track.tint, track.opacity)
       })
-      return () => { for (const track of owned) tracks.delete(track) }
+      return () => {
+        for (const { id, track, target } of owned) {
+          track.targets.delete(target)
+          // React detaches the old representation before mounting its replacement.
+          if (!track.targets.size) queueMicrotask(() => {
+            if (!track.targets.size && tracks.get(id) === track) tracks.delete(id)
+          })
+        }
+      }
     },
     setVisible(value: boolean) {
       visible = value
       if (!visible) {
-        for (const track of tracks) track.fresh = true
+        for (const track of tracks.values()) track.fresh = true
         settledAtRest = false
       }
     },
@@ -67,8 +82,9 @@ export function createMiniatureIllumination() {
       const response = liquidOrbConfig.brightnessResponse
       let wrote = false
       let decaying = false
-      for (const track of tracks) {
-        const sample = frame.playing && !reducedMotion ? frame.activity.get(track.id) : undefined
+      for (const [id, track] of tracks) {
+        if (!track.targets.size) continue
+        const sample = frame.playing && !reducedMotion ? frame.activity.get(id) : undefined
         const target = sample?.active ? sample.intensity : 0
         const attack = sample?.active ? sample.attack ?? 0 : 0
         const fresh = track.fresh
@@ -85,8 +101,10 @@ export function createMiniatureIllumination() {
         const opacity = haloOpacity(level)
         const dirty = tint !== track.tint || opacity !== track.opacity
         if (dirty && (due || fresh || reset || reducedMotion)) {
-          if (tint !== track.tint) track.core.style.setProperty('--miniature-tint', tint + '%')
-          if (opacity !== track.opacity) track.halo.setAttribute('fill-opacity', String(opacity / 100))
+          for (const { core, halo } of track.targets) {
+            if (tint !== track.tint) core.style.setProperty('--miniature-tint', tint + '%')
+            if (opacity !== track.opacity) halo.setAttribute('fill-opacity', String(opacity / 100))
+          }
           track.tint = tint
           track.opacity = opacity
           wrote = true

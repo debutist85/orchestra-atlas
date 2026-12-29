@@ -31,6 +31,8 @@ export function bindEnsembleRemoval(panel: HTMLElement, direction: () => Ensembl
 
   const showPresentation = (source: HTMLButtonElement) => {
     if (presentation) return presentation.layer
+    // Let the layout coordinator release temporary ownership before cloning.
+    source.dispatchEvent(new Event('ensemble-removal-preview', { bubbles: true }))
     const { left, top, width, height } = source.getBoundingClientRect()
     const style = getComputedStyle(source)
     const layer = document.createElement('div')

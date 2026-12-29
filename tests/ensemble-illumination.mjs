@@ -22,11 +22,19 @@ try {
   assert.equal(cello.halo.opacity, .88)
   assert.equal(cello.core.style.tint, 72)
   assert.ok(viola.halo.opacity > 0 && viola.halo.opacity < cello.halo.opacity)
+  const movingCore = { ...cello.core, style: { ...cello.core.style, writes: 0 } }
+  const movingHalo = { ...cello.halo, writes: 0 }
+  const detachMoving = presenter.attach({
+    querySelectorAll: selector => [selector.includes('halo') ? movingHalo : movingCore],
+  })
+  assert.equal(movingHalo.opacity, .88, 'The moving presentation must inherit the existing envelope')
   activity.get('cello').intensity = 0
   presenter.present(frame, 16, .016, false)
   assert.equal(cello.halo.writes, 1)
   presenter.present(frame, 34, .018, false)
   assert.ok(cello.halo.opacity < .88)
+  assert.equal(movingHalo.opacity, cello.halo.opacity)
+  detachMoving()
   presenter.setVisible(false)
   const hidden = cello.halo.writes
   assert.equal(presenter.present(frame, 100, .066, false), false)

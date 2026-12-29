@@ -66,10 +66,11 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
 
   const scene = useRef<OrchestraScene>(null)
   const [miniatureIllumination] = useState(createMiniatureIllumination)
-  const inputs = useRef({ activitySource, onLayout, showInvitation })
+  const ensembleRevealed = useRef(true)
+  const inputs = useRef({ activitySource, onLayout, showInvitation, ensembleVisible })
   useLayoutEffect(() => {
-    inputs.current = { activitySource, onLayout, showInvitation }
-  }, [activitySource, onLayout, showInvitation])
+    inputs.current = { activitySource, onLayout, showInvitation, ensembleVisible }
+  }, [activitySource, onLayout, showInvitation, ensembleVisible])
   useLayoutEffect(() => {
     syncConductor(conductor.current, scene.current, showInvitation)
   }, [showInvitation])
@@ -78,7 +79,7 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
   }, [activitySource, miniatureIllumination])
   useLayoutEffect(() => {
     if (!ensembleVisible) scene.current?.cancelEnsembleGestures()
-    miniatureIllumination.setVisible(ensembleVisible)
+    miniatureIllumination.setVisible(ensembleVisible && ensembleRevealed.current)
   }, [ensembleVisible, miniatureIllumination])
   useLayoutEffect(() => {
     if (activitySource && ensembleVisible && entries.length) scene.current?.refreshActivity()
@@ -95,8 +96,14 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
   }, {
     connectRoute, exploration, registerCalibration, ensemble, setExperience, onCaption,
     onLayout: layout => inputs.current.onLayout?.(layout),
+    onEnsembleVisibility: visible => {
+      ensembleRevealed.current = visible
+      miniatureIllumination.setVisible(visible && inputs.current.ensembleVisible)
+    },
     mounted: next => {
       scene.current = next
+      ensembleRevealed.current = true
+      miniatureIllumination.setVisible(inputs.current.ensembleVisible)
       next?.setActivitySource(inputs.current.activitySource ?? null, miniatureIllumination.present)
       syncConductor(conductor.current, next, inputs.current.showInvitation)
     },

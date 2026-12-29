@@ -5,8 +5,8 @@ import type { GroupReference } from '../composition/composition'
 import { navigationPath } from '../navigation/navigation-path'
 import { groupName, miniatureFor, type EnsembleSnapshot } from './ensemble'
 import type { OrchestraInstrument } from '../../../domain/orchestra'
-import { useEnsembleReveal } from './use-ensemble-reveal'
-import { miniatureIllumination } from './miniature-illumination'
+import { EnsembleLayout } from './EnsembleLayout'
+import { miniatureHaloStops, miniatureIllumination } from './miniature-illumination'
 import './personal-ensemble.css'
 
 export function MiniatureConstellation({ group, attach }: { group: GroupReference; attach?: RefCallback<SVGSVGElement> }) {
@@ -30,9 +30,7 @@ export function MiniatureConstellation({ group, attach }: { group: GroupReferenc
       {attach ? <>
         <defs>
           {[...layers.gradients].map(([color, id]) => <radialGradient id={id} key={id}>
-            <stop stopColor={color} />
-            <stop offset=".48" stopColor={color} stopOpacity=".72" />
-            <stop offset="1" stopColor={color} stopOpacity="0" />
+            {miniatureHaloStops.map(([offset, opacity]) => <stop key={offset} offset={offset} stopColor={color} stopOpacity={opacity} />)}
           </radialGradient>)}
         </defs>
         {layers.instruments.map(([id, lights]) => <g key={id} data-miniature-halo={id} fillOpacity={0}>
@@ -41,11 +39,11 @@ export function MiniatureConstellation({ group, attach }: { group: GroupReferenc
         </g>)}
         {layers.instruments.map(([id, lights]) => <g key={id} data-miniature-core={id}>
           {lights.map(light => <circle key={light.id} cx={light.x} cy={light.y} r={light.radius}
-            fill={light.color} style={{ '--miniature-color': light.color } as CSSProperties} />)}
+            fill={light.color} data-seat={light.id} data-instrument={light.instrument} style={{ '--miniature-color': light.color } as CSSProperties} />)}
         </g>)}
         {miniature.lights.filter(light => !light.instrument).map(light =>
-          <circle key={light.id} cx={light.x} cy={light.y} r={light.radius} fill={light.color} />)}
-      </> : miniature.lights.map(light => <circle key={light.id} cx={light.x} cy={light.y} r={light.radius} fill={light.color} />)}
+          <circle key={light.id} cx={light.x} cy={light.y} r={light.radius} fill={light.color} data-seat={light.id} data-instrument={light.instrument} />)}
+      </> : miniature.lights.map(light => <circle key={light.id} cx={light.x} cy={light.y} r={light.radius} fill={light.color} data-seat={light.id} data-instrument={light.instrument} />)}
     </svg>
   )
 }
@@ -60,7 +58,6 @@ export function PersonalEnsemble({ entries, members, exiting, onExplore, onClear
   style?: CSSProperties
   attachMiniature?: RefCallback<SVGSVGElement>
 }) {
-  const list = useEnsembleReveal(entries, members)
   const departing = exiting.filter(({ group }) => !entries.some(({ group: active }) =>
     active.familyId === group.familyId &&
     (active.level === 'family' || group.level === 'family' || active.instrumentId === group.instrumentId)))
@@ -73,7 +70,7 @@ export function PersonalEnsemble({ entries, members, exiting, onExplore, onClear
           <span>Clear</span>
         </button>
       </div>
-      <ul ref={list} className="atlas-ensemble-list">
+      <EnsembleLayout entries={entries} members={members} attachMiniature={attachMiniature}>
         {[...entries, ...departing].map(({ group }, index) => {
           const closing = index >= entries.length
           const name = groupName(group)
@@ -86,7 +83,7 @@ export function PersonalEnsemble({ entries, members, exiting, onExplore, onClear
             </li>
           )
         })}
-      </ul>
+      </EnsembleLayout>
     </aside>
   )
 }
