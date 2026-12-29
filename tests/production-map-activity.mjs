@@ -34,5 +34,19 @@ try {
   assert.equal(source().activity, second)
   assert.equal(second.has('cello'), false)
   assert.equal(second.get('horn').intensity, 0.5)
+  const weights = new Map([['cello', 0], ['horn', .25]])
+  const weightedClock = { ...clock, profile: { ...profile, instruments: { ...profile.instruments, horn: [.5, .5] } },
+    audibleStarted: true, audibleWeights: weights }
+  const weightedSource = createMapActivitySource(lead => {
+    assert.equal(lead, .02, 'gain automation receives the same visual lead as the recording profile')
+    return weightedClock
+  })
+  const weighted = weightedSource()
+  assert.deepEqual(weighted.activity.get('cello'), { intensity: 0, attack: 0, active: false },
+    'A silent instrument may have a recorded note and onset')
+  assert.equal(weighted.activity.get('horn').intensity, .125)
+  weights.set('cello', .5)
+  assert.deepEqual(weightedSource().activity.get('cello'), { intensity: .3, attack: .4, active: true })
+  assert.equal(weightedClock.profile.instruments.cello[0], .6, 'Recorded profile is unchanged')
   console.log('Passed single-pull map activity, reusable frame buffers, visual lead, pause, seek epoch and profile replacement.')
 } finally { await server.close() }

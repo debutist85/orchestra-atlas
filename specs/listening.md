@@ -144,11 +144,11 @@ Chunk requests use `AbortController`. Cancellation is expected and must not be r
 |---|---|
 | Musical activity / intensity | activity profile + transport (onset gates for timing, envelopes for strength) |
 | Effective listening intent | Tutti, then canonical personal ensemble, then navigation |
-| Audible scope | playback plan + transition state |
+| Effective audible contribution | scheduled source coverage, stem gains, and scope gains at the compensated output time |
 | Continuous gain | ensemble and selected intensity |
 | Visual emphasis | map materials / ghosts / rings |
 
-Keep these independent. Map activity must work when stems are not loaded.
+Recorded profiles remain available independently of stem loading. The Map weights each recorded intensity and onset by its effective audible contribution. During preparation it continues to follow the sources currently audible. Navigation emphasis and hover remain independent.
 
 ### Autoplay and browser behavior
 

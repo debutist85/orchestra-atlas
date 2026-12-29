@@ -1,6 +1,7 @@
 import { mediaUrl } from '../../../shared/utilities/media-url'
 import { fetchActivityProfile, gateAt, intensityAt, latestOnsetAt, orchestraIntensityAt, type ActivityProfile } from './activity-profile'
 import type { ExcerptDefinition } from '../resources/excerpt'
+import type { OrchestraInstrument } from '../../../domain/orchestra'
 import type { PlaybackStatus } from '../playback/playback-state'
 
 export type ActivityFrame = {
@@ -9,6 +10,8 @@ export type ActivityFrame = {
   status: PlaybackStatus
   epoch: number
   audibleStarted: boolean
+  /** Borrowed normalized source weights, sampled with the requested visual lead. */
+  audibleWeights?: ReadonlyMap<OrchestraInstrument, number>
   profileStatus: 'idle' | 'loading' | 'revised' | 'fallback' | 'unavailable'
   /** Borrowed profile data. Consumers must treat its arrays and objects as read-only. */
   profile: ActivityProfile | null
@@ -76,11 +79,12 @@ export function createActivityReader(excerpt: ExcerptDefinition) {
       changed()
     },
     // One borrowed frame per session. Valid until the next read.
-    read(position: number, status: PlaybackStatus, epoch: number, audibleStarted: boolean): Readonly<ActivityFrame> {
+    read(position: number, status: PlaybackStatus, epoch: number, audibleStarted: boolean, audibleWeights?: ActivityFrame['audibleWeights']): Readonly<ActivityFrame> {
       frame.position = position
       frame.status = status
       frame.epoch = epoch
       frame.audibleStarted = audibleStarted
+      frame.audibleWeights = audibleWeights
       frame.profile = revised ?? gain
       frame.profileStatus = revised ? 'revised' : gain ? 'fallback'
         : request && !finished ? 'loading' : finished || gainFinished ? 'unavailable' : 'idle'
@@ -98,6 +102,7 @@ export function createActivityReader(excerpt: ExcerptDefinition) {
       gain = revised = null
       finished = gainFinished = false
       frame.profile = null
+      frame.audibleWeights = undefined
       frame.profileStatus = 'idle'
       listeners.clear()
     },

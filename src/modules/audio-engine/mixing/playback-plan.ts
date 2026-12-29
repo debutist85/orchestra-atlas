@@ -17,6 +17,29 @@ export function familyStemId(excerpt: ExcerptDefinition, familyId: FamilyId) {
   return file ? leafStemId(file) : undefined
 }
 
+const recordedFamilyMembers = (excerpt: ExcerptDefinition, family: FamilyId) =>
+  familyInstrumentIds(family).filter(id => instrumentStemId(excerpt, id))
+
+export function stemInstrumentCoverage(excerpt: ExcerptDefinition) {
+  const coverage = new Map<string, Set<OrchestraInstrument>>()
+  const add = (stemId: string, ids: readonly OrchestraInstrument[]) => {
+    const instruments = coverage.get(stemId) ?? new Set()
+    for (const id of ids) instruments.add(id)
+    coverage.set(stemId, instruments)
+  }
+  const recorded = Object.keys(excerpt.stems) as OrchestraInstrument[]
+  for (const id of recorded) {
+    const stem = instrumentStemId(excerpt, id)
+    if (stem) add(stem, [id])
+  }
+  for (const family of familyIds) {
+    const stem = familyStemId(excerpt, family)
+    if (stem) add(stem, recordedFamilyMembers(excerpt, family))
+  }
+  add(fullOrchestraStemId(excerpt), recorded.filter(id => instrumentStemId(excerpt, id)))
+  return coverage
+}
+
 // Families that have instruments in the excerpt but no premix. The asset
 // scripts refuse to run while any are missing, because focus would
 // otherwise fall silent for that family.
@@ -45,7 +68,7 @@ function ensemblePlan(
   for (const family of familyIds) {
     const members = familyInstrumentIds(family)
     const premix = familyStemId(excerpt, family)
-    const recordedMembers = members.filter(id => instrumentStemId(excerpt, id))
+    const recordedMembers = recordedFamilyMembers(excerpt, family)
     const coveredMembers = recordedMembers.length ? recordedMembers : members
     if (!playable(premix) || !coveredMembers.every(id => selected.has(id))) continue
     const contributions = recordedMembers.map(id => instrumentStemId(excerpt, id)!)

@@ -46,8 +46,8 @@
       fixture.selections++
       applySelection(selection)
     }
-    listeningEngine.activity.read = () => {
-      const frame = read()
+    listeningEngine.activity.read = lead => {
+      const frame = read(lead)
       fixture.reads++
       fixture.lastSample = { position: frame.position, epoch: frame.epoch, status: frame.status, profile: frame.profileStatus }
       return frame

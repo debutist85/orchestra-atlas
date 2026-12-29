@@ -3314,7 +3314,7 @@ try {
     assert.equal(await evaluate(`performance.getEntriesByType('resource').some(({ name }) => name.includes('/modules/orchestra-map/') || name.includes('/modules/audio-engine/'))`), false)
     console.log('Standalone Inspector passed error/retry, first frame, projection, portrait resize, media intents, stale replacement, disposal, remount, and module isolation.')
   } else if (stageFourAudio) {
-    const output = process.env.ATLAS_CONDUCTOR_CAPTURE
+    const output = process.env.ATLAS_AUDIBLE_CAPTURE ?? process.env.ATLAS_CONDUCTOR_CAPTURE
     const captureIntro = async name => {
       if (!output) return
       const { mkdir, writeFile } = await import('node:fs/promises')
@@ -3424,6 +3424,16 @@ try {
         && JSON.stringify(current.stems) === '${JSON.stringify(stems)}'
         && ('${mode}' !== 'ensemble' || current.backgroundGain === 0);
     })()`, 'Listening mix did not settle at ' + stems.join(','))
+    const weights = () => state('Object.fromEntries(read().audibleWeights)')
+    const captureAudibleMode = async mode => {
+      if (!process.env.ATLAS_AUDIBLE_CAPTURE) return
+      await wait(1100)
+      await captureIntro('audible-' + mode + '-cello')
+    }
+    const advanceMix = async () => {
+      await evaluate('window.fixtureClock += 1')
+      await wait(150)
+    }
     await settledPin('Cello')
     await evaluate(`${pin}.click()`)
     await mix(['cello'], 'ensemble')
@@ -3435,17 +3445,31 @@ try {
     await mix(['cello', 'horn'], 'ensemble')
     await goTo('/woodwinds/flute')
     await mix(['cello', 'horn'], 'ensemble')
+    await advanceMix()
+    const personal = await weights()
+    assert.equal(personal.cello, 1)
+    assert.equal(personal.horn, 1)
+    assert.equal(personal.flute, 0)
     assert.equal(await evaluate('window.productionAudio.selections'), pinnedCount + 1)
 
     await evaluate(`${tutti}.click()`)
     await mix([], 'orchestra')
+    assert.equal((await weights()).flute, 0, 'Tutti illuminated Flute before the audio handoff')
+    await advanceMix()
+    assert.equal((await weights()).flute, 1)
     const lockedCount = await evaluate('window.productionAudio.selections')
     await goTo('/strings/cello')
     await settledPin('Cello')
     await evaluate(`${pin}.click()`)
     assert.equal(await evaluate('window.productionAudio.selections'), lockedCount)
+    assert.equal((await weights()).cello, 1, 'Membership edit changed the audible Tutti mix')
+    await captureAudibleMode('tutti')
     await evaluate(`${tutti}.click()`)
     await mix(['horn'], 'ensemble')
+    await advanceMix()
+    assert.equal((await weights()).horn, 1)
+    assert.equal((await weights()).cello, 0)
+    await captureAudibleMode('personal')
     assert.equal(await state('engine.transportSnapshot().epoch'), lockTransport.epoch)
     assert.equal(await evaluate('Boolean(window.bed.stopped)'), false)
 
@@ -3457,6 +3481,11 @@ try {
     await until(`!${clear}?.closest('[inert]') && !${clear}?.disabled`, 'Ensemble panel did not return')
     await evaluate(`${clear}.click()`)
     await mix(['cello'], 'instrument')
+    await advanceMix()
+    const navigation = await weights()
+    assert.equal(navigation.cello, 1)
+    assert.ok(navigation.flute > 0 && navigation.flute < 1)
+    await captureAudibleMode('navigation')
     assert.equal(await evaluate('location.pathname'), '/strings/cello')
     assert.equal(await state('engine.transportSnapshot().epoch'), lockTransport.epoch)
     console.log('Verified personal ensemble pinning, locked membership edits, Inspector continuity, and Clear fallback.')
@@ -3471,6 +3500,7 @@ try {
     await seek(20)
     await until('window.productionAudio.lastSample?.epoch === 1', 'Playing seek did not wake the map')
     await evaluate(`${toggle}.click()`)
+    assert.ok(Object.values(await weights()).every(weight => weight === 0))
     assert.ok(await evaluate(`!${footer}.inert && ${invitation}.dataset.phase === 'complete'`))
     await seek(24)
     await until("window.productionAudio.lastSample?.epoch === 2 && window.productionAudio.lastSample?.position === 24 && window.productionAudio.lastSample?.status === 'paused'",

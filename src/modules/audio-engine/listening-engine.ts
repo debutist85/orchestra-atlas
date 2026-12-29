@@ -1,7 +1,7 @@
 import { createListeningLoadStore, type ListeningLoadState } from './playback/load-state'
 import { createPlaybackStore, type PlaybackState } from './playback/playback-state'
 import { defaultListeningLoadStore, defaultPlaybackStore } from './playback/default-session-state'
-import { instrumentCatalog } from '../../domain/orchestra'
+import { instrumentCatalog, type OrchestraInstrument } from '../../domain/orchestra'
 import {
   audioSelection, backgroundGainFor, ensembleIntensity,
   focusBoostGain, focusDepth, orchestraAverageIntensity, selectedFocusIntensity, soloIntensityGain,
@@ -13,9 +13,10 @@ import { createActivityReader, fetchExcerptActivity, sampleActivityAt, type Acti
 import {
   intensityAt, orchestraIntensityAt, sharedIntensityAt, type ActivityProfile,
 } from './activity/activity-profile'
+import { createGainEnvelope } from './mixing/gain-envelope'
 import { createChunkScheduler, nextChunkGatesPlayback } from './resources/chunk-scheduler'
 import { chunkIndexAt, chunkOffsetAt, originFromStart } from './resources/transport'
-import { instrumentStemId, playbackPlan, type PlaybackPlan } from './mixing/playback-plan'
+import { instrumentStemId, playbackPlan, stemInstrumentCoverage, type PlaybackPlan } from './mixing/playback-plan'
 import {
   arrivingStemIds, BACKGROUND_FADE_SECONDS, departingStemIds, HANDOFF_SECONDS,
   rampValue, restingRamp, START_LEAD, transitionKind, type GainRamp,
@@ -86,6 +87,13 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
   // the visuals share one AudioContext clock.
   const bedStemId = fullOrchestraStemId(currentExcerpt)
   const bedStems = [bedStemId]
+  const sourceCoverage = stemInstrumentCoverage(currentExcerpt)
+  const audibleWeights = new Map<OrchestraInstrument, number>()
+  for (const instruments of sourceCoverage.values()) {
+    for (const id of instruments) audibleWeights.set(id, 0)
+  }
+  const bedEnvelope = createGainEnvelope(1)
+  const focusEnvelope = createGainEnvelope(0)
   let origin = 0
   let scheduledStart = 0
   let timer: ReturnType<typeof setInterval> | null = null
@@ -181,20 +189,6 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
   // orchestraBoost's declaration).
   const targetBackground = () => backgroundGainFor(activeMix, undefined, focusReady)
 
-  const fadeTo = (gain: GainNode | null, value: number, when: number, duration = HANDOFF_SECONDS) => {
-    if (!gain || !context) return
-    const start = Math.max(when, context.currentTime)
-    if (typeof gain.gain.cancelAndHoldAtTime === 'function') {
-      gain.gain.cancelAndHoldAtTime(start)
-    } else {
-      const current = gain.gain.value
-      gain.gain.cancelScheduledValues(start)
-      gain.gain.setValueAtTime(current, start)
-    }
-    if (duration > 0) gain.gain.linearRampToValueAtTime(value, start + duration)
-    else gain.gain.setValueAtTime(value, start)
-  }
-
   // Refreshes both the highlighted stem's boost (focusBoost) and the
   // full-orchestra layer's boost (orchestraBoost) on the audio timer,
   // from a single mix-level snapshot — replaces what used to be two
@@ -254,8 +248,10 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     const levels = mixLevelsAt(clockPosition() + START_LEAD)
     lastBackground = background * (focusReady ? 1 : soloIntensityGain(levels.ensemble))
     lastFocusGain = focusReady ? focusMakeup(levels) : 0
-    fadeTo(orchestraGain, background, when, duration)
-    fadeTo(focusScope, focusReady ? 1 : 0, when, duration)
+    if (context && orchestraGain && focusScope) {
+      bedEnvelope.automate(orchestraGain.gain, context, background, when, duration)
+      focusEnvelope.automate(focusScope.gain, context, focusReady ? 1 : 0, when, duration)
+    }
     if (duration === 0) focusBoost?.gain.setValueAtTime(lastFocusGain || 1, when)
     const start = Math.max(when, clockNow())
     focusRamp = { from: rampValue(focusRamp, start), to: focusReady ? 1 : 0, start, duration }
@@ -509,9 +505,9 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     mix = previewSelection ?? selection
     desired = playbackPlan(mix, currentExcerpt, scheduler.manifest()?.stems)
     if (!attached) return
-    if (context && (mix.isolated || previousMix.isolated)) {
+    if (context && orchestraGain && (mix.isolated || previousMix.isolated)) {
       const background = backgroundGainFor(mix, undefined, focusReady)
-      fadeTo(orchestraGain, background, context.currentTime)
+      bedEnvelope.automate(orchestraGain.gain, context, background, context.currentTime, HANDOFF_SECONDS)
       lastBackground = background
     }
     if (preparing && transitionKind(previousPlan, desired) === 'none' && sameMix(previousMix, mix, desired)) return
@@ -546,10 +542,12 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     master = context.createGain()
     orchestraGain = context.createGain()
     orchestraGain.gain.value = targetBackground()
+    bedEnvelope.reset(orchestraGain.gain.value)
     orchestraBoost = context.createGain()
     orchestraBoost.gain.value = 1
     focusScope = context.createGain()
     focusScope.gain.value = 0
+    focusEnvelope.reset(0)
     focusBoost = context.createGain()
     focusBoost.gain.value = 1
     orchestraGain.connect(orchestraBoost)
@@ -647,12 +645,35 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     return stop
   }
 
-  const activityFrame = () => {
+  const activityFrame = (visualLeadSeconds = 0) => {
     const state = playback.getState()
     const time = clockNow()
     const latency = outputLatency()
     const audibleStarted = hasRunningClock(state) && time >= scheduledStart + latency
-    return activity.read(audiblePositionAt(state, time, latency), state.status, state.epoch, audibleStarted)
+    const position = audiblePositionAt(state, time, latency)
+    for (const id of audibleWeights.keys()) audibleWeights.set(id, 0)
+
+    const manifest = scheduler.manifest()
+    const sampleTime = time - latency + visualLeadSeconds
+    const logical = origin + sampleTime
+    if (audibleStarted && manifest && logical < state.duration && logical >= 0) {
+      const index = chunkIndexAt(logical, manifest)
+      const bedWeight = bedEnvelope.at(sampleTime)
+      const focusWeight = focusEnvelope.at(sampleTime)
+      // Use the scheduled scope and stem ramps, excluding dynamic makeup.
+      // Complementary gains add through a premix swap and saturate at unity
+      // when a recording is represented in both the bed and a focus stem.
+      for (const [stemId, instruments] of sourceCoverage) {
+        const scope = stemId === bedStemId ? bedWeight : focusWeight
+        if (scope <= 0 || !instruments.size) continue
+        const contribution = scope * scheduler.scheduledGainAt(stemId, index, sampleTime)
+        if (contribution <= 0) continue
+        for (const id of instruments) {
+          audibleWeights.set(id, Math.min(1, (audibleWeights.get(id) ?? 0) + contribution))
+        }
+      }
+    }
+    return activity.read(position, state.status, state.epoch, audibleStarted, audibleWeights)
   }
 
   const releaseAudio = () => {

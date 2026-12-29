@@ -4,7 +4,7 @@ import { sampleBrightnessActivity, type BrightnessSample } from './brightness-re
 import { liquidOrbConfig } from './config'
 import type { AudibleActivity } from '../rendering/audio-highlight'
 
-export function createMapActivitySource(read: () => Readonly<ActivityFrame>) {
+export function createMapActivitySource(read: (visualLeadSeconds?: number) => Readonly<ActivityFrame>) {
   type Signal = AudibleActivity & BrightnessSample
   const buffers = [0, 1].map(() => ({ profile: null as ActivityFrame['profile'], activity: new Map<OrchestraInstrument, Signal>() }))
   let next = 0
@@ -13,7 +13,8 @@ export function createMapActivitySource(read: () => Readonly<ActivityFrame>) {
   const frame = { activity: buffers[0].activity, position: 0, playing: false, epoch: 0 }
 
   return () => {
-    const { profile, position, status, epoch } = read()
+    const response = liquidOrbConfig.brightnessResponse
+    const { profile, position, status, epoch, audibleWeights } = read(response.leadMs / 1000)
     if (profile !== lastProfile) {
       lastProfile = profile
       instruments = Object.keys(profile?.instruments ?? {}) as OrchestraInstrument[]
@@ -33,7 +34,10 @@ export function createMapActivitySource(read: () => Readonly<ActivityFrame>) {
     frame.epoch = epoch
     for (const instrument of instruments) {
       const signal = frame.activity.get(instrument)!
-      sampleBrightnessActivity(profile, instrument, position, frame.playing, liquidOrbConfig.brightnessResponse, signal)
+      const weight = audibleWeights ? audibleWeights.get(instrument) ?? 0 : 1
+      sampleBrightnessActivity(profile, instrument, position, frame.playing && weight > 0, response, signal)
+      signal.intensity *= weight
+      signal.attack *= weight
       signal.active = signal.intensity > 0
     }
     return frame

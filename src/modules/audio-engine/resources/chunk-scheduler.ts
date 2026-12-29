@@ -6,11 +6,14 @@ import {
   chunkIndexAt, chunkLogicalDuration, chunkOffsetAt, chunkStartTime,
   contextTimeForLogical, preloadWindow, type ChunkManifest,
 } from './transport'
+import { audibleContextTime, createGainEnvelope } from '../mixing/gain-envelope'
 import { HANDOFF_SECONDS } from '../mixing/playback-transition'
 
 export { HANDOFF_SECONDS, START_LEAD } from '../mixing/playback-transition'
 
 type LoadEntry = { buffer: AudioBuffer; fetchMs: number; decodeMs: number }
+type SourceSpan = { start: number; end: number }
+type ScheduledSource = SourceSpan & { node: AudioBufferSourceNode }
 type LoadSlot = { key: string; priority: number; resolve: (active: boolean) => void }
 
 const MAX_CONCURRENT_LOADS = 4
@@ -142,8 +145,9 @@ export function createChunkScheduler() {
   const buffers = new Map<string, LoadEntry>()
   const inflight = new Map<string, Promise<LoadEntry | undefined>>()
   const controllers = new Map<string, AbortController>()
-  const sources = new Map<string, AudioBufferSourceNode>()
-  const stemGains = new Map<string, GainNode>()
+  const sources = new Map<string, ScheduledSource>()
+  const audibleTails = new Map<string, SourceSpan[]>()
+  const stemGains = new Map<string, { node: GainNode; envelope: ReturnType<typeof createGainEnvelope> }>()
   const wanted = new Set<string>()
   let lastFetchMs = 0
   let lastDecodeMs = 0
@@ -218,13 +222,38 @@ export function createChunkScheduler() {
     let gain = stemGains.get(stemId)
     if (!gain && context && output) {
       const isBed = stemId === bed?.stemId
-      gain = context.createGain()
-      gain.gain.value = isBed ? 1 : 0
-      gain.connect(isBed ? bed!.output : output)
+      const node = context.createGain()
+      node.gain.value = isBed ? 1 : 0
+      node.connect(isBed ? bed!.output : output)
+      gain = { node, envelope: createGainEnvelope(node.gain.value) }
       stemGains.set(stemId, gain)
     }
     return gain
   }
+  const trimAudibleTails = () => {
+    if (!context) return
+    const cutoff = audibleContextTime(context)
+    for (const [key, spans] of audibleTails) {
+      const first = spans.findIndex(span => span.end > cutoff)
+      if (first < 0) audibleTails.delete(key)
+      else if (first > 0) spans.splice(0, first)
+    }
+  }
+
+  const stopSource = (key: string, source: ScheduledSource, preserveTail: boolean) => {
+    if (preserveTail && context) {
+      const end = Math.min(source.end, context.currentTime)
+      if (end > source.start && end > audibleContextTime(context)) {
+        const spans = audibleTails.get(key) ?? []
+        spans.push({ start: source.start, end })
+        audibleTails.set(key, spans)
+      }
+    }
+    try { source.node.stop() } catch { /* already stopped */ }
+    source.node.disconnect()
+    sources.delete(key)
+  }
+
   const bedStems = () => bed && manifest?.stems.includes(bed.stemId) ? [bed.stemId] : []
 
   const loadOne = (stemId: string, index: number, priority: number) => {
@@ -413,7 +442,7 @@ export function createChunkScheduler() {
         if (late) lateSchedules += 1
         const source = context.createBufferSource()
         source.buffer = entry.buffer
-        source.connect(gain)
+        source.connect(gain.node)
         // Without an explicit duration, a source plays its whole decoded
         // buffer — but AAC encoder priming and frame padding mean a chunk's
         // decoded length isn't guaranteed to exactly match its nominal
@@ -423,7 +452,8 @@ export function createChunkScheduler() {
         // "random" volume jumps. Clipping to the chunk's own slot makes
         // consecutive chunks meet exactly, with neither gap nor overlap.
         source.start(when, sourceOffset, logicalDuration - sourceOffset)
-        sources.set(key, source)
+        const end = when + Math.min(logicalDuration, entry.buffer.duration ?? logicalDuration) - sourceOffset
+        sources.set(key, { node: source, start: when, end })
       }
     },
     scheduleWindow(stems: readonly string[], origin: number, logicalTime: number, playing: boolean) {
@@ -437,14 +467,28 @@ export function createChunkScheduler() {
     hasScheduled(stemId: string, index: number) {
       return sources.has(bufferKey(stemId, index))
     },
+    scheduledGainAt(stemId: string, index: number, time: number) {
+      const weight = stemGains.get(stemId)?.envelope.at(time) ?? 0
+      if (weight <= 0) return 0
+      const key = bufferKey(stemId, index)
+      const source = sources.get(key)
+      if (source && time >= source.start && time < source.end) return weight
+      const tails = audibleTails.get(key)
+      if (tails) {
+        for (const { start, end } of tails) {
+          if (time >= start && time < end) return weight
+        }
+      }
+      return 0
+    },
     stopSources(stemIds?: readonly string[]) {
       const allow = stemIds ? new Set(stemIds) : undefined
+      if (allow) trimAudibleTails()
+      else audibleTails.clear()
       for (const [key, source] of sources) {
         const stemId = key.slice(0, key.lastIndexOf(':'))
         if (allow && !allow.has(stemId)) continue
-        try { source.stop() } catch { /* already stopped */ }
-        source.disconnect()
-        sources.delete(key)
+        stopSource(key, source, Boolean(allow))
       }
     },
     prune(focusedStems: readonly string[], time: number) {
@@ -478,29 +522,16 @@ export function createChunkScheduler() {
       // orchestra transition that would cut the old layer immediately while
       // the orchestra gain is still ramping up. Only retire chunks that are
       // genuinely behind the playhead here.
+      trimAudibleTails()
       for (const [key, source] of sources) {
         const split = key.lastIndexOf(':')
         const chunk = Number(key.slice(split + 1))
-        if (scheduledChunkIsExpired(chunk, index)) {
-          try { source.stop() } catch { /* already stopped */ }
-          source.disconnect()
-          sources.delete(key)
-        }
+        if (scheduledChunkIsExpired(chunk, index)) stopSource(key, source, true)
       }
     },
     setStemGain(stemId: string, value: number, when: number, seconds = HANDOFF_SECONDS) {
       const gain = stemGain(stemId)
-      if (!gain || !context) return
-      const start = Math.max(when, context.currentTime)
-      if (typeof gain.gain.cancelAndHoldAtTime === 'function') {
-        gain.gain.cancelAndHoldAtTime(start)
-      } else {
-        const current = gain.gain.value
-        gain.gain.cancelScheduledValues(start)
-        gain.gain.setValueAtTime(current, start)
-      }
-      if (seconds > 0) gain.gain.linearRampToValueAtTime(value, start + seconds)
-      else gain.gain.setValueAtTime(value, start)
+      if (gain && context) gain.envelope.automate(gain.node.gain, context, value, when, seconds)
     },
     diagnostics() {
       const loaded = new Set<number>()
@@ -532,7 +563,7 @@ export function createChunkScheduler() {
       for (const slot of loadQueue.splice(0)) slot.resolve(false)
       queuedSlots.clear()
       wanted.clear()
-      for (const gain of stemGains.values()) gain.disconnect()
+      for (const gain of stemGains.values()) gain.node.disconnect()
       stemGains.clear()
       protectedKeys.clear()
       preferredKeys.clear()

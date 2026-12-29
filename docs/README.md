@@ -45,6 +45,7 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 | [Stage 10A · Personal ensemble listening](personal-ensemble-listening.md) | Listening priority, source coverage, transition behavior, and validation |
 | [Stage 10B.1 · Musical bloom](musical-bloom.md) | Rendering audit, hover separation, screenshots, and verification |
 | [Stage 10B.1 · Illumination refinement](musical-illumination.md) | Legacy hover comparison, measured input dynamics, and calibration |
+| [Stage 10B.2 · Audible mix-aware illumination](audible-mix-illumination.md) | Scheduled source coverage, gain synchronization, and browser validation |
 | [Export All calibration](art-direction-export.md) | Development shortcut, archive contents, draft handling and verification |
 
 ## Visual experiments
