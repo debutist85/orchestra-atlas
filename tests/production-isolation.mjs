@@ -11,7 +11,9 @@ const violations = []
 const developmentSource = /(?:^|\/)src\/(?:dev\/|modules\/[^/]+\/(?:diagnostics|legacy)\/)/
 const developmentCSS = /\.map-node-debug-label|\.map-debug-ui|\.production-orchestra-map__guides|\.map-camera-calibration|\.inspector-calibration|\.instrument-explore__debug|\[data-hotspot-calibrating/
 const developmentKey = /forceQuality|map-node-debug-label|orchestra-atlas:hotspot-draft|orchestra-atlas\.camera-calibration\.v1|atlas\.(?:(?:inspector|hotspot)-)?composition-editor\.v1|\/dev\/(?:activity-review|liquid-orb)|inspector-composition-preview|atlas\.model-pose|atlas\.lighting/
-const developmentAsset = /(?:^|\/)\.gitkeep$|^audio\/[^/]+\/stems\/raw\/|^audio\/beethoven-7th-2nd\/activity\/beethoven-7th-2nd_legacy\.json$/
+const developmentAsset = /^3d\/instrument-pack-staging\/meshopt-mixed\/|(?:^|\/)\.gitkeep$|^audio\/[^/]+\/stems\/raw\/|^audio\/beethoven-7th-2nd\/activity\/beethoven-7th-2nd_legacy\.json$/
+const previousLocalModels = process.env.VITE_LOCAL_MODELS
+process.env.VITE_LOCAL_MODELS = 'false'
 const sourceName = id => relative(process.cwd(), id.replace(/^\0/, '').split('?')[0]).replaceAll('\\', '/')
 
 try {
@@ -68,6 +70,9 @@ try {
     for (const next of chunks.get(file).imports) visit(next)
   }
   for (const [file, chunk] of chunks) if (chunk.entry) visit(file)
+  const decoder = [...chunks.keys()].filter(file => /(?:^|\/)meshopt_decoder\.module-/.test(file))
+  assert.equal(decoder.length, 1, 'production emits one Meshopt decoder chunk')
+  assert(!initial.has(decoder[0]), 'the Meshopt decoder stays outside the static entry graph')
   const sizes = async paths => {
     const result = { bytes: 0, gzip: 0, brotli: 0 }
     for (const file of paths) {
@@ -81,6 +86,7 @@ try {
   const distribution = await Promise.all(files.map(file => stat(join(output, file))))
   console.log(JSON.stringify({
     initialJavaScript: await sizes(initial),
+    meshoptDecoder: await sizes(decoder),
     totalJavaScript: await sizes(chunks.keys()),
     inspector: await sizes([...chunks.keys()].filter(file => /(?:InstrumentModel|instrument-inspector)-/.test(file))),
     css: await sizes(files.filter(file => file.endsWith('.css'))),
@@ -90,5 +96,7 @@ try {
   }, null, 2))
   console.log('Production isolation passed for rendered modules, CSS and copied assets.')
 } finally {
+  if (previousLocalModels === undefined) delete process.env.VITE_LOCAL_MODELS
+  else process.env.VITE_LOCAL_MODELS = previousLocalModels
   await rm(output, { recursive: true, force: true })
 }

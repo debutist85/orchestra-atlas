@@ -26,7 +26,15 @@ const fixturePlugin = {
   configureServer(server) { installFixtures(server) },
   configurePreviewServer(server) { installFixtures(server) },
 }
+const protectedVariant = process.env.ATLAS_ASSET_DELIVERY
+const modelFixture = protectedVariant
+  ? await (await import('../protected-assets/fixture.mjs')).makeFixture(protectedVariant, 'http://127.0.0.1:' + port)
+  : process.env.ATLAS_MESHOPT_COLLECTION === '1'
+  ? (await import('../3d-toolchain/meshopt-collection-fixture.mjs')).collectionFixture
+  : process.env.ATLAS_MESHOPT_LOCAL === '1'
+    ? (await import('../3d-toolchain/meshopt-fixture.mjs')).meshoptFixture : undefined
 function installFixtures(previewServer) {
+  if (modelFixture) previewServer.middlewares.use(modelFixture)
   if (process.env.ATLAS_STARTUP_AUDIO === 'silent-http') {
     const latency = Number(process.env.ATLAS_STARTUP_BED_DELAY_MS ?? 0)
     previewServer.middlewares.use((request, response, next) => {

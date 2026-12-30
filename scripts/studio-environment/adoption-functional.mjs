@@ -5,9 +5,15 @@ import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import sharp from 'sharp'
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:4176'
 const output = process.env.ATLAS_FUNCTIONAL_OUTPUT ?? 'reports/stage-2.3-adoption'
+const meshoptSmoke = process.argv[3] === 'meshopt'
+const meshoptRoute = process.env.ATLAS_MESHOPT_SMOKE_ROUTE
+const closeupLabel = process.env.ATLAS_MESHOPT_SMOKE_HOTSPOT ?? 'Keys'
+const isolatedOrigin = process.env.ATLAS_FUNCTIONAL_LOCAL_ORIGIN
+const textureSmoke = process.argv[3] === 'textures'
 const build = process.env.ATLAS_FUNCTIONAL_BUILD ?? '/tmp/atlas-adoption-production'
 const manifest = JSON.parse(await readFile(join(build, '.vite/manifest.json')))
 const feature = '/' + manifest['src/app/transitions/ExploreScreen.tsx'].file
@@ -42,7 +48,23 @@ try {
     const message = JSON.parse(data)
     if (message.method === 'Fetch.requestPaused') {
       held.push(message.params)
-      if (rejectFeature && message.params.request.url.endsWith(feature)) {
+      if (isolatedOrigin) {
+        const { requestId, request } = message.params
+        void (async () => {
+          try {
+            const url = new URL(request.url)
+            const response = await fetch(new URL(url.pathname + url.search, isolatedOrigin), {
+              headers: { Accept: request.headers.Accept ?? '*/*', 'Accept-Encoding': 'gzip' },
+            })
+            const contentType = response.headers.get('content-type')
+            await send('Fetch.fulfillRequest', { requestId, responseCode: response.status,
+              responseHeaders: contentType ? [{ name: 'Content-Type', value: contentType }] : [],
+              body: Buffer.from(await response.arrayBuffer()).toString('base64') })
+          } catch {
+            await send('Fetch.failRequest', { requestId, errorReason: 'Failed' }).catch(() => undefined)
+          }
+        })()
+      } else if (rejectFeature && message.params.request.url.endsWith(feature)) {
         void send('Fetch.failRequest', { requestId: message.params.requestId, errorReason: 'Failed' }).catch(() => undefined)
       }
     }
@@ -66,10 +88,10 @@ try {
   }
   const expect = (expression, label) => until(() => evaluate(expression), label)
   const click = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`)
-  const openButton = 'button[aria-label="Explore Clarinet"]'
+  const openButton = meshoptSmoke && meshoptRoute ? 'button[data-caption-action][aria-label^="Explore "]' : 'button[aria-label="Explore ' + (meshoptSmoke ? 'Flute' : textureSmoke ? 'Trombone' : 'Clarinet') + '"]'
   const returnButton = '.atlas-miniature-return'
   const modelCanvas = '.instrument-explore canvas'
-  const mapPath = '/woodwinds/clarinet'
+  const mapPath = meshoptSmoke ? meshoptRoute ?? '/woodwinds/flute' : textureSmoke ? '/brass/trombone' : '/woodwinds/clarinet'
   const events = () => evaluate('atlasModelBenchmark.exportTrial()')
   async function navigate(test) {
     const previous = await evaluate('performance.timeOrigin')
@@ -78,12 +100,32 @@ try {
   }
   await send('Page.enable')
   await send('Network.enable')
+  if (isolatedOrigin) await send('Fetch.enable', { patterns: [{ urlPattern: origin + '/*' }] })
   await send('Network.setCacheDisabled', { cacheDisabled: true })
   await send('Emulation.setDeviceMetricsOverride', { width: 1200, height: 800, deviceScaleFactor: 1, mobile: false })
   await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   const fixture = `(() => {
     const fault = new URLSearchParams(location.search).get('fault')
     let failed = false
+    if (fault === 'meshopt-init' || fault === 'meshopt-pending') {
+      const instantiate = WebAssembly.instantiate
+      WebAssembly.instantiate = (...args) => {
+        if (fault === 'meshopt-init') return Promise.reject(Error('Fixture WebAssembly failure'))
+        return new Promise(resolve => { window.atlasWasmRelease = () => resolve(instantiate(...args)) })
+      }
+    }
+    if (fault === 'textures') {
+      const observer = window.__atlasModelObserver
+      window.__atlasModelObserver = Object.assign(event => {
+        observer(event)
+        if (event.name === 'textures:batch-end' && !window.atlasClosedDuringTextures) {
+          window.atlasClosedDuringTextures = true
+          queueMicrotask(() => window.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'Escape', code: 'Escape', bubbles: true, cancelable: true,
+          })))
+        }
+      }, observer)
+    }
     const fetchResource = window.fetch
     window.atlasFaultRequests = []
     window.atlasRelease = undefined
@@ -93,6 +135,10 @@ try {
       const atlas = url.pathname.endsWith('/studio.rgba16f.gzip.bin')
       const model = url.pathname.endsWith('/clarinet.glb')
       const perform = () => fetchResource(input, init)
+      if (fault === 'meshopt-fetch' && url.pathname.endsWith('.meshopt.glb') && !failed) {
+        failed = true
+        return Promise.resolve(new Response('fixture failure', { status: 503 }))
+      }
       if ((fault === 'slow-audio' || fault === 'abandon') && bed && !window.atlasRelease ||
           fault === 'slow-atlas' && atlas && !window.atlasRelease ||
           fault === 'slow-model' && model && !window.atlasRelease) {
@@ -111,7 +157,10 @@ try {
     observation + ';\n' + startupObserver + ';\n' + fixture })
   const mapReady = () => expect("!document.querySelector('[data-atlas-loading]') && Number.isFinite(atlasStartupBenchmark.export().interactive)", 'Map gate did not open')
   const mark = name => evaluate(`atlasStartupBenchmark.export().events.some(e=>e.name===${JSON.stringify(name)})`)
-  const open = () => click(openButton)
+  const open = async () => {
+    await expect(`Boolean(document.querySelector(${JSON.stringify(openButton)})?.closest('.production-experience:not([inert])'))`, 'Explore action unavailable')
+    await click(openButton)
+  }
   const ready = () => expect(`Boolean(document.querySelector('${returnButton}:not([inert])'))`, 'Inspector did not settle')
   const escape = async () => {
     await send('Input.dispatchKeyEvent', { type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 })
@@ -119,7 +168,225 @@ try {
     await expect(`!document.querySelector('${modelCanvas}') && location.pathname === '${mapPath}'`, 'Escape did not close the stage')
   }
 
-  if (process.argv[3] === 'public') {
+  if (meshoptSmoke) {
+    const policy = process.env.ATLAS_MESHOPT_SMOKE_POLICY ?? 'exact'
+    const capture = async name => {
+      const screenshot = await send('Page.captureScreenshot', { format: 'png' })
+      await writeFile(join(output, policy + '-' + name + '.png'), Buffer.from(screenshot.data, 'base64'))
+    }
+    const modelFailure = () => expect("Boolean(document.querySelector('.atlas-explore-recovery:not([inert])'))", 'Model failure did not leave a return action')
+    if (policy === 'production' || policy === 'protected-live') {
+      if (policy === 'production') {
+        await navigate('meshopt-fetch')
+        await mapReady()
+        await open()
+        await modelFailure()
+        await click('.atlas-explore-recovery')
+        await open()
+        await ready()
+        assert((await events()).timeline.some(event => event.name === 'meshopt:decode-end'))
+
+        await navigate('meshopt-init')
+        await mapReady()
+        assert(await mark('startup:meshopt:initialize-error'))
+        await open()
+        await modelFailure()
+        await click('.atlas-explore-recovery')
+        await expect(`location.pathname === '${mapPath}'`, 'Map did not recover from decoder initialization failure')
+        await evaluate("history.pushState(null, '', '/woodwinds/bassoon'); dispatchEvent(new PopStateEvent('popstate'))")
+        await expect("Boolean(document.querySelector('button[aria-label=\"Explore Bassoon\"]:not([inert])'))", 'Bassoon selection did not load')
+        await click('button[aria-label="Explore Bassoon"]')
+        await ready()
+        const bassoon = await events()
+        assert.equal(bassoon.instrument, 'bassoon')
+        assert(!bassoon.timeline.some(event => event.name.startsWith('meshopt:')))
+        results.push({ passed: ['GLB 503 and re-entry', 'optional decoder initialization failure and Map return', 'uncompressed Bassoon after decoder failure'], bassoon })
+      }
+      await navigate('meshopt-visual')
+      await mapReady()
+      await open()
+      await ready()
+      const first = await events()
+      assert(first.timeline.some(event => event.name === 'meshopt:decode-end'))
+      if (policy === 'protected-live') {
+        const milestones = first.timeline.map(event => event.name)
+        assert(milestones.includes('delivery:decrypt-end'))
+        assert(milestones.indexOf('delivery:decrypt-end') < milestones.indexOf('parse:start'))
+      }
+      const marker = await evaluate(`(() => {
+        const visible = [...document.querySelectorAll('.instrument-anchor')].find(
+          element => getComputedStyle(element).visibility === 'visible' && !element.closest('[inert]'));
+        visible?.click();
+        return visible?.getAttribute('aria-label');
+      })()`)
+      await expect("Boolean(document.querySelector('.instrument-anatomy-label h3'))", 'Authored hotspot did not open')
+      await send('Input.dispatchKeyEvent', { type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 })
+      await send('Input.dispatchKeyEvent', { type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 })
+      await expect("Boolean(document.querySelector('.atlas-miniature-return:not([inert])'))", 'Hotspot did not return to overview')
+      await click(returnButton)
+      await expect(`!document.querySelector('${modelCanvas}') && location.pathname === '${mapPath}'`, 'Map return did not dispose Inspector')
+      await open()
+      await ready()
+      const repeated = await events()
+      assert(repeated.timeline.some(event => event.name === 'resource:lookup' && event.details.outcome === 'decoded'))
+      assert(!repeated.timeline.some(event => event.name.startsWith('delivery:') || event.name === 'fetch:start'))
+      results.push({ passed: ['visible readiness', 'authored hotspot', 'Map return', 'decoded re-entry'], marker, first, repeated })
+    } else if (policy === 'exact-cold') {
+      await navigate('meshopt-fetch')
+      await mapReady()
+      await open()
+      await modelFailure()
+      await click('.atlas-explore-recovery')
+      await open()
+      await ready()
+      assert((await events()).timeline.some(event => event.name === 'meshopt:decode-end'))
+
+      await navigate('meshopt-init')
+      await mapReady()
+      await open()
+      await modelFailure()
+      assert((await events()).timeline.some(event => event.name === 'meshopt:initialize-error'))
+      await click('.atlas-explore-recovery')
+      await expect(`location.pathname === '${mapPath}'`, 'Map did not recover from decoder initialization failure')
+
+      await navigate('meshopt-pending')
+      await mapReady()
+      await open()
+      await expect('Boolean(window.atlasWasmRelease)', 'Decoder initialization was not held')
+      const pending = await events()
+      await escape()
+      assert(!(await events()).timeline.some(event => event.name === 'public:ready'))
+      await open()
+      await expect(`Boolean(document.querySelector('${modelCanvas}'))`, 'Replacement stage did not open')
+      await evaluate('atlasWasmRelease()')
+      await ready()
+      const replacement = await events()
+      assert.notEqual(pending.requestId, replacement.requestId)
+      assert(replacement.timeline.some(event => event.name === 'resource:lookup' && event.details.outcome === 'pending'))
+      assert(!replacement.timeline.some(event => event.name === 'fetch:start'))
+      assert(replacement.timeline.some(event => event.name === 'public:ready'))
+      results.push({ passed: ['GLB 503 and re-entry', 'WASM initialization rejection and Map return', 'close during decoder initialization and shared pending reuse'], pending, replacement })
+    } else {
+      await navigate('meshopt-visual')
+      await mapReady()
+      await open()
+      await ready()
+      const first = await events()
+      if (policy !== 'original') assert(first.timeline.some(event => event.name === 'meshopt:decode-end'))
+      await capture('landscape')
+      const pose = `[...document.querySelectorAll('.instrument-anchor')].map(e=>{
+        const {x,y}=e.getBoundingClientRect();return [Math.round(x),Math.round(y),e.style.visibility]
+      })`
+      const baseline = JSON.stringify(await evaluate(pose))
+      const canvas = await evaluate(`document.querySelector('${modelCanvas}').getBoundingClientRect().toJSON()`)
+      const point = { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 }
+      await send('Input.dispatchMouseEvent', { ...point, type: 'mousePressed', button: 'left', clickCount: 1 })
+      const turn = { x: point.x + 82, y: point.y + 38 }
+      await send('Input.dispatchMouseEvent', { ...turn, type: 'mouseMoved', buttons: 1 })
+      await send('Input.dispatchMouseEvent', { ...turn, type: 'mouseReleased', button: 'left', clickCount: 1 })
+      await expect(`JSON.stringify(${pose}) !== ${JSON.stringify(baseline)}`, 'Rotation did not move projections')
+      await wait(450)
+      await capture('gesture-rotated')
+      const rotated = JSON.stringify(await evaluate(pose))
+      await send('Input.dispatchMouseEvent', { ...point, type: 'mouseWheel', deltaY: -180, deltaX: 0 })
+      await expect(`JSON.stringify(${pose}) !== ${JSON.stringify(rotated)}`, 'Zoom did not change projections')
+      await wait(450)
+      await capture('gesture-zoomed')
+      const hotspot = await evaluate(`(() => {
+        const marker = [...document.querySelectorAll('.instrument-anchor')].find(
+          element => getComputedStyle(element).visibility === 'visible' && !element.closest('[inert]'));
+        marker.click();
+        return marker.getAttribute('aria-label')
+      })()`)
+      await expect("Boolean(document.querySelector('.instrument-anatomy-label h3'))", 'Flute hotspot did not open')
+      await wait(450)
+      await capture('hotspot')
+      await send('Input.dispatchKeyEvent', { type:'keyDown', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 })
+      await send('Input.dispatchKeyEvent', { type:'keyUp', key:'Escape', code:'Escape', windowsVirtualKeyCode:27 })
+      await expect(`!document.querySelector('.production-experience[data-anatomy-focus]')`, 'Hotspot did not dismiss')
+      await escape()
+      await open()
+      await ready()
+      const repeated = await events()
+      assert(repeated.timeline.some(event => event.name === 'resource:lookup' && event.details.outcome === 'decoded'))
+      assert(!repeated.timeline.some(event => event.name === 'meshopt:decode-start'))
+      await evaluate(`(() => {
+        const canvas = document.querySelector('${modelCanvas}');
+        const rect = canvas.getBoundingClientRect();
+        const x = rect.x + rect.width * 0.4, y = rect.y + rect.height / 2;
+        const capture = canvas.setPointerCapture, release = canvas.releasePointerCapture;
+        canvas.setPointerCapture = () => {}; canvas.releasePointerCapture = () => {};
+        try {
+          for (const [type, dx, dy, buttons] of [['pointerdown', 0, 0, 1], ['pointermove', 60, 16, 1], ['pointerup', 60, 16, 0]]) {
+            canvas.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', pointerId: 5,
+              clientX: x + dx, clientY: y + dy, buttons, button: 0 }));
+          }
+        } finally { canvas.setPointerCapture = capture; canvas.releasePointerCapture = release; }
+      })()`)
+      await wait(1600)
+      await capture('rotated')
+      await evaluate(`(() => {
+        const canvas = document.querySelector('${modelCanvas}');
+        canvas.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -180 }));
+      })()`)
+      await wait(1600)
+      await capture('zoomed')
+      await click('.instrument-anchor[aria-label=' + JSON.stringify(closeupLabel) + ']')
+      await expect(`document.querySelector('.instrument-anatomy-label h3')?.textContent === ${JSON.stringify(closeupLabel)}`, 'Authored hotspot did not open')
+      await wait(850)
+      await capture('keys')
+      results.push({ passed: ['rotation', 'zoom', 'hotspot', 'decoded re-entry', closeupLabel + ' close-up'], hotspot, first, repeated })
+    }
+  } else if (textureSmoke) {
+    await navigate('textures')
+    await mapReady()
+    await open()
+    await expect(`window.atlasClosedDuringTextures && !document.querySelector('${modelCanvas}')`,
+      'The first texture batch did not trigger a stage exit')
+    const cancelled = await events()
+    assert(cancelled.timeline.some(event => event.name === 'stage:dispose'))
+    assert(!cancelled.timeline.some(event => event.name === 'textures:end' || event.name === 'public:ready'))
+    await open()
+    await ready()
+    const replacement = await events()
+    assert.notEqual(cancelled.requestId, replacement.requestId)
+    assert(replacement.timeline.some(event => event.name === 'resource:lookup' && event.details.outcome === 'decoded'))
+    assert(replacement.timeline.some(event => event.name === 'frame:ready'))
+
+    const canvas = await evaluate(`document.querySelector('${modelCanvas}').getBoundingClientRect().toJSON()`)
+    const center = { x: canvas.left + canvas.width / 2, y: canvas.top + canvas.height / 2 }
+    const clip = { x: center.x - 150, y: center.y - 150, width: 300, height: 300, scale: 1 }
+    const pixels = async () => {
+      const image = await send('Page.captureScreenshot', { format: 'png', clip })
+      return sharp(Buffer.from(image.data, 'base64')).removeAlpha().raw().toBuffer()
+    }
+    const changesFrom = previous => until(async () => {
+      const current = await pixels()
+      let changed = 0
+      for (let i = 0; i < current.length; i += 3) {
+        if (Math.abs(current[i] - previous[i]) > 12 ||
+          Math.abs(current[i + 1] - previous[i + 1]) > 12 ||
+          Math.abs(current[i + 2] - previous[i + 2]) > 12) changed++
+      }
+      return changed > 100 && changed
+    }, 'The input did not change model pixels')
+    const authored = await pixels()
+    await send('Input.dispatchMouseEvent', { ...center, type: 'mousePressed', button: 'left', clickCount: 1 })
+    const turned = { x: center.x + 82, y: center.y + 38 }
+    await send('Input.dispatchMouseEvent', { ...turned, type: 'mouseMoved', buttons: 1 })
+    await send('Input.dispatchMouseEvent', { ...turned, type: 'mouseReleased', button: 'left', clickCount: 1 })
+    const turnedPixels = await changesFrom(authored)
+    await wait(350)
+    await send('Input.dispatchMouseEvent', { ...center, type: 'mouseMoved' })
+    const rotated = await pixels()
+    await send('Input.dispatchMouseEvent', { ...center, type: 'mouseWheel', deltaY: 210, deltaX: 0 })
+    const zoomedPixels = await changesFrom(rotated)
+    await evaluate(`[...document.querySelectorAll('.instrument-anchor')].find(
+      element => getComputedStyle(element).visibility === 'visible' && !element.closest('[inert]')).click()`)
+    await expect("Boolean(document.querySelector('.instrument-anatomy-label h3'))", 'Trombone hotspot did not open')
+    const hotspot = await evaluate("document.querySelector('.instrument-anatomy-label h3').textContent")
+    results.push({ cancelled, replacement, turnedPixels, zoomedPixels, hotspot })
+  } else if (process.argv[3] === 'public') {
     await navigate('public')
     await mapReady()
     assert(await mark('startup:environment-ready'))
@@ -246,6 +513,8 @@ try {
   browser.kill()
   await closed
   await rm(profile,{recursive:true,force:true})
-  await writeFile(join(output, process.argv[3] === 'public' ? 'chromium-public.json' : 'functional.json'),JSON.stringify(results,null,2)+'\n')
+  await writeFile(join(output, process.argv[3] === 'public' ? 'chromium-public.json'
+    : textureSmoke ? 'texture-functional.json'
+    : meshoptSmoke ? (process.env.ATLAS_MESHOPT_SMOKE_POLICY ?? 'exact') + '-functional.json' : 'functional.json'),JSON.stringify(results,null,2)+'\n')
   console.log(results)
 }

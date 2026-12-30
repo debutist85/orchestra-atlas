@@ -1,0 +1,12 @@
+name = "orchestra-atlas-protected"
+main = "worker.mjs"
+compatibility_date = "2026-10-23"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGIN = "https://orchestra-atlas.vercel.app"
+ASSET_VARIANT = "c"
+
+[[r2_buckets]]
+binding = "PROTECTED_ASSETS"
+bucket_name = "orchestra-atlas-protected"

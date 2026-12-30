@@ -32,6 +32,23 @@ export default defineConfig(({ mode, command }) => {
       }
     }
   }
+  const collectionMode = mode === 'meshopt-benchmark' && ['collection-all', 'collection-mixed'].includes(publicEnv.VITE_MESHOPT_BENCHMARK ?? '')
+  const collection = collectionMode
+    ? JSON.parse(readFileSync('reports/experiment-5.3-meshopt/collection.json', 'utf8'))
+    : undefined
+  const meshoptRoutes = collection && (publicEnv.VITE_MESHOPT_BENCHMARK === 'collection-all'
+    ? collection.variants : collection.recommended)
+  const assetVariant = mode === 'asset-delivery-benchmark' ? publicEnv.VITE_ASSET_DELIVERY_VARIANT : undefined
+  const assetExperiment = assetVariant === 'a' || assetVariant === 'b' || assetVariant === 'c'
+  const assetEndpoint = assetExperiment && assetVariant !== 'a'
+    ? new URL('/__asset-experiment/' + assetVariant + '/', publicEnv.VITE_ASSET_DELIVERY_ORIGIN ?? 'http://127.0.0.1:4176').href
+    : ''
+  const localModels = publicEnv.VITE_LOCAL_MODELS === 'true' ||
+    (command === 'serve' && publicEnv.VITE_LOCAL_MODELS !== 'false')
+  const localStage = '3d/instrument-pack-staging/meshopt-mixed'
+  const localMapFile = join('public', localStage, 'routes.json')
+  const localMap = localModels && existsSync(localMapFile) ? JSON.parse(readFileSync(localMapFile, 'utf8')) : null
+  const hornPath = '3d/horn/horn-c3cf15470a1ce6c6.meshopt.glb'
   return {
     // Keep browser modules separate from config-less SSR tools and test runners.
     cacheDir: 'node_modules/.vite/app',
@@ -40,6 +57,15 @@ export default defineConfig(({ mode, command }) => {
     define: {
       __ATLAS_PACKAGED_TINTED_ARTWORK__: JSON.stringify(tintedArtwork),
       'import.meta.env.VITE_STARTUP_OPTIONAL_WAIT_MS': JSON.stringify(optionalWaitMs),
+      'import.meta.env.VITE_MESHOPT_ENABLED': JSON.stringify(
+        (mode !== 'meshopt-benchmark' && mode !== 'asset-delivery-benchmark') || assetExperiment || collectionMode || (mode === 'meshopt-benchmark' && ['exact', 'quantized', 'exact-cold', 'exact-worker'].includes(publicEnv.VITE_MESHOPT_BENCHMARK ?? '')),
+      ),
+      'import.meta.env.VITE_LOCAL_MIXED_MODELS': JSON.stringify(localMap),
+      'import.meta.env.VITE_MESHOPT_COLLECTION': JSON.stringify(assetExperiment ? { '3d/horn/horn.glb': hornPath } : meshoptRoutes ?? null),
+      'import.meta.env.VITE_ASSET_DELIVERY_ENDPOINT': JSON.stringify(assetEndpoint),
+      'import.meta.env.VITE_MESHOPT_BENCHMARK': JSON.stringify(
+        mode === 'meshopt-benchmark' ? publicEnv.VITE_MESHOPT_BENCHMARK ?? '' : '',
+      ),
       'import.meta.env.VITE_STARTUP_BENCHMARK_POLICY': JSON.stringify(
         mode === 'startup-benchmark' ? publicEnv.VITE_STARTUP_BENCHMARK_POLICY ?? '' : '',
       ),
@@ -69,6 +95,7 @@ export default defineConfig(({ mode, command }) => {
             rmSync(join(file.parentPath, file.name))
           }
         }
+        if (!localModels) rmSync(join(dir, localStage), { recursive: true, force: true })
         const audio = resolve(dir, 'audio')
         for (const entry of existsSync(audio) ? readdirSync(audio, { withFileTypes: true }) : []) {
           if (entry.isDirectory()) rmSync(join(audio, entry.name, 'stems/raw'), { recursive: true, force: true })

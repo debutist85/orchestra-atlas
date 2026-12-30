@@ -1,3 +1,4 @@
+import { meshoptEnabled, meshoptVariant } from '../../../lib/model-inspector/meshopt-decoder'
 import { instrumentDescriptions } from "../../../domain/instrument-descriptions";
 import {
   familyNames,
@@ -189,11 +190,26 @@ export function modelAssetPath(instrumentId: OrchestraInstrument) {
 }
 
 function modelUrl(record: LicenseRecord) {
+  const experimentalCollection = import.meta.env.VITE_MESHOPT_COLLECTION as Record<string, string> | null;
+  const staged = experimentalCollection?.[record.assetPath];
+  if (staged) {
+    const endpoint = import.meta.env.VITE_ASSET_DELIVERY_ENDPOINT as string | undefined;
+    if (endpoint && record.assetPath === "3d/horn/horn.glb") {
+      return new URL(staged.split("/").at(-1)!, endpoint).href;
+    }
+    return mediaUrl(staged);
+  }
+  if (!experimentalCollection && meshoptVariant && meshoptEnabled && record.assetPath === "3d/flute/flute.glb") {
+    const variant = meshoptVariant === "exact-cold" || meshoptVariant === "exact-worker" ? "exact" : meshoptVariant;
+    return mediaUrl(`3d/flute/flute-${variant}.meshopt.glb`);
+  }
   // Explicit local mode also covers production preview builds before R2 upload.
   const local =
     import.meta.env.VITE_LOCAL_MODELS === "true" ||
     (import.meta.env.DEV && import.meta.env.VITE_LOCAL_MODELS !== "false");
-  return local ? localMediaUrl(record.assetPath) : mediaUrl(record.assetPath);
+  if (!local) return mediaUrl(record.assetPath);
+  const localCollection = import.meta.env.VITE_LOCAL_MIXED_MODELS as Record<string, string> | null;
+  return localMediaUrl(localCollection?.[record.assetPath] ?? record.assetPath);
 }
 
 const utahSymphony = "Utah Symphony";

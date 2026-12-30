@@ -5,7 +5,7 @@ import sharp from 'sharp'
 
 // Independent geometry parsing, without WebGL or allocating decoded RGBA
 // images. The shim reads image headers only; this is not a visual validation.
-export async function verifyWithThree(file) {
+export async function verifyWithThree(file, meshoptDecoder) {
   const saved = Object.fromEntries(['self', 'createImageBitmap', 'ProgressEvent'].map(key => [key, globalThis[key]]))
   globalThis.self = globalThis
   globalThis.createImageBitmap = async blob => {
@@ -16,7 +16,9 @@ export async function verifyWithThree(file) {
   let gltf
   try {
     const bytes = await readFile(file)
-    gltf = await new Promise((resolve, reject) => new GLTFLoader().parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '', resolve, reject))
+    const loader = new GLTFLoader()
+    if (meshoptDecoder) loader.setMeshoptDecoder(meshoptDecoder)
+    gltf = await new Promise((resolve, reject) => loader.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), '', resolve, reject))
     return gltf.scenes.map(scene => {
       let triangles = 0, draws = 0
       const textures = new Set()

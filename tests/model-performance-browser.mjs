@@ -13,7 +13,7 @@ const defaults = {
   repetitions: 1, roundstart: 1, width: 1200, height: 800, dpr: 1, motion: 'no-preference', playback: 'paused',
   audio: 'application', cpu: 1, latency: 0, download: 0, upload: 0, renderer: 'hardware', visual: 'on', minimal: 'off',
   order: 'asset', seed: 1, retries: 0, mode: 'timing', pins: '', lifecycle: 'off', trace: 'off', environment: 'any', environmenthash: '', startup: 'off',
-  exploredelay: 0, build: 'production', revision: 'local', output: '/tmp/atlas-model-benchmark', timeout: 90000,
+  exploredelay: 0, disposal: 'off', sharedready: 'off', build: 'production', revision: 'local', output: '/tmp/atlas-model-benchmark', timeout: 90000,
   chrome: process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 }
 
@@ -37,7 +37,7 @@ function options() {
     order: ['asset', 'round'], mode: ['timing', 'visual', 'diagnostic'],
     renderer: ['hardware', 'software'], visual: ['on', 'off'], minimal: ['on', 'off'],
     lifecycle: ['on', 'off'], trace: ['on', 'off'], environment: ['any', 'procedural', 'offline'],
-    startup: ['off', 'only', 'entry'],
+    startup: ['off', 'only', 'entry'], sharedready: ['off', 'on'], disposal: ['off', 'on'],
     playback: ['paused', 'playing'], audio: ['application', 'synthetic'], motion: ['reduce', 'no-preference'], build: ['production', 'development'],
   })) {
     if (!values.includes(settings[key])) throw Error(`Invalid --${key}`)
@@ -48,6 +48,9 @@ function options() {
   if (settings.targets.some(value => !/^[\w-]+\/[\w-]+$/.test(value))) throw Error('Use family/instrument target paths')
   if (settings.minimal === 'on' && settings.scenarios.some(value => value !== 'A')) throw Error('Minimal comparison requires scenario A')
   if (settings.lifecycle === 'on' && settings.minimal === 'on') throw Error('Lifecycle instrumentation requires full observation')
+  if (settings.sharedready === 'on' && settings.startup !== 'entry') {
+    throw Error('Shared readiness verification requires startup entry observation')
+  }
   if (settings.environmenthash && (!/^[a-f0-9]{64}$/.test(settings.environmenthash) || settings.mode !== 'visual')) {
     throw Error('Atlas checksum verification is a separate visual companion probe')
   }
@@ -95,7 +98,7 @@ function observeNetwork(page) {
     if (method === 'Network.requestWillBeSent') {
       requests.set(id, {
         sequence: ++sequence, id, url: params.request.url, timestamp: params.timestamp,
-        wallTime: params.wallTime, loaderId: params.loaderId, type: params.type,
+        wallTime: params.wallTime, loaderId: params.loaderId, type: params.type, method: params.request.method,
         redirected: Boolean(params.redirectResponse), extra: pending.get(id),
       })
       pending.delete(id)
@@ -128,7 +131,7 @@ function delivery(record) {
 
 function verifyCache(trial, prime, requests, beforeClick, scenario, minimal) {
   const cacheLookup = trial.timeline.find(event => event.name === 'resource:lookup')?.details.outcome
-  const matching = requests.filter(record => record.url === trial.modelUrl)
+  const matching = requests.filter(record => record.url === trial.modelUrl && record.method !== 'OPTIONS')
   const before = matching.filter(record => record.sequence <= beforeClick)
   const during = matching.filter(record => record.sequence > beforeClick)
   const source = during.length === 1 ? delivery(during[0]) : during.length ? 'ambiguous' : 'none'
@@ -377,6 +380,10 @@ async function runTrial(settings, specification, connect, wait, source, metadata
         return { ...trial, outcome: 'ready', totalMs: trial.startup.interactive, consistent: true }
       }
     }
+    if (settings.sharedready === 'on') {
+      await until(() => evaluate(`atlasStartupBenchmark.export().events.some(e =>
+        e.name === 'startup:environment-ready')`), 'Shared studio preparation did not settle before Explore')
+    }
     if (settings.exploredelay) await wait(settings.exploredelay)
     const playbackPosition = "Number(document.querySelector('.atlas-transport:not([inert]) input[type=range]')?.value)"
     const playing = settings.playback === 'playing'
@@ -442,6 +449,12 @@ async function runTrial(settings, specification, connect, wait, source, metadata
     if (kind === 'visual' && trial.outcome === 'ready') {
       trial.visual = await verifyVisual(page, evaluate, join(settings.output, `${scenario}-${target.replace('/', '-')}-${repetition}`))
     }
+    if (settings.disposal === 'on' && trial.outcome === 'ready') {
+      await click('.atlas-miniature-return')
+      await until(() => evaluate(`!document.querySelector('.instrument-explore canvas') &&
+        atlasModelBenchmark.exportTrial().timeline.some(e => e.name === 'stage:dispose')`), 'Stage did not dispose on return')
+      trial.disposeVerified = true
+    }
     trial.consistent = Number.isFinite(trial.totalMs) && trial.totalMs >= 0
       && trial.timeline.every((event, index, list) => index === 0 || event.timeMs >= list[index - 1].timeMs)
       && trial.playbackBefore === trial.playbackAfter
@@ -460,7 +473,7 @@ async function runTrial(settings, specification, connect, wait, source, metadata
     }
   } finally {
     trial.network = readNetwork?.().filter(entry => entry.type === 'Document' || entry.type === 'Script' ||
-      /\.glb(?:$|\?)/i.test(entry.url))
+      /\/__asset-experiment\/[bc]\/session$/.test(entry.url) || /\.glb(?:$|\?)/i.test(entry.url))
     page?.socket.close()
     if (browser) {
       browser.socket.send(JSON.stringify({ id: 99999, method: 'Browser.close' }))
@@ -542,6 +555,7 @@ export async function runModelPerformance({ connect, wait }) {
   const successful = trial => settings.startup === 'only'
     ? trial.outcome === 'ready' && trial.startup?.noModel && trial.consistent
     : trial.outcome === 'ready' && trial.cache?.verified && trial.consistent
+    && (settings.disposal !== 'on' || trial.disposeVerified)
     && (!pins || trial.assetIdentity?.verified) && verifyEnvironment(trial) && (trial.kind !== 'visual' || trial.visual.status === 'pixels-verified')
     && (trial.kind !== 'diagnostic' || trial.responsiveness?.frames.length > 1)
   const record = async (specification, attempt) => {

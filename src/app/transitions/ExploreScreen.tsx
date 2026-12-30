@@ -1,3 +1,4 @@
+import { meshoptEnabled, meshoptVariant, prepareMeshopt } from '../../lib/model-inspector/meshopt-decoder'
 import { startupMark } from '../../shared/utilities/startup-observation'
 import { acquireStudioAtlas } from '../../modules/instrument-inspector/scene/precomputed-studio'
 import { lifecycleObservation } from '../../shared/utilities/model-observation'
@@ -101,4 +102,10 @@ export async function prepareExploreEnvironment() {
   const atlas = await acquireStudioAtlas((name, details) => startupMark('startup:' + name, details))
   if ('error' in atlas) throw atlas.error
   startupMark('startup:environment-ready', { bytes: atlas.pixels.byteLength })
+}
+
+export function prepareExploreDecoder() {
+  if (meshoptEnabled && meshoptVariant !== 'exact-cold') {
+    return prepareMeshopt((name, details) => startupMark('startup:' + name, details)).catch(() => undefined)
+  }
 }

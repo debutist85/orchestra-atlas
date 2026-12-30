@@ -16,6 +16,7 @@ docs/assets/
 # Local env config (VITE_MEDIA_URL etc.); .env.example stays tracked.
 .env
 .env.local
+.env.cloudflare.local
 
 # Local recording stems (large binaries; not committed).
 # Covers master WAV, whole-file Opus, stem chunks, and activity

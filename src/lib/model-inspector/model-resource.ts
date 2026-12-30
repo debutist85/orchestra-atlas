@@ -1,6 +1,8 @@
+import { acquireModelBytes } from './experimental-asset-delivery'
 import type { ModelObservation } from './observation'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { meshoptForLoader } from './meshopt-decoder'
 
 type ModelResource = {
   bytes?: Promise<ArrayBuffer>
@@ -24,18 +26,7 @@ function resourceFor(url: string, observe?: ModelObservation) {
     resources.delete(url)
     resources.set(url, resource)
   } else {
-    observe?.('fetch:start')
-    resource = {
-      bytes: fetch(url).then(response => {
-        observe?.('fetch:response', { status: response.status })
-        if (!response.ok) throw new Error(`Unable to load instrument model: ${response.status}`)
-        const body = response.arrayBuffer()
-        return observe ? body.then(bytes => {
-          observe('fetch:body', { bytes: bytes.byteLength })
-          return bytes
-        }) : body
-      }),
-    }
+    resource = { bytes: acquireModelBytes(url, observe) }
     resources.set(url, resource)
     for (const oldest of resources.keys()) {
       if (resources.size <= MAX_CACHED_MODELS) break
@@ -51,13 +42,17 @@ function modelPath(url: string) {
 }
 
 function decode(resource: ModelResource, url: string, observe?: ModelObservation) {
-  resource.scene ??= resource.bytes!.then(bytes => new Promise<THREE.Object3D>((resolve, reject) => {
-    observe?.('parse:start')
-    new GLTFLoader().parse(bytes, modelPath(url), gltf => {
-      observe?.('parse:end')
-      resolve(gltf.scene)
-    }, reject)
-  })).then(scene => {
+  resource.scene ??= resource.bytes!.then(bytes => {
+    const loader = new GLTFLoader()
+    loader.setMeshoptDecoder(meshoptForLoader(observe))
+    return new Promise<THREE.Object3D>((resolve, reject) => {
+      observe?.('parse:start')
+      loader.parse(bytes, modelPath(url), gltf => {
+        observe?.('parse:end')
+        resolve(gltf.scene)
+      }, reject)
+    })
+  }).then(scene => {
     resource.bytes = undefined
     return scene
   }).catch(error => {

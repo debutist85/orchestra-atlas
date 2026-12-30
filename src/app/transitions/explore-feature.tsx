@@ -21,7 +21,7 @@ export async function prepareExploreFeature() {
   startupMark('startup:feature-start')
   const module = await loadFeature()
   startupMark('startup:feature-ready')
-  await module.prepareExploreEnvironment()
+  await Promise.all([module.prepareExploreEnvironment(), module.prepareExploreDecoder()])
 }
 
 const LazyExplore = lazy(() => {
