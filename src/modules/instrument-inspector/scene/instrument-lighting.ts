@@ -1,3 +1,4 @@
+import type { ModelObservation } from '../../../lib/model-inspector/observation'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
@@ -49,11 +50,19 @@ export function applyLighting(renderer: THREE.WebGLRenderer, scene: THREE.Scene,
 // download, ~one frame of GPU work at load, then free per frame — suitable
 // for mobile. Set as scene.environment only, never scene.background, so the
 // transparent canvas still shows the page's black behind it.
-export function createStudioEnvironment(renderer: THREE.WebGLRenderer) {
+export function createStudioEnvironment(renderer: THREE.WebGLRenderer, observe?: ModelObservation, size = 256) {
+  observe?.('studio-generator:start')
   const pmrem = new THREE.PMREMGenerator(renderer)
+  observe?.('studio-generator:end')
+  observe?.('studio-room:start')
   const room = new RoomEnvironment()
-  const target = pmrem.fromScene(room, 0.04)
+  observe?.('studio-room:end')
+  observe?.('studio-pmrem:start')
+  const target = pmrem.fromScene(room, 0.04, 0.1, 100, { size })
+  observe?.('studio-pmrem:end')
+  observe?.('studio-disposal:start')
   room.dispose()
   pmrem.dispose()
+  observe?.('studio-disposal:end')
   return target
 }

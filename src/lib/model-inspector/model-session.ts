@@ -16,6 +16,7 @@ export function createModelSession(
   instantiate = instantiateModel,
   prepare = prepareModel,
   observe?: ModelObservation,
+  prepareScene?: (stale: () => boolean) => Promise<void>,
 ) {
   let generation = 0
   let disposed = false
@@ -66,6 +67,10 @@ export function createModelSession(
         observe?.('configure:end')
         if (stale()) return undefined
         publish({ status: 'preparing' })
+        if (prepareScene) {
+          await prepareScene(stale)
+          if (stale()) return undefined
+        }
         if (!await prepare(stage.renderer, loaded, stage.scene, stage.camera, stale, undefined, observe) || stale()) return undefined
         // Readiness means the first actual model frame, rather than merely
         // the completion of parsing or GPU preparation.

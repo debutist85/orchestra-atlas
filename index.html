@@ -12,9 +12,41 @@
       content="Orchestra Atlas is an interactive experience for exploring the symphonic orchestra."
     />
     <title>Orchestra Atlas</title>
+    <style>
+      [data-atlas-loading] {
+        position: fixed;
+        inset: 0;
+        z-index: 100;
+        display: grid;
+        place-items: center;
+        background: #070909;
+        color: #f5f2ea;
+        font: 1rem system-ui, sans-serif;
+      }
+
+      [data-atlas-loading] > div {
+        padding: 24px;
+      }
+
+      [data-atlas-loading] p {
+        margin: 0 0 0.75rem;
+      }
+
+      [data-atlas-loading] progress {
+        display: block;
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <!-- React replaces this view with its first committed content. -->
+      <section id="atlas-bootstrap-loading" aria-label="Orchestra Atlas loading" data-atlas-loading>
+        <div>
+          <p role="status">Preparing the orchestra</p>
+          <progress aria-label="Required startup tasks" value="0" max="2"></progress>
+        </div>
+      </section>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

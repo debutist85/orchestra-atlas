@@ -5,6 +5,7 @@ import { createModelSession } from './model-session'
 export type ModelInspectorOptions = InspectionStageOptions & {
   autoResize?: boolean
   autoFit?: boolean
+  prepareScene?: (stale: () => boolean) => Promise<void>
 }
 export type ModelInspector = ReturnType<typeof createModelInspector>
 
@@ -12,7 +13,7 @@ export type ModelInspector = ReturnType<typeof createModelInspector>
 // consumer supplies a sized host and owns accessible controls and captions.
 export function createModelInspector(host: HTMLElement, options: ModelInspectorOptions = {}) {
   const stage = createInspectionStage(host, options)
-  const session = createModelSession(stage, undefined, undefined, options.observe)
+  const session = createModelSession(stage, undefined, undefined, options.observe, options.prepareScene)
   let disposed = false
   const fitSizedModel = () => {
     const model = session.getModel()

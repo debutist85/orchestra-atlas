@@ -7,7 +7,13 @@ import { defineConfig, loadEnv } from 'vite'
 type BuildTintManifest = Record<string, { original: { file: string }; small?: { file: string } }>
 
 export default defineConfig(({ mode, command }) => {
-  const mediaBaseUrl = loadEnv(mode, process.cwd(), 'VITE_').VITE_MEDIA_URL?.trim().replace(/\/+$/, '')
+  const publicEnv = loadEnv(mode, process.cwd(), 'VITE_')
+  const mediaBaseUrl = publicEnv.VITE_MEDIA_URL?.trim().replace(/\/+$/, '')
+  const optionalWait = publicEnv.VITE_STARTUP_OPTIONAL_WAIT_MS
+  const optionalWaitMs = optionalWait === undefined || optionalWait === '' ? 700 : Number(optionalWait)
+  if (!Number.isSafeInteger(optionalWaitMs) || optionalWaitMs < 0 || optionalWaitMs > 2_147_483_647) {
+    throw Error('VITE_STARTUP_OPTIONAL_WAIT_MS must be a nonnegative timer duration in milliseconds')
+  }
   const stageTint = command === 'build' && mode === 'pre-tinted'
   const generated = new URL('./reports/assets/tinted-illustrations/matched/', import.meta.url)
   let tintedArtwork: BuildTintManifest | null = null
@@ -31,7 +37,13 @@ export default defineConfig(({ mode, command }) => {
     cacheDir: 'node_modules/.vite/app',
     // Only public URL settings and the local model switch belong in browser code.
     envPrefix: ['VITE_MEDIA_URL', 'VITE_ILLUSTRATION_URL', 'VITE_LOCAL_MODELS'],
-    define: { __ATLAS_PACKAGED_TINTED_ARTWORK__: JSON.stringify(tintedArtwork) },
+    define: {
+      __ATLAS_PACKAGED_TINTED_ARTWORK__: JSON.stringify(tintedArtwork),
+      'import.meta.env.VITE_STARTUP_OPTIONAL_WAIT_MS': JSON.stringify(optionalWaitMs),
+      'import.meta.env.VITE_STARTUP_BENCHMARK_POLICY': JSON.stringify(
+        mode === 'startup-benchmark' ? publicEnv.VITE_STARTUP_BENCHMARK_POLICY ?? '' : '',
+      ),
+    },
     plugins: [command === 'build' && {
       name: 'isolate-production-assets',
       enforce: 'pre',

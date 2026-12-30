@@ -58,13 +58,13 @@ function writeLocation(path: string, mode: 'push' | 'replace' | 'none', skipSame
 
 // Production initializes after its async scene is ready. The preview
 // connector above retains its eager URL normalization.
-export function connectProductionRoute(view: ProductionRouteView) {
+export function connectProductionRoute(view: ProductionRouteView, canOpen = () => true) {
   let restoring = false
   let changingSelection = false
   const restoreLocation = () => {
     restoring = true
     try {
-      restoreRoute()
+      restoreRoute(canOpen())
     } finally {
       restoring = false
     }
@@ -113,10 +113,10 @@ export function connectProductionRoute(view: ProductionRouteView) {
   }
 }
 
-function restoreRoute() {
+function restoreRoute(allowExplore = true) {
   const { navigation, rest } = parseNavigationPath(window.location.pathname)
   mapSelection.navigate(navigation)
   const state = useExperienceStore.getState()
-  if (rest[0] !== 'explore' || !state.enterExplore()) state.exitExplore()
+  if (!allowExplore || rest[0] !== 'explore' || !state.enterExplore()) state.exitExplore()
   return navigation
 }

@@ -1,3 +1,4 @@
+import { startupMark } from '../../shared/utilities/startup-observation'
 import { createListeningLoadStore, type ListeningLoadState } from './playback/load-state'
 import { createPlaybackStore, type PlaybackState } from './playback/playback-state'
 import { defaultListeningLoadStore, defaultPlaybackStore } from './playback/default-session-state'
@@ -525,6 +526,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     const controller = new AbortController()
     loadController = controller
     const stale = () => generation !== loadGeneration
+    startupMark('startup:audio-start')
     loadState.getState().setProgress(0, 2)
     try {
       context = createContext()
@@ -539,6 +541,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
       playback.getState().pause()
       return
     }
+    startupMark('startup:audio-context', { state: context.state })
     master = context.createGain()
     orchestraGain = context.createGain()
     orchestraGain.gain.value = targetBackground()
@@ -590,7 +593,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     loadState.getState().setProgress(1, 2)
     const duration = manifest?.duration ?? activityProfile?.duration
     if (duration) playback.getState().setDuration(duration)
-    const orchestraReady = scheduler.hasBed()
+    let orchestraReady = scheduler.hasBed()
     if (!orchestraReady) {
       lastFailure = `${bedStemId} chunks are unavailable`
       console.error(lastFailure)
@@ -598,6 +601,8 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
       // Decode the bed chunk under the playhead now, so the first Play only
       // waits for scheduling, not a fetch.
       await scheduler.prepare([], playback.getState().position, 'paused').catch(error => console.error(error))
+      orchestraReady = scheduler.ready([bedStemId], playback.getState().position)
+      if (!orchestraReady) lastFailure = 'The initial orchestra chunk could not be decoded'
     }
     if (stale()) return
     const availableIds = new Set(manifest?.stems ?? [])
@@ -615,6 +620,7 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
       )
     }
     if (stale()) return
+    startupMark(orchestraReady ? 'startup:audio-ready' : 'startup:audio-error', { context: context.state })
     attached = orchestraReady
     if (!attached) {
       playback.getState().pause()
@@ -735,12 +741,9 @@ function createEngine(playback: ReturnType<typeof createPlaybackStore>, loadStat
     play() {
       ensureTransportSubscription()
       if (loadState.getState().status === 'error') return
-      if (!attached) {
-        void load()
-        // Safari requires resume to be requested within the initiating gesture,
-        // even when scheduling must wait for the manifest and decoded bed.
-        void context?.resume().catch(() => { /* Reconcile handles failures once loaded. */ })
-      }
+      if (!attached) void load()
+      // The gesture authorizes playback independently of resource readiness.
+      if (context?.state === 'suspended') void context.resume().catch(() => { /* Reconcile handles failures. */ })
       playback.getState().play()
     },
     pause: () => { playback.getState().pause() },

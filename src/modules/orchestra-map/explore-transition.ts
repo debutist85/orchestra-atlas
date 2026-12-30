@@ -1,4 +1,5 @@
 import { gsap } from 'gsap'
+import type { ModelObservation } from '../../lib/model-inspector/observation'
 import { captionTiming } from '../../components/instrument-caption/caption-motion'
 import { useExploreLayoutStore } from '../../app/layout/explore-layout-store'
 import { experienceTiming, exploreLayout } from './miniature-layout'
@@ -60,8 +61,10 @@ export function bindExploreTransition(
   const motionChanged = () => { if (preference.matches) layoutChanged() }
   preference.addEventListener('change', motionChanged)
 
+  let preparationObserver: ModelObservation | undefined
+
   return {
-    prepare(instant: boolean) {
+    prepare(instant: boolean, observe?: ModelObservation) {
       cancelAnimationFrame(resizeFrame)
       timeline?.kill()
       preparation?.kill()
@@ -72,21 +75,30 @@ export function bindExploreTransition(
       explorer.inert = canvas.inert = captions.inert = true
       if (ensemblePanel) ensemblePanel.inert = true
       scene.setNavigationBlocked(true)
-      if (instant || preference.matches) gsap.set(ensemble, ensemblePose())
-      else preparation = gsap.to(ensemble, {
+      preparationObserver = observe
+      if (instant || preference.matches) {
+        observe?.('map-preparation:start', { animated: false })
+        gsap.set(ensemble, ensemblePose())
+        observe?.('map-preparation:end', { animated: false })
+      } else preparation = gsap.to(ensemble, {
         ...ensemblePose(), duration: captionTiming.pin, ease: 'power2.inOut',
-        onComplete: () => { preparation = undefined },
+        onStart: observe ? () => observe('map-preparation:start', { animated: true }) : undefined,
+        onComplete: () => {
+          observe?.('map-preparation:end', { animated: true })
+          preparation = undefined
+        },
       })
     },
     showFailure() {
       gsap.set(explorer, { autoAlpha: 1, '--atlas-model-scale': 1 })
       explorer.inert = false
     },
-    transition(nextOpen: boolean, instant: boolean, onSettled: () => void, placeCaption?: () => void) {
+    transition(nextOpen: boolean, instant: boolean, onSettled: () => void, placeCaption?: () => void, observe?: ModelObservation) {
       if (nextOpen && preparation?.isActive() && !instant && !preference.matches) {
         preparation.eventCallback('onComplete', () => {
+          preparationObserver?.('map-preparation:end', { animated: true })
           preparation = undefined
-          this.transition(nextOpen, instant, onSettled, placeCaption)
+          this.transition(nextOpen, instant, onSettled, placeCaption, observe)
         })
         return
       }
@@ -110,6 +122,7 @@ export function bindExploreTransition(
 
       const pose = open ? miniature() : { x: 0, y: 0, scale: 1, clipPath: fullClip, opacity: 1 }
       const settle = () => {
+        if (nextOpen) observe?.('reveal-animation:end', { animated: !skipMotion })
         context.opacity = open ? miniatureNodeOpacity : 0
         scene.setMiniatureContextOpacity(context.opacity)
         transitioning = false
@@ -129,6 +142,7 @@ export function bindExploreTransition(
       }
 
       if (skipMotion) {
+        if (nextOpen) observe?.('reveal-animation:start', { animated: false })
         gsap.set(canvas, pose)
         gsap.set(ensemble, ensemblePose())
         if (open) placeCaption?.()
@@ -139,7 +153,10 @@ export function bindExploreTransition(
 
       const { duration, mapTravelStart, mapTravelDuration, modelEntryDelay, textEntryDuration } = experienceTiming
       const contextFade = .2
-      timeline = gsap.timeline({ onComplete: settle })
+      timeline = gsap.timeline({
+        onStart: nextOpen && observe ? () => observe('reveal-animation:start', { animated: true }) : undefined,
+        onComplete: settle,
+      })
         .to(ensemble, { ...ensemblePose(), duration: captionTiming.pin, ease: 'power2.inOut' }, open ? 0 : captionTiming.pinReturnDelay)
         .to(context, {
           opacity: open ? miniatureNodeOpacity : 0, duration: contextFade, ease: 'power2.out',

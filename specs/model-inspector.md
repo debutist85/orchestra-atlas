@@ -205,6 +205,13 @@ The instrument-stage adapter supplies existing lighting, studio environment,
 FOV, and orbit constraints, and disables automatic fitting/resizing in favor of
 the existing typography-aware composition and observers.
 
+The production adapter acquires a shared precomputed r186 CubeUV atlas. Startup
+can prepare the decoded CPU atlas through the code-split feature before any
+stage exists. Each stage owns and disposes its uploaded environment texture.
+Acquisition, compatibility, and upload failures can activate the procedural
+studio fallback. The adapter checks the current session before assigning the
+environment. The Inspector readiness barrier includes that assignment.
+
 `InstrumentModel.tsx` remains the React integration for instrument content,
 semantic annotation controls, debug editing, audio, view signals, and GSAP focus
 behavior. Anchor naming conventions and anatomy corrections remain feature

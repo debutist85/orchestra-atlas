@@ -2,6 +2,10 @@
   const events = []
   let activeRequestId
   let terminal
+  const importCounts = new Map()
+  const compact = globalThis.__atlasModelBenchmarkCompactImports === true
+  const lifecycle = globalThis.__atlasModelBenchmarkLifecycle === true
+  const trace = globalThis.__atlasModelBenchmarkTrace === true
   const minimal = globalThis.__atlasModelBenchmarkMinimal === true
   performance.setResourceTimingBufferSize(3000)
   window.__atlasModelObserver = event => {
@@ -9,15 +13,25 @@
       activeRequestId = event.requestId
       terminal = undefined
     }
+    if (trace) performance.mark('atlas:' + event.name, { startTime: event.timeMs })
     if (event.requestId === activeRequestId &&
         (event.name === 'reveal:settled' || event.name === 'public:error' || event.name === 'explore:exit')) {
       terminal = event.name
+      window.atlasModelResponsiveness?.stop(event.timeMs)
+    }
+    if (compact && event.name.includes('-module:')) {
+      const counts = importCounts.get(event.requestId) ?? new Map()
+      importCounts.set(event.requestId, counts)
+      const count = counts.get(event.name) ?? 0
+      counts.set(event.name, count + 1)
+      if (count) return
     }
     if (!minimal || ['explore:accepted', 'public:ready', 'public:error', 'reveal:settled'].includes(event.name)) {
       events.push(event)
     }
   }
   window.__atlasModelObserver.minimal = minimal
+  window.__atlasModelObserver.lifecycle = lifecycle
   window.atlasModelBenchmark = {
     get requestId() { return activeRequestId },
     get terminal() { return terminal },
@@ -59,6 +73,19 @@
         motion: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduce' : 'no-preference',
         userAgent: navigator.userAgent,
         timeline,
+        ...(lifecycle && {
+          importCounts: Object.fromEntries(importCounts.get(requestId) ?? []),
+          importMilestones: Object.fromEntries(['explore-module', 'inspector-module', 'model-module']
+            .map(phase => [phase, names.has(phase + ':end') ? 'observed' : 'not-applicable'])),
+          environmentResources: performance.getEntriesByType('resource')
+            .filter(entry => /\/studio\/r186-128-[a-f0-9]+\/studio\.rgba16f\.gzip\.bin$/.test(new URL(entry.name).pathname) ||
+              new URL(entry.name).pathname.startsWith('/__studio-experiment/'))
+            .map(entry => entry.toJSON()),
+          bundleResources: performance.getEntriesByType('resource')
+            .filter(entry => new URL(entry.name).origin === location.origin && /\.(?:m?js|css)$/.test(new URL(entry.name).pathname))
+            .map(({ name, startTime, responseEnd, transferSize, encodedBodySize, decodedBodySize }) =>
+              ({ name, startTime, responseEnd, transferSize, encodedBodySize, decodedBodySize })),
+        }),
         intervals,
         totalMs: accepted && ready ? ready.timeMs - accepted.timeMs : null,
         outcome: ready ? 'ready' : names.has('public:error') ? 'error' : names.has('explore:exit') ? 'cancelled' : 'incomplete',

@@ -1,11 +1,11 @@
-import { modelObservation } from '../../../shared/utilities/model-observation'
+import { lifecycleObservation, modelObservation } from '../../../shared/utilities/model-observation'
 import { hotspotCompositionFor, type HotspotComposition } from '../composition/hotspot-compositions'
 import { placeHotspotDescription } from '../composition/hotspot-placement'
 import { inspectorFrame, inspectorModelFrame } from '../composition/frame'
 import { useAnatomyStore, useInspectorSession } from '../inspector-session'
 import { createObjectBounds } from '../../../lib/spatial-layout'
 import { createOrbitEnvelope } from '../../../lib/spatial-layout/orbit-envelope'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react'
 import * as THREE from 'three'
 
 import { anatomyCameraPreset, type CameraPreset } from '../content/anatomy-camera'
@@ -134,7 +134,10 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
   const debug = import.meta.env.DEV && Boolean(debugBridge)
   const DebugPanel = diagnostics?.Panel
 
+  useLayoutEffect(() => { lifecycleObservation()?.('model-host:commit') }, [])
+
   useEffect(() => {
+    lifecycleObservation()?.('model-effect:entry')
     const host = hostRef.current
     if (!host) return
     const inspectorRoot = host.closest<HTMLElement>('.instrument-explore') ?? host

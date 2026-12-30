@@ -37,8 +37,9 @@ function syncConductor(element: HTMLDivElement | null, current: OrchestraScene |
 
 export type ProductionMapHandle = { refreshActivity: () => void }
 
-export default function ProductionMap({ connectRoute, exploration, registerCalibration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, playbackIntroduction, embedded, ensemble: suppliedEnsemble, ensembleVisible = true, tutti, ref }: MapMountOptions & {
+export default function ProductionMap({ connectRoute, exploration, registerCalibration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, playbackIntroduction, embedded, onStartupStatus, ensemble: suppliedEnsemble, ensembleVisible = true, tutti, ref }: MapMountOptions & {
   embedded?: boolean
+  onStartupStatus?: (status: 'ready' | 'error') => void
   ensemble?: EnsembleController
   ensembleVisible?: boolean
   tutti?: ReactNode
@@ -107,8 +108,9 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
       next?.setActivitySource(inputs.current.activitySource ?? null, miniatureIllumination.present)
       syncConductor(conductor.current, next, inputs.current.showInvitation)
     },
-    failed: () => setFailed(true),
-  }), [connectRoute, exploration, registerCalibration, ensemble, onCaption, miniatureIllumination])
+    ready: () => onStartupStatus?.('ready'),
+    failed: () => { setFailed(true); onStartupStatus?.('error') },
+  }), [connectRoute, exploration, registerCalibration, ensemble, onCaption, miniatureIllumination, onStartupStatus])
 
   const style = {
     ...safeInsets && Object.fromEntries(Object.entries(safeInsets)

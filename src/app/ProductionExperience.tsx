@@ -1,9 +1,12 @@
-import { modelObservation } from '../shared/utilities/model-observation'
+import { ExploreFeature } from './transitions/explore-feature'
+import { useStartupPreparation } from './startup-preparation'
+import { StartupLoading } from './StartupLoading'
+import { startupMark } from '../shared/utilities/startup-observation'
 import { inspectorCompositionFor, type InspectorProfile } from '../modules/instrument-inspector/composition/definitions'
 import type { CaptionPhase } from '../components/instrument-caption/caption-motion'
 import type { CaptionCalibrationFrame } from './layout/useCaptionPlacement'
 import type { InspectorLayout } from '../modules/instrument-inspector'
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type Ref, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type Ref, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import ProductionMap, { createEnsembleController, createMapActivitySource, type MapCaptionSlot, type MapExploration, type ProductionMapHandle } from '../modules/orchestra-map'
 import { currentExcerpt, hasRecordedStem, listeningEngine } from '../modules/audio-engine'
@@ -45,21 +48,12 @@ export type ExperienceCalibration = {
   readHotspot: (id: OrchestraInstrument, part: string, profile: InspectorProfile) => ReturnType<NonNullable<InspectorLayout['readHotspotDraft']>>
 }
 
-const ExploreScreen = lazy(() => {
-  const observe = modelObservation()
-  observe?.('explore-module:start')
-  const module = import('./transitions/ExploreScreen')
-  return observe ? module.then(result => { observe('explore-module:end'); return result }) : module
-})
-
 const exploration: MapExploration = {
   available: canExplore,
   request: () => { useExperienceStore.getState().enterExplore() },
   render({ selection, ready, failed }) {
     const experience = instrumentExperience(selection)
-    return experience && <Suspense fallback={null}>
-      <ExploreScreen key={experience.instrumentId} experience={experience} animated onModelReady={ready} onModelFailure={failed} />
-    </Suspense>
+    return experience && <ExploreFeature key={experience.instrumentId} experience={experience} animated onModelReady={ready} onModelFailure={failed} />
   },
   settled: () => useExperienceStore.getState().setExploreSettled(true),
 }
@@ -112,6 +106,15 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   const footer = useRef<HTMLElement>(null)
   const startPhase = useSyncExternalStore(listeningEngine.subscribeTransport, introductionPhase)
   const loadStatus = useSyncExternalStore(listeningEngine.subscribeLoad, recordingStatus)
+  const startup = useStartupPreparation(loadStatus)
+  const gate = startup.gateOpen
+  const connectRoute = useCallback((view: Parameters<typeof connectProductionRoute>[0]) =>
+    connectProductionRoute(view, () => gate.current), [gate])
+  useEffect(() => { startupMark('startup:app-mounted') }, [])
+  useEffect(() => {
+    if (startPhase === 'complete') startupMark('startup:playback-scheduled')
+  }, [startPhase])
+
   const phase = startPhase === 'ready' && loadStatus === 'error' ? 'retry' : startPhase
   const focusPlay = useRef<HTMLButtonElement | null>(null)
   const playFromConductor = (button: HTMLButtonElement) => {
@@ -186,10 +189,11 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
       useExperienceStore.setState({ exploreCaptionReady: true })
     },
     request(selection: Parameters<MapExploration['request']>[0]) {
+      if (!gate.current) return
       captureMapPosition()
       exploration.request(selection)
     },
-  }), [captureMapPosition])
+  }), [captureMapPosition, gate])
   const closeInformation = useCallback(() => {
     setInformationKey(undefined)
     informationButton.current?.focus({ preventScroll: true })
@@ -243,9 +247,9 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   }, [closeInformation, informationOpen, mode])
 
   const style = playbackHeight === undefined ? undefined : { '--atlas-playback-height': `${playbackHeight}px` } as CSSProperties
-  return <div ref={shell} className="production-experience" data-anatomy-focus={focusActive || undefined} style={style} data-inspector-caption-outline={showInspectorCaptionOutline || undefined}>
+  return <><div ref={shell} inert={startup.blocked} className="production-experience" data-anatomy-focus={focusActive || undefined} style={style} data-inspector-caption-outline={showInspectorCaptionOutline || undefined}>
     <ExplorePresentation.Provider value={{ inspector, exclusion, onSelection, onFocusProgress, onViewSettled: notifyViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview, readHotspotDraft }}>
-      <ProductionMap ref={map} ensemble={ensemble} registerCalibration={import.meta.env.DEV ? editor?.registerMap : undefined} connectRoute={connectProductionRoute} exploration={mapExploration}
+      <ProductionMap key={startup.mapAttempt} onStartupStatus={startup.mapStatus} ref={map} ensemble={ensemble} registerCalibration={import.meta.env.DEV ? editor?.registerMap : undefined} connectRoute={connectRoute} exploration={mapExploration}
         onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight}
         tutti={<FullOrchestraLock />} playbackIntroduction={{ phase, play: playFromConductor }} />
     </ExplorePresentation.Provider>
@@ -272,4 +276,6 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
     </nav>}
     <ProductionTransport footer={footer} revealed={phase === 'complete'} status={loadStatus} displayTitle={currentExcerpt.metadata.displayTitle} />
   </div>
+    {startup.blocked && <StartupLoading completed={startup.completed} status={startup.status} failed={startup.failed} retry={startup.retry} />}
+  </>
 }

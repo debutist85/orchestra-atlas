@@ -2581,6 +2581,9 @@ export class OrchestraScene {
     if (width && height) this.#applyRenderQuality(width, height)
   }
 
+  #resolveFirstFrame?: () => void
+  readonly firstFrame = new Promise<void>(resolve => { this.#resolveFirstFrame = resolve })
+
   #render = () => this.#renderScene(false)
 
   #renderScene(force: boolean) {
@@ -2656,6 +2659,10 @@ export class OrchestraScene {
       }
     } else this.#bloomPass.dirty = true
     this.#composer.render(0)
+    if (this.#resolveFirstFrame) {
+      this.#resolveFirstFrame()
+      this.#resolveFirstFrame = undefined
+    }
     if (import.meta.env.DEV && this.#mapCadence) this.#mapCadence('webglSubmissions', this.#renderer.info.render.calls)
     if (this.#mapOnly) {
       if (this.#mapFrame) {

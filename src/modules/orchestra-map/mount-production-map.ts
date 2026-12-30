@@ -1,4 +1,5 @@
-import { modelObservation } from '../../shared/utilities/model-observation'
+import { startupMark } from '../../shared/utilities/startup-observation'
+import { lifecycleObservation, modelObservation } from '../../shared/utilities/model-observation'
 import { navigateTo } from './navigation/navigation-store'
 import { orchestraSceneConfig } from './config'
 import type { Rect } from './composition/composition'
@@ -31,13 +32,14 @@ export function mountProductionMap({
   host: HTMLDivElement
   placeholders: HTMLDivElement | null
   guides: SVGSVGElement | null
-}, { connectRoute, exploration, registerCalibration, ensemble, onLayout, onCaption, onEnsembleVisibility, setExperience, mounted, failed }: Pick<MapMountOptions, 'connectRoute' | 'exploration' | 'onCaption' | 'registerCalibration'> & {
+}, { connectRoute, exploration, registerCalibration, ensemble, onLayout, onCaption, onEnsembleVisibility, setExperience, mounted, failed, ready }: Pick<MapMountOptions, 'connectRoute' | 'exploration' | 'onCaption' | 'registerCalibration'> & {
   ensemble: EnsembleController
   onLayout: (layout: MapLayout) => void
   onEnsembleVisibility: (visible: boolean) => void
   setExperience: (selection: MapInspection | undefined) => void
   mounted: (scene: OrchestraScene | null) => void
   failed: () => void
+  ready: () => void
 }) {
   let cancelled = false
   const resources: (() => void)[] = []
@@ -188,14 +190,16 @@ export function mountProductionMap({
         }
       }
       if (open && selection.level === 'instrument') {
-        transition.prepare(instant)
+        const lifecycle = lifecycleObservation()
+        transition.prepare(instant, lifecycle)
+        lifecycle?.('experience-slot:request')
         setExperience({
           selection,
           ready: () => {
             if (request === handoff && !cancelled) {
               observe?.('public:ready')
               observe?.('reveal:start')
-              transition.transition(true, instant, onSettled, exploration?.placeCaption)
+              transition.transition(true, instant, onSettled, exploration?.placeCaption, lifecycle)
             }
           },
           failed: () => {
@@ -225,6 +229,12 @@ export function mountProductionMap({
         view.selection(next)
       }))
     }
+
+    void scene.firstFrame.then(() => {
+      if (cancelled) return
+      startupMark('startup:map-first-frame')
+      ready()
+    })
 
   }).catch(() => {
     dispose()

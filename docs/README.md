@@ -52,6 +52,10 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 | [Stage 10B.3 · Personal Ensemble illumination](ensemble-musical-illumination.md) | Shared Map activity, SVG calibration, browser comparisons, and performance |
 | [Export All calibration](art-direction-export.md) | Development shortcut, archive contents, draft handling and verification |
 
+## Performance checkpoints
+
+- [3D production adoption and benchmark baseline](../3d-production-adoption.md)
+
 ## Visual experiments
 
 - [Activity analysis review](activity-review.md): raw audio measurements, onset audition, annotations and offline master reports.

@@ -1,6 +1,7 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir, cpus, arch, platform, release, totalmem } from 'node:os'
+import { gzipSync } from 'node:zlib'
 import { join } from 'node:path'
 import sharp from 'sharp'
 
@@ -9,9 +10,10 @@ const playingExpression = "Boolean(document.querySelector('.atlas-transport:not(
 
 const defaults = {
   url: 'http://127.0.0.1:4174', targets: 'strings/violin,brass/trombone', scenarios: 'A,B,C,D,alias',
-  repetitions: 1, width: 1200, height: 800, dpr: 1, motion: 'no-preference', playback: 'paused',
+  repetitions: 1, roundstart: 1, width: 1200, height: 800, dpr: 1, motion: 'no-preference', playback: 'paused',
   audio: 'application', cpu: 1, latency: 0, download: 0, upload: 0, renderer: 'hardware', visual: 'on', minimal: 'off',
-  build: 'production', revision: 'local', output: '/tmp/atlas-model-benchmark', timeout: 90000,
+  order: 'asset', seed: 1, retries: 0, mode: 'timing', pins: '', lifecycle: 'off', trace: 'off', environment: 'any', environmenthash: '', startup: 'off',
+  exploredelay: 0, build: 'production', revision: 'local', output: '/tmp/atlas-model-benchmark', timeout: 90000,
   chrome: process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
 }
 
@@ -23,15 +25,19 @@ function options() {
     settings[key] = typeof defaults[key] === 'number' ? Number(value) : value
     if (typeof defaults[key] === 'number' && (!Number.isFinite(settings[key]) || settings[key] < 0)) throw Error(argument)
   }
-  for (const key of ['repetitions', 'width', 'height', 'timeout']) {
+  for (const key of ['repetitions', 'roundstart', 'width', 'height', 'timeout']) {
     if (!Number.isInteger(settings[key]) || settings[key] < 1) throw Error(`Invalid --${key}`)
   }
+  if (!Number.isSafeInteger(settings.seed) || !Number.isSafeInteger(settings.retries) || settings.retries > 2) throw Error('Invalid seed or retry limit')
   if (settings.dpr <= 0 || settings.cpu < 1) throw Error('Invalid DPR or CPU multiplier')
   const base = new URL(settings.url)
   if (!['http:', 'https:'].includes(base.protocol) || base.pathname !== '/' || base.search || base.hash
       || base.username || base.password) throw Error('--url must be an HTTP(S) application origin')
   for (const [key, values] of Object.entries({
+    order: ['asset', 'round'], mode: ['timing', 'visual', 'diagnostic'],
     renderer: ['hardware', 'software'], visual: ['on', 'off'], minimal: ['on', 'off'],
+    lifecycle: ['on', 'off'], trace: ['on', 'off'], environment: ['any', 'procedural', 'offline'],
+    startup: ['off', 'only', 'entry'],
     playback: ['paused', 'playing'], audio: ['application', 'synthetic'], motion: ['reduce', 'no-preference'], build: ['production', 'development'],
   })) {
     if (!values.includes(settings[key])) throw Error(`Invalid --${key}`)
@@ -41,8 +47,41 @@ function options() {
   if (settings.scenarios.some(value => !['A', 'B', 'C', 'D', 'alias'].includes(value))) throw Error('Invalid scenario')
   if (settings.targets.some(value => !/^[\w-]+\/[\w-]+$/.test(value))) throw Error('Use family/instrument target paths')
   if (settings.minimal === 'on' && settings.scenarios.some(value => value !== 'A')) throw Error('Minimal comparison requires scenario A')
+  if (settings.lifecycle === 'on' && settings.minimal === 'on') throw Error('Lifecycle instrumentation requires full observation')
+  if (settings.environmenthash && (!/^[a-f0-9]{64}$/.test(settings.environmenthash) || settings.mode !== 'visual')) {
+    throw Error('Atlas checksum verification is a separate visual companion probe')
+  }
+  if (settings.environment !== 'any' && settings.lifecycle !== 'on') throw Error('Environment verification requires lifecycle observation')
+  if (settings.trace === 'on' && settings.lifecycle !== 'on') throw Error('Trace requires lifecycle instrumentation')
+  if (settings.mode !== 'timing' && (settings.scenarios.some(value =>
+    value !== 'A' && !(settings.mode === 'diagnostic' && settings.lifecycle === 'on' && value === 'B'))
+    || settings.minimal === 'on')) {
+    throw Error('Use full scenario A instrumentation or lifecycle diagnostics with scenario B')
+  }
   return settings
 }
+
+function orderedTrials(settings) {
+  let state = settings.seed >>> 0
+  const shuffled = targets => {
+    const order = [...targets]
+    for (let i = order.length - 1; i > 0; i--) {
+      state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+      const j = Math.floor(state / 0x100000000 * (i + 1))
+      ;[order[i], order[j]] = [order[j], order[i]]
+    }
+    return order
+  }
+  const repetitions = Array.from({ length: settings.repetitions }, (_, index) => index + settings.roundstart)
+  return settings.scenarios.flatMap(scenario => {
+    const targets = scenario === 'alias' ? ['strings/viola'] : settings.targets
+    const specification = (target, repetition) => ({ target, scenario, repetition, kind: settings.mode })
+    return settings.order === 'round'
+      ? repetitions.flatMap(repetition => shuffled(targets).map(target => specification(target, repetition)))
+      : targets.flatMap(target => repetitions.map(repetition => specification(target, repetition)))
+  })
+}
+
 
 function observeNetwork(page) {
   const requests = new Map()
@@ -137,6 +176,48 @@ async function verifyVisual(page, evaluate, output) {
     changedPixels: changed, sampledPixels: a.length / 3, captureBase: output, observedByMs, appearanceTimeMs: null }
 }
 
+async function captureTrace(browser, rpc, output, run) {
+  let complete
+  const completed = new Promise(resolve => { complete = resolve })
+  const listener = ({ data }) => {
+    const event = JSON.parse(data)
+    if (event.method === 'Tracing.tracingComplete') complete(event.params)
+  }
+  browser.socket.addEventListener('message', listener)
+  try {
+    await rpc(browser, 'Tracing.start', {
+      categories: 'devtools.timeline,blink.user_timing,toplevel,v8.execute',
+      transferMode: 'ReturnAsStream',
+    })
+    let result
+    try {
+      result = await run()
+    } finally {
+      await rpc(browser, 'Tracing.end')
+    }
+    let timer
+    const { stream, dataLossOccurred } = await Promise.race([
+      completed,
+      new Promise((_, reject) => { timer = setTimeout(() => reject(Error('Trace stream timed out')), 10000) }),
+    ]).finally(() => clearTimeout(timer))
+    if (dataLossOccurred || !stream) throw Error('Incomplete Chromium trace')
+    const chunks = []
+    try {
+      for (;;) {
+        const { data, base64Encoded, eof } = await rpc(browser, 'IO.read', { handle: stream, size: 1024 * 1024 })
+        chunks.push(Buffer.from(data, base64Encoded ? 'base64' : 'utf8'))
+        if (eof) break
+      }
+    } finally {
+      await rpc(browser, 'IO.close', { handle: stream })
+    }
+    await writeFile(output, gzipSync(Buffer.concat(chunks)))
+    return { ...result, trace: output }
+  } finally {
+    browser.socket.removeEventListener('message', listener)
+  }
+}
+
 async function runTrial(settings, specification, connect, wait, source, metadata) {
   const { target, scenario, kind, repetition } = specification
   const profile = await mkdtemp(join(tmpdir(), 'atlas-model-profile-'))
@@ -147,11 +228,14 @@ async function runTrial(settings, specification, connect, wait, source, metadata
   let readNetwork, evaluatePage
   try {
     const software = settings.renderer === 'software'
-    child = spawn(settings.chrome, [
+    const args = [
       '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + profile,
       '--window-size=' + settings.width + ',' + settings.height,
       ...(software ? ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : []), 'about:blank',
-    ], { stdio: 'ignore' })
+    ]
+    trial.browserLaunchArgs = args
+    trial.profile = { newlyCreated: true }
+    child = spawn(settings.chrome, args, { stdio: 'ignore' })
     child.on('error', error => { launchError = error })
     exit = new Promise(resolve => child.once('close', resolve))
     const until = async (probe, message, timeout = settings.timeout) => {
@@ -230,6 +314,8 @@ async function runTrial(settings, specification, connect, wait, source, metadata
       await command('Input.dispatchMouseEvent', { ...point, type: 'mouseReleased', button: 'left', clickCount: 1 })
     }
     const map = async (route, reload) => {
+      const previousLabel = !reload && scenario === 'B' ? await evaluate(
+        `document.querySelector(${JSON.stringify(exploreSelector)})?.getAttribute('aria-label')`) : undefined
       const pathname = '/' + route
       const playing = settings.playback === 'playing'
       if (reload) {
@@ -249,7 +335,8 @@ async function runTrial(settings, specification, connect, wait, source, metadata
       await until(() => evaluate(`(${!reload} || performance.timeOrigin !== ${lastDocument ?? 'null'}) &&
         location.pathname === ${JSON.stringify(pathname)} &&
         Boolean(document.querySelector('.production-orchestra-map canvas')) &&
-        [...document.querySelectorAll(${JSON.stringify(exploreSelector)})].some(button => !button.closest('[inert]'))`).catch(() => false),
+        [...document.querySelectorAll(${JSON.stringify(exploreSelector)})].some(button => !button.closest('[inert]') && (!${JSON.stringify(Boolean(previousLabel))} ||
+          button.getAttribute('aria-label') !== ${JSON.stringify(previousLabel ?? '')}))`).catch(() => false),
       'Map Explore action unavailable within timeout')
       lastDocument = await evaluate('performance.timeOrigin')
     }
@@ -277,18 +364,81 @@ async function runTrial(settings, specification, connect, wait, source, metadata
       prime.assetVersion = readNetwork().find(entry => entry.url === prime.modelUrl)?.response?.headers
     }
     await map(target, scenario === 'A' || scenario === 'C')
+    if (settings.startup !== 'off') {
+      await until(() => evaluate('Number.isFinite(atlasStartupBenchmark.export().interactive)'), 'Startup readiness mark did not arrive')
+      trial.startup = await evaluate('atlasStartupBenchmark.export()')
+      trial.startup.noModel = trial.startup.noModel &&
+        (scenario !== 'A' || !readNetwork().some(record => /\.glb(?:$|\?)/i.test(record.url)))
+      if (!trial.startup.noModel) throw Error('A model request or renderer preceded startup readiness')
+      if (settings.startup === 'only') {
+        await until(() => evaluate(`atlasStartupBenchmark.export().events.some(e =>
+          e.name === 'startup:audio-ready' || e.name === 'startup:audio-error')`), 'Startup audio did not settle')
+        trial.startupFinal = await evaluate('atlasStartupBenchmark.export()')
+        return { ...trial, outcome: 'ready', totalMs: trial.startup.interactive, consistent: true }
+      }
+    }
+    if (settings.exploredelay) await wait(settings.exploredelay)
+    const playbackPosition = "Number(document.querySelector('.atlas-transport:not([inert]) input[type=range]')?.value)"
+    const playing = settings.playback === 'playing'
+    const positionBefore = playing ? await evaluate(playbackPosition) : undefined
     const playbackBefore = await evaluate(playingExpression)
     trial.playbackBefore = playbackBefore
     if (playbackBefore !== (settings.playback === 'playing')) throw Error('Requested playback state was not observed')
-    const { result, beforeClick } = await explore()
+    if (kind === 'diagnostic') {
+      await evaluate('atlasModelResponsiveness.start()')
+      if (settings.lifecycle !== 'on') await wait(750)
+    }
+    const { result, beforeClick, trace } = settings.trace === 'on'
+      ? await captureTrace(browser, rpc, join(settings.output, `${scenario}-${target.replace('/', '-')}-${repetition}.trace.json.gz`), explore)
+      : await explore()
+    if (trace) trial.trace = trace
     trial = { ...trial, ...result }
+    if (kind === 'diagnostic') trial.responsiveness = await evaluate('atlasModelResponsiveness.export()')
     trial.playbackAfter = await evaluate(playingExpression)
+    if (playing && settings.lifecycle === 'on' && trial.outcome === 'ready') {
+      const afterReveal = await evaluate(playbackPosition)
+      await click('.atlas-miniature-return')
+      await until(() => evaluate("!document.querySelector('.instrument-explore canvas')"), 'Playback companion did not return')
+      const afterReturn = await evaluate(playbackPosition)
+      const playingAfterReturn = await evaluate(playingExpression)
+      await click('.atlas-transport:not([inert]) button[aria-label=Pause]')
+      await until(() => evaluate(`!${playingExpression}`), 'Pause control did not respond')
+      await click('.atlas-transport:not([inert]) button[aria-label=Play]')
+      await until(() => evaluate(playingExpression), 'Play control did not respond')
+      trial.playbackContinuity = { before: positionBefore, afterReveal, afterReturn, playingAfterReturn,
+        controlsResponded: true, advanced: afterReveal > positionBefore && afterReturn > afterReveal }
+    }
+    if (kind === 'visual') {
+      trial.presentation = await evaluate(`({
+        path: location.pathname,
+        miniature: Boolean(document.querySelector('.atlas-miniature-return')),
+        caption: document.querySelector('.map-composition-content[data-caption-phase="explore"] h1')?.textContent,
+        alert: document.querySelector('.atlas-explore-recovery')?.textContent
+      })`)
+    }
+    if (settings.startup !== 'off') trial.startupFinal = await evaluate('atlasStartupBenchmark.export()')
     trial.cache = verifyCache(trial, prime, readNetwork(), beforeClick, scenario, settings.minimal === 'on')
     const headers = trial.cache.during[0]?.response?.headers
       ?? (prime?.modelUrl === trial.modelUrl ? prime?.assetVersion : undefined)
     const versionHeaders = Object.entries(headers ?? {}).filter(([name]) => /^(etag|last-modified)$/i.test(name))
     if (versionHeaders.length) trial.assetVersion = Object.fromEntries(versionHeaders)
     else trial.unavailable.assetVersion = 'No ETag or Last-Modified available for this asset'
+    if (kind === 'visual' && trial.outcome === 'ready' && settings.environmenthash) {
+      const url = trial.environmentResources?.[0]?.name
+      if (!url) throw Error('No atlas response to verify')
+      trial.environmentChecksum = await evaluate(`(async () => {
+        const response = await fetch(${JSON.stringify(url)}, { cache: 'no-store' })
+        const bytes = await response.arrayBuffer()
+        const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+        const entries = performance.getEntriesByName(response.url)
+        const transfer = entries.at(-1)?.toJSON()
+        return { sha256: Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join(''),
+          bodyBytes: bytes.byteLength, encoding: response.headers.get('Content-Encoding'), transfer }
+      })()`)
+      if (trial.environmentChecksum.sha256 !== settings.environmenthash || trial.environmentChecksum.encoding !== 'br') {
+        throw Error('The HTTP Brotli response does not match the baked atlas')
+      }
+    }
     if (kind === 'visual' && trial.outcome === 'ready') {
       trial.visual = await verifyVisual(page, evaluate, join(settings.output, `${scenario}-${target.replace('/', '-')}-${repetition}`))
     }
@@ -302,7 +452,12 @@ async function runTrial(settings, specification, connect, wait, source, metadata
   } catch (error) {
     trial.error = String(error)
     trial.outcome = /timeout|within/.test(trial.error) ? 'timeout' : 'error'
-    if (evaluatePage) trial.partial = await evaluatePage('window.atlasModelBenchmark?.exportTrial()').catch(() => null)
+    if (evaluatePage) {
+      trial.partial = await evaluatePage('window.atlasModelBenchmark?.exportTrial()').catch(() => null)
+      if (kind === 'diagnostic') {
+        trial.responsiveness = await evaluatePage('window.atlasModelResponsiveness?.export()').catch(() => null)
+      }
+    }
   } finally {
     trial.network = readNetwork?.().filter(entry => entry.type === 'Document' || entry.type === 'Script' ||
       /\.glb(?:$|\?)/i.test(entry.url))
@@ -325,9 +480,27 @@ async function runTrial(settings, specification, connect, wait, source, metadata
 export async function runModelPerformance({ connect, wait }) {
   const settings = options()
   const observer = await readFile(new URL('./model-benchmark-observer.js', import.meta.url), 'utf8')
-  const source = settings.audio === 'synthetic'
-    ? 'globalThis.__atlasSyntheticAudio = true;\n' + await readFile(new URL('./fixtures/silent-production-audio.js', import.meta.url), 'utf8') + ';\n' + observer
-    : observer
+  const responsiveness = settings.mode === 'diagnostic'
+    ? await readFile(new URL('./model-benchmark-responsiveness.js', import.meta.url), 'utf8') + ';\n'
+    : ''
+  const pins = settings.pins ? JSON.parse(await readFile(settings.pins, 'utf8')).targets : undefined
+  if (pins) {
+    const targets = settings.scenarios.includes('alias') ? [...settings.targets, 'strings/violin'] : settings.targets
+    const supported = settings.lifecycle === 'on' ? ['A', 'B', 'D', 'alias'] : ['A']
+    if (settings.minimal === 'on' || settings.scenarios.some(value => !supported.includes(value))
+        || targets.some(target => !pins[target]?.sha256 || !pins[target]?.etag)) {
+      throw Error('Pinned trials require an ETag and SHA-256 per model and supported lifecycle instrumentation')
+    }
+  }
+  const lifecycle = settings.lifecycle === 'on'
+    ? `globalThis.__atlasModelBenchmarkLifecycle = true; globalThis.__atlasModelBenchmarkCompactImports = ${settings.mode === 'timing' && settings.trace !== 'on'}; globalThis.__atlasModelBenchmarkTrace = ${settings.trace === 'on'};\n`
+    : ''
+  const startupSource = settings.startup === 'off' ? '' :
+    `globalThis.__atlasStartupFrames = ${settings.mode === 'diagnostic'};\n` +
+    await readFile(new URL('./startup-benchmark-observer.js', import.meta.url), 'utf8') + ';\n'
+  const source = startupSource + lifecycle + (settings.audio === 'synthetic'
+    ? 'globalThis.__atlasSyntheticAudio = true;\n' + await readFile(new URL('./fixtures/silent-production-audio.js', import.meta.url), 'utf8') + ';\n' + responsiveness + observer
+    : responsiveness + observer)
   await mkdir(settings.output, { recursive: true })
   const metadata = {
     revision: settings.revision !== 'local' ? settings.revision : execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
@@ -339,36 +512,88 @@ export async function runModelPerformance({ connect, wait }) {
   }
   const trials = []
   const persist = () => writeFile(join(settings.output, 'trials.json'), JSON.stringify({ schemaVersion: 1, trials }, null, 2) + '\n')
-  const record = async specification => {
-    const trial = await runTrial(settings, specification, connect, wait, source, metadata)
+  const plan = orderedTrials(settings)
+  if (settings.visual === 'on' && settings.mode === 'timing') {
+    for (const target of settings.targets) plan.push({ target, scenario: 'A', repetition: 1, kind: 'visual' })
+  }
+  await writeFile(join(settings.output, 'plan.json'), JSON.stringify({ ...metadata, plan }, null, 2) + '\n')
+  const verifyEnvironment = trial => {
+    if (settings.environment === 'any') return true
+    const timeline = trial.timeline ?? []
+    const time = name => timeline.find(event => event.name === name)?.timeMs
+    const resources = trial.environmentResources ?? []
+    if (settings.environment === 'procedural') {
+      return Number.isFinite(time('studio-pmrem:end')) && resources.length === 0
+    }
+    const source = timeline.find(event => event.name === 'environment:acquire')?.details.source
+    const assigned = time('environment:assigned')
+    const validAssignment = source && assigned <= time('shader:start') && !timeline.some(event =>
+      ['environment:fallback', 'studio-pmrem:start'].includes(event.name))
+    if (['B', 'D', 'alias'].includes(trial.scenario) || (settings.startup === 'entry' && source !== 'fetch')) {
+      const reused = source === 'decoded' || (settings.startup === 'entry' && source === 'pending')
+      return Boolean(validAssignment && reused && resources.length === 1 &&
+        resources[0].startTime < time('explore:accepted') && !Number.isFinite(time('environment:fetch-start')))
+    }
+    const prepared = trial.startupFinal?.events.some(event => event.name === 'startup:feature-start')
+    return Boolean(!prepared && validAssignment && source === 'fetch' && resources.length === 1 &&
+      resources[0].startTime >= time('explore:accepted') && resources[0].transferSize > 0 &&
+      time('environment:decode-end') <= assigned)
+  }
+  const successful = trial => settings.startup === 'only'
+    ? trial.outcome === 'ready' && trial.startup?.noModel && trial.consistent
+    : trial.outcome === 'ready' && trial.cache?.verified && trial.consistent
+    && (!pins || trial.assetIdentity?.verified) && verifyEnvironment(trial) && (trial.kind !== 'visual' || trial.visual.status === 'pixels-verified')
+    && (trial.kind !== 'diagnostic' || trial.responsiveness?.frames.length > 1)
+  const record = async (specification, attempt) => {
+    const trial = await runTrial(settings, { ...specification, attempt }, connect, wait, source, metadata)
+    if (pins && trial.outcome === 'ready' && settings.startup !== 'only') {
+      const sharedModel = trial.scenario === 'alias'
+      const expected = pins[sharedModel ? 'strings/violin' : trial.target]
+      const identityTimeline = ['D', 'alias'].includes(trial.scenario) ? trial.cache.prime?.timeline : trial.timeline
+      const bytes = identityTimeline?.find(event => event.name === 'fetch:body')?.details.bytes
+      const etag = Object.entries(trial.assetVersion ?? {}).find(([name]) => name.toLowerCase() === 'etag')?.[1]
+      trial.assetIdentity = { expected, observed: { instrument: trial.instrument, url: trial.modelUrl, bytes, etag },
+        verified: trial.instrument === (sharedModel ? 'viola' : expected.instrument) && trial.modelUrl === expected.url &&
+          bytes === expected.bytes && etag === expected.etag }
+    }
+    if (settings.environment !== 'any') trial.environmentVerified = verifyEnvironment(trial)
+    if (!successful(trial)) {
+      const timeline = trial.timeline ?? trial.partial?.timeline ?? []
+      const modelNetwork = trial.network?.filter(entry => /\.glb(?:$|\?)/i.test(entry.url))
+      const appFailure = timeline.some(event => ['public:error', 'model:error'].includes(event.name))
+      trial.failure = trial.assetIdentity?.verified === false ? 'asset-identity'
+        : modelNetwork?.some(entry => entry.error || entry.response?.status >= 400) ? 'delivery'
+          : appFailure ? 'application'
+            : trial.outcome === 'ready' && trial.kind === 'visual' && trial.visual.status === 'insufficient-difference'
+              ? 'presentation'
+              : timeline.some(event => event.name === 'explore:accepted' && (trial.scenario !== 'B' || trial.target.endsWith('/' + event.instrument))) && trial.outcome === 'timeout' ? 'unresolved-timeout'
+                : 'infrastructure'
+    }
     trials.push(trial)
     await persist()
-    console.log(specification.kind, specification.scenario, specification.target, trial.outcome,
-      trial.cache?.source ?? trial.error ?? 'no cache evidence', trial.totalMs ?? '')
+    console.log(specification.kind, specification.scenario, specification.target, specification.repetition,
+      attempt, trial.failure ?? trial.outcome, trial.cache?.source ?? trial.error ?? 'no cache evidence', trial.totalMs ?? '')
+    return trial
   }
-  for (const scenario of settings.scenarios) {
-    for (const target of scenario === 'alias' ? ['strings/viola'] : settings.targets) {
-      for (let repetition = 1; repetition <= settings.repetitions; repetition++) {
-        await record({ target, scenario, repetition, kind: 'timing' })
-      }
+  for (const specification of plan) {
+    for (let attempt = 1; attempt <= settings.retries + 1; attempt++) {
+      const trial = await record(specification, attempt)
+      if (trial.failure === 'asset-identity') throw Error(`Pinned asset identity mismatch for ${trial.target}; stopping`)
+      if (!['infrastructure', 'delivery'].includes(trial.failure)) break
     }
-  }
-  if (settings.visual === 'on') {
-    for (const target of settings.targets) await record({ target, scenario: 'A', repetition: 1, kind: 'visual' })
   }
   for (const trial of trials.filter(trial => trial.kind === 'timing')) {
     const companion = trials.find(candidate => candidate.kind === 'visual' && candidate.target === trial.target)
     if (companion) trial.visual = { ...companion.visual, companionRequestId: companion.requestId, companionScenario: companion.scenario }
   }
   await persist()
-  const successful = trial => trial.outcome === 'ready' && trial.cache?.verified && trial.consistent
   const lines = ['# Inspector benchmark', '',
     `Build: ${settings.build}. Renderer requested: ${settings.renderer}. Playback: ${settings.playback}.`, '',
     '| Scenario | Target | Samples | Valid | Failed or unverified | Median ms | Min ms | Max ms | Range ms |',
     '|---|---|---:|---:|---:|---:|---:|---:|---:|']
   for (const scenario of settings.scenarios) {
     for (const target of scenario === 'alias' ? ['strings/viola'] : settings.targets) {
-      const group = trials.filter(trial => trial.kind === 'timing' && trial.scenario === scenario && trial.target === target)
+      const group = trials.filter(trial => trial.kind === settings.mode && trial.scenario === scenario && trial.target === target)
       const times = group.filter(successful).map(trial => trial.totalMs).sort((a, b) => a - b)
       const count = times.length
       const median = count ? (times[Math.floor((count - 1) / 2)] + times[Math.floor(count / 2)]) / 2 : undefined
@@ -380,7 +605,9 @@ export async function runModelPerformance({ connect, wait }) {
   for (const trial of trials.filter(trial => trial.kind === 'visual')) {
     lines.push(`- ${trial.target} · ${trial.visual.status}${trial.visual.changedPixels ? ` (${trial.visual.changedPixels} pixels)` : ''}`)
   }
-  if (settings.visual === 'off') lines.push('Visual companions disabled.')
+  if (settings.visual === 'off' && settings.mode === 'timing') lines.push('Visual companions disabled.')
   await writeFile(join(settings.output, 'summary.md'), lines.join('\n') + '\n')
-  if (trials.some(trial => !successful(trial) || (trial.kind === 'visual' && trial.visual.status !== 'pixels-verified'))) process.exitCode = 1
+  const complete = plan.every(entry => trials.some(trial => trial.target === entry.target &&
+    trial.scenario === entry.scenario && trial.repetition === entry.repetition && trial.kind === entry.kind && successful(trial)))
+  if (!complete) process.exitCode = 1
 }

@@ -1,3 +1,4 @@
+import { lifecycleObservation } from '../../shared/utilities/model-observation'
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 
 import { InstrumentExplore } from './InstrumentExplore'
@@ -13,6 +14,7 @@ function InstrumentSession({
   ref, instrumentId, layout = defaultLayout, presented = true, exiting = false, allowZoom, externalPresentation, onViewSettled, onOverviewSettled,
   onStatus, onFirstFrame, onSelection, onFocusProgress, onMediaIntent, onEmptyCanvasClick, retry,
 }: InstrumentInspectorProps & { retry: () => void }) {
+  useLayoutEffect(() => { lifecycleObservation()?.('inspector:commit') }, [])
   const experience = instrumentExperienceFor(instrumentId)
   const callbacks = useRef({ onStatus, onFirstFrame, onSelection, onMediaIntent })
   const [session] = useState(() => createInspectorSession(layout, presented, exiting, configuredHotspots(instrumentId)))

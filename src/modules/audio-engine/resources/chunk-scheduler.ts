@@ -1,3 +1,4 @@
+import { startupMark } from '../../../shared/utilities/startup-observation'
 import type { ExcerptDefinition } from './excerpt'
 import { chunkIsAudible, type ActivityChunkMask } from '../activity/activity-profile'
 import { speculativeStemIds } from '../mixing/playback-plan'
@@ -285,6 +286,7 @@ export function createChunkScheduler() {
         controllers.set(key, controller)
         const url = chunkUrl(loadExcerpt, stemId, index)
         const fetchStart = performance.now()
+        startupMark('startup:audio-chunk-request', { stem: stemId, chunk: index })
         const response = await fetch(url, { signal: controller.signal })
         const type = (response.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
         const isAudio = type.startsWith('audio/')
@@ -292,8 +294,10 @@ export function createChunkScheduler() {
         const data = await response.arrayBuffer()
         const fetchMs = performance.now() - fetchStart
         const decodeStart = performance.now()
+        startupMark('startup:audio-chunk-body', { stem: stemId, chunk: index, bytes: data.byteLength })
         const buffer = await ctx.decodeAudioData(data.slice(0))
         const decodeMs = performance.now() - decodeStart
+        startupMark('startup:audio-chunk-decoded', { stem: stemId, chunk: index, decodeMs, pcmBytes: bufferBytes(buffer) })
         if (loadGeneration !== generation) return undefined
         lastFetchMs = fetchMs
         lastDecodeMs = decodeMs

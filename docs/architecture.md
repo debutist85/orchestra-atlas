@@ -1158,20 +1158,38 @@ The application will eventually contain:
 
 Use progressive and contextual loading rather than loading the entire atlas at startup.
 
-The exact loading architecture should evolve as real asset sizes become known.
+The entry HTML paints the temporary Loading page while the application modules
+load. React takes over that presentation at its first commit. The ordinary Map
+experience in development and production uses the same startup coordinator.
+Dedicated development tools retain their own entry paths. Essential readiness
+requires the Map's first submitted frame and
+a decoded full-orchestra bed chunk at the current playhead. The engine can
+prepare that chunk with its AudioContext suspended. An explicit Play gesture
+authorizes playback. Subsequent chunks and focus stems follow the existing audio
+scheduler. Nonessential artwork and activity keep their progressive lifecycle.
 
-Potential strategies include:
+Once the initial audio is ready, startup evaluates the code-split Inspector
+feature and starts the shared studio atlas acquisition. After both essentials
+are ready, pending shared work can hold the gate for up to 700 ms by default.
+Set `VITE_STARTUP_OPTIONAL_WAIT_MS=0` to admit Map interaction immediately at
+essential readiness. The module and atlas continue preparing when the budget
+expires. Essential failure presents Retry. Shared failure releases the wait.
+Direct Explore routes wait for the startup gate before activating a stage.
 
-- route-level lazy loading
-- feature-level lazy loading
-- preloading likely next content
-- loading indicators tied to meaningful progress
+At accepted Explore, the per-entry stage creates its renderer and requests
+the selected instrument GLB. The document retains one decoded 128 px HDR
+CubeUV atlas. Each live stage uploads and disposes its own GPU texture. Failed
+acquisition, invalid dimensions, incompatible Three.js revision, or texture
+setup failure can activate the observed procedural fallback. Scene readiness
+and session generation checks continue to guard model presentation. See the
+[Inspector integration](../specs/model-inspector.md#orchestra-atlas-integration)
+and [asset regeneration and delivery](asset-downloads.md#inspector-studio-environment).
 
-Listening already lazy-loads: initial repertoire fetch is the full mix, chunk manifest, and activity profile. Focus stem chunks load only after a highlight, and a chunk marked digitally silent by the activity mask is not fetched or decoded.
-
-### Status
-
-Principle accepted; listening lazy-load implemented
+The `startup-benchmark` build alone admits the equivalent-readiness control
+through `VITE_STARTUP_BENCHMARK_POLICY=essential`. That control keeps the Loading
+page and both essentials, and defers the module and atlas until Explore. The
+`zero` benchmark policy keeps the prefetch with no optional wait. Benchmark
+observers attach only when explicitly injected.
 
 ---
 

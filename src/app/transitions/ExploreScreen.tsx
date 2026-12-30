@@ -1,27 +1,21 @@
-import { modelObservation } from '../../shared/utilities/model-observation'
+import { startupMark } from '../../shared/utilities/startup-observation'
+import { acquireStudioAtlas } from '../../modules/instrument-inspector/scene/precomputed-studio'
+import { lifecycleObservation } from '../../shared/utilities/model-observation'
 import './explore-screen.css'
-import { lazy, Suspense, useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
-import type { InspectorHandle, InspectorStatus, InstrumentExperience } from '../../modules/instrument-inspector'
+import { useCallback, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { InstrumentInspector, type InspectorHandle, type InspectorStatus, type InstrumentExperience } from '../../modules/instrument-inspector'
 import { ExplorePresentation } from './explore-presentation'
 import { useExploreLayoutStore } from '../layout/explore-layout-store'
 import { createInspectorMediaPolicy } from '../listening-policy/demo-playback-coordination'
 import { useExperienceStore } from '../routing/experience-store'
 import { BackArrow } from '../../components/BackArrow'
-const InstrumentInspector = lazy(() => {
-  const observe = modelObservation()
-  observe?.('inspector-module:start')
-  return import('../../modules/instrument-inspector').then(module => {
-    observe?.('inspector-module:end')
-    return { default: module.InstrumentInspector }
-  })
-})
-
 export default function ExploreScreen({ experience, animated = false, onModelReady, onModelFailure }: {
   experience: InstrumentExperience
   animated?: boolean
   onModelReady?: () => void
   onModelFailure?: () => void
 }) {
+  useLayoutEffect(() => { lifecycleObservation()?.('explore-screen:commit') }, [])
   const close = useExperienceStore(state => state.exitExplore)
   const setSettled = useExperienceStore(state => state.setExploreSettled)
   const exiting = useExperienceStore(state => state.experienceMode === 'map')
@@ -83,14 +77,12 @@ export default function ExploreScreen({ experience, animated = false, onModelRea
     event.preventDefault()
     if (!inspector.current?.back()) close()
   }}>
-    <Suspense fallback={null}>
-      <InstrumentInspector ref={inspector} instrumentId={experience.instrumentId} layout={{ contextualMap, interactionExclusion: presentation?.exclusion, playbackHeight: presentation?.playbackHeight, compositionPreview: presentation?.compositionPreview, readHotspotDraft: presentation?.readHotspotDraft }} presented={settled} exiting={animated && exiting}
-        externalPresentation={!!presentation} onSelection={selectPart} onFocusProgress={focusChrome} onViewSettled={presentation?.onViewSettled} onOverviewSettled={presentation?.onOverviewSettled}
-        onEmptyCanvasClick={close} onFirstFrame={onModelReady} onStatus={next => {
-          setStatus(next)
-          if (next.phase === 'error' || next.phase === 'unavailable') onModelFailure?.()
-        }} onMediaIntent={mediaIntent} />
-    </Suspense>
+    <InstrumentInspector ref={inspector} instrumentId={experience.instrumentId} layout={{ contextualMap, interactionExclusion: presentation?.exclusion, playbackHeight: presentation?.playbackHeight, compositionPreview: presentation?.compositionPreview, readHotspotDraft: presentation?.readHotspotDraft }} presented={settled} exiting={animated && exiting}
+      externalPresentation={!!presentation} onSelection={selectPart} onFocusProgress={focusChrome} onViewSettled={presentation?.onViewSettled} onOverviewSettled={presentation?.onOverviewSettled}
+      onEmptyCanvasClick={close} onFirstFrame={onModelReady} onStatus={next => {
+        setStatus(next)
+        if (next.phase === 'error' || next.phase === 'unavailable') onModelFailure?.()
+      }} onMediaIntent={mediaIntent} />
     {!animated && <button ref={back} type="button" className="atlas-explore-back" inert={overviewHidden} onClick={close}>
       <BackArrow /> Back to map
     </button>}
@@ -102,4 +94,11 @@ export default function ExploreScreen({ experience, animated = false, onModelRea
       {animated && <button ref={back} type="button" className="atlas-explore-recovery" onClick={close}>Return to map</button>}
     </div>}
   </section>
+}
+
+export async function prepareExploreEnvironment() {
+  startupMark('startup:environment-start')
+  const atlas = await acquireStudioAtlas((name, details) => startupMark('startup:' + name, details))
+  if ('error' in atlas) throw atlas.error
+  startupMark('startup:environment-ready', { bytes: atlas.pixels.byteLength })
 }

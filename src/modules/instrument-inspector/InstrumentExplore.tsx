@@ -1,9 +1,9 @@
-import { modelObservation } from '../../shared/utilities/model-observation'
 import { useAnatomyStore } from './inspector-session'
-import { Component, type CSSProperties, type ReactNode, lazy, Suspense, useId, useState } from 'react'
+import { Component, type CSSProperties, type ReactNode, useId, useState } from 'react'
 
 import type { InspectorLayout } from './inspector-contract'
 import type { InstrumentExperience } from './content/explorable-instruments'
+import { InstrumentModel } from './rendering/InstrumentModel'
 import { PerformanceStage } from './media/PerformanceStage'
 import { createInstrumentViewSignal } from './instrument-view'
 import { SpatialTypography } from './typography/SpatialTypography'
@@ -28,14 +28,6 @@ type Props = {
 }
 
 export function InstrumentExplore({ experience, layout, allowZoom, externalPresentation, onEmptyCanvasClick, onModelError, onModelReady }: Props) {
-  const [InstrumentModel] = useState(() => lazy(() => {
-    const observe = modelObservation()
-    observe?.('model-module:start')
-    return import('./rendering/InstrumentModel').then(module => {
-      observe?.('model-module:end')
-      return { default: module.InstrumentModel }
-    })
-  }))
   const focused = useAnatomyStore(state => state.selectedPartId !== null)
   const performanceOpen = useAnatomyStore(state => state.performanceOpen)
   // Camera angle shared by the model (writer) and the typography (reader).
@@ -56,7 +48,7 @@ export function InstrumentExplore({ experience, layout, allowZoom, externalPrese
     <div className="instrument-explore__main absolute inset-0">
       <div className="instrument-explore__model absolute inset-0 origin-center opacity-0 will-change-[transform,opacity]">
         {experience.modelUrl
-          ? <ModelBoundary onError={onModelError}><Suspense fallback={null}>
+          ? <ModelBoundary onError={onModelError}>
               <InstrumentModel
                 instrumentId={experience.instrumentId}
                 name={experience.name}
@@ -69,7 +61,7 @@ export function InstrumentExplore({ experience, layout, allowZoom, externalPrese
                 onReady={onModelReady}
                 onError={onModelError}
               />
-            </Suspense></ModelBoundary>
+            </ModelBoundary>
           : !experience.modelUrl && <p className="instrument-explore__status absolute top-1/2 left-1/2 m-0 text-[#aaa9a3] text-[0.72rem] tracking-[0.08em] uppercase [transform:translate(-50%,-50%)]">3D model coming soon</p>}
       </div>
       <div data-external-presentation={externalPresentation || undefined} inert={externalPresentation || focused} aria-hidden={externalPresentation || focused || undefined} className="instrument-explore__chrome pointer-events-none absolute inset-0 z-[2] opacity-0">

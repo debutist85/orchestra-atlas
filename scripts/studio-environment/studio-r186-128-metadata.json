@@ -1,0 +1,51 @@
+{
+  "width": 384,
+  "height": 512,
+  "cubeFaceSize": 128,
+  "initialSigma": 0.04,
+  "near": 0.1,
+  "far": 100,
+  "origin": [
+    0,
+    0,
+    0
+  ],
+  "revision": "186",
+  "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36",
+  "renderer": "ANGLE (Apple, ANGLE Metal Renderer: Apple M1 Pro, Unspecified Version)",
+  "readType": 5131,
+  "hdrRedTexels": 13819,
+  "component": "binary16-le",
+  "format": "RGBA",
+  "storage": "bottom-up",
+  "mapping": 306,
+  "type": 1016,
+  "colorSpace": "srgb-linear",
+  "flipY": false,
+  "minFilter": 1006,
+  "magFilter": 1006,
+  "wrapS": 1001,
+  "wrapT": 1001,
+  "generateMipmaps": false,
+  "bytes": 1572864,
+  "repeatDifferences": 0,
+  "maxAbsoluteDifference": 0,
+  "formats": {
+    "raw": {
+      "size": 1572864,
+      "sha256": "ae0e8394329d57360df0896f54169678ae46a5f0e13cd2899bc3bdd55a35a078"
+    },
+    "gzip": {
+      "size": 341983,
+      "sha256": "6c6bfe8a36180308eafd7c8631ff51d80a375d3020768dfa238e7302fad6409e"
+    },
+    "deflate": {
+      "size": 341971,
+      "sha256": "35d27c4e797474e3282078aed55f00e4df8a8d45dffe77ec98799182ece31df1"
+    },
+    "brotli": {
+      "size": 237854,
+      "sha256": "35c0cb722a4bde85d99cb3c81f232ec89cc7a4b1c1bda734f18e4e61c87dcad0"
+    }
+  }
+}

@@ -91,5 +91,27 @@ export async function verifyModelInspector(server) {
   assert.equal(lateModel.parent, null)
   assert.equal(await session.loadModel('after-dispose'), undefined)
   assert.ok(statuses.includes('error'))
+  const preparedScene = deferred()
+  let sceneStale
+  let modelPreparationCalls = 0
+  const awaitingScene = createModelSession(stage, async () => new THREE.Group(), async () => {
+    modelPreparationCalls++
+    return true
+  }, undefined, stale => {
+    sceneStale = stale
+    return preparedScene.promise
+  })
+  const waiting = awaitingScene.loadModel('waiting-for-scene')
+  await flush()
+  assert.equal(awaitingScene.getState().status, 'preparing')
+  assert.equal(modelPreparationCalls, 0)
+  assert.equal(frames.size, 0, 'pending scene work cannot publish a ready frame')
+  awaitingScene.dispose()
+  assert.equal(sceneStale(), true)
+  preparedScene.resolve()
+  assert.equal(await waiting, undefined)
+  assert.equal(modelPreparationCalls, 0, 'stale scene preparation cannot proceed to GPU preparation')
+  assert.equal(stage.scene.children.length, 0)
+
   console.log('Passed inspector load replacement, first-frame readiness, cancellation, failure/retry, and disposal.')
 }
