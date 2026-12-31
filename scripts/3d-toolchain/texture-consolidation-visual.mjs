@@ -6,16 +6,21 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseContainer, sha256 } from '../lib/gltf-inventory.mjs'
-import { finalTextureTrial, imageBytes, output, pixels, readJson } from './texture-consolidate.mjs'
+import { finalTextureTrial, imageBytes, output as trialOutput, pixels, readJson } from './texture-consolidate.mjs'
 
 const origins = { baseline: 'http://127.0.0.1:4176', candidate: 'http://127.0.0.1:4177' }
-const targets = finalTextureTrial ? {
+const debranding = process.env.ATLAS_DEBRANDING_VISUAL === '1'
+const output = debranding ? 'reports/instrument-debranding' : trialOutput
+const targets = debranding ? {
+  trombone: ['brass/trombone', ['Bell', 'Mouthpiece', 'Slide braces']],
+  piano: ['other/piano', ['Keyboard', 'Pedals']],
+} : finalTextureTrial ? {
   tuba: ['brass/tuba', ['Bell', 'Mouthpiece', 'Valves']],
   'snare-drum': ['percussion/unpitched-percussion', ['Snare strainer', 'Batter head']],
   timpani: ['percussion/timpani', ['Pedal', 'Head']],
 } : { bassoon: ['woodwinds/bassoon', ['Bocal', 'Keys']], trombone: ['brass/trombone', ['Bell', 'Mouthpiece', 'Slide braces']] }
 const probe = await readFile(new URL('./texture-consolidation-browser.js', import.meta.url), 'utf8')
-const rows = await readJson(output + '/manifest.json')
+const rows = debranding ? [] : await readJson(output + '/manifest.json')
 const trombone = rows.find(row => row.id === 'trombone')
 const indices = trombone?.parameters.pairs.map(row => trombone.imageMap[row.ormImage])
 let expected
@@ -69,7 +74,7 @@ try {
   for (const [id, [route, hotspots]] of Object.entries(targets)) {
     for (const [variant, origin] of Object.entries(origins)) {
       const previous = await evaluate('performance.timeOrigin')
-      await send('Page.navigate', { url: origin + '/' + route })
+      await send('Page.navigate', { url: origin + '/' + route + (debranding ? '?debranding-view' : '') })
       let ready
       for (let i = 0; i < 80 && !ready; i++) {
         await sleep(100)
@@ -101,8 +106,17 @@ try {
         await evaluate('atlasTextureReview.rotate(0, -85); atlasTextureReview.settle(1550)')
         await capture('underside')
       }
+      if (debranding && await evaluate('!!window.atlasDebrandingView')) {
+        for (const part of id === 'trombone' ? ['badge'] : ['keyboard', 'side']) {
+          for (const [view, angle] of [['face', 0], ['angled', 0.26]]) {
+            const facing = part === 'badge' ? angle : Math.PI + angle
+            await evaluate(`atlasDebrandingView(${JSON.stringify(part)}, ${facing}); atlasTextureReview.settle(450)`)
+            await capture(`brand-${part}-${view}`)
+          }
+        }
+      }
       let channels
-      if (variant === 'candidate' && id === 'trombone') {
+      if (variant === 'candidate' && id === 'trombone' && trombone) {
         channels = await evaluate(`atlasTextureReview.packedHashes(${JSON.stringify(trombone.route)}, ${JSON.stringify(indices)})`)
         assert.deepEqual(channels, expected, 'Browser decoded packed channels differ')
       }

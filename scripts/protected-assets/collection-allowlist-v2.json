@@ -1,0 +1,38 @@
+{
+  "bassoon-0fa55dd0d5f69158-1c2391dec99e9c49": {
+    "object": "assets/runtime/final-v1/bassoon-0fa55dd0d5f69158-1c2391dec99e9c49.aesgcm",
+    "bytes": 2002356
+  },
+  "clarinet-e7dac0b664da12c7-4df3fd6fda66c76b": {
+    "object": "assets/runtime/final-v1/clarinet-e7dac0b664da12c7-4df3fd6fda66c76b.aesgcm",
+    "bytes": 929848
+  },
+  "double-bass-49f79687b5b80dda-17309eaa0e13bbfb": {
+    "object": "assets/runtime/final-v1/double-bass-49f79687b5b80dda-17309eaa0e13bbfb.aesgcm",
+    "bytes": 3227368
+  },
+  "oboe-bcf2903aadef9c79-3d00d5302e435d30": {
+    "object": "assets/runtime/final-v1/oboe-bcf2903aadef9c79-3d00d5302e435d30.aesgcm",
+    "bytes": 4089792
+  },
+  "snare-drum-b3c29417d68d277c-89bd192217d79553": {
+    "object": "assets/runtime/final-v1/snare-drum-b3c29417d68d277c-89bd192217d79553.aesgcm",
+    "bytes": 4849696
+  },
+  "timpani-73114f1d16b248b6-18f5fc7a25c3bbf2": {
+    "object": "assets/runtime/final-v1/timpani-73114f1d16b248b6-18f5fc7a25c3bbf2.aesgcm",
+    "bytes": 3588988
+  },
+  "trombone-c2d072aa0567a1d7-0efbc3e4d8ff245e": {
+    "object": "assets/runtime/final-v2/trombone-c2d072aa0567a1d7-0efbc3e4d8ff245e.aesgcm",
+    "bytes": 2923508
+  },
+  "trumpet-1c78842bfce3e104-c486019ee1901ea0": {
+    "object": "assets/runtime/final-v1/trumpet-1c78842bfce3e104-c486019ee1901ea0.aesgcm",
+    "bytes": 1284360
+  },
+  "tuba-49e85bc517b0cdd8-fce4c5c4e9675dc9": {
+    "object": "assets/runtime/final-v1/tuba-49e85bc517b0cdd8-fce4c5c4e9675dc9.aesgcm",
+    "bytes": 2036240
+  }
+}

@@ -13,23 +13,35 @@ export async function readPinnedHorn() {
   return input
 }
 
-export async function encryptHorn(input, key) {
-  assert.equal(digest(input), sha256)
+export async function encryptPinned(input, key, pin) {
+  assert.equal(input.length, pin.bytes)
+  assert.equal(digest(input), pin.sha256)
   assert.equal(key.length, 32)
   const header = Buffer.concat([Buffer.from('OA55'), randomBytes(12)])
   const cipher = createCipheriv('aes-256-gcm', key, header.subarray(4))
   cipher.setAAD(header)
   const encrypted = Buffer.concat([header, cipher.update(input), cipher.final(), cipher.getAuthTag()])
 
+  await verifyEnvelope(encrypted, key, pin)
+  return { encrypted, manifest: {
+    envelope: 'OA55', plaintext: pin,
+    ciphertext: { sha256: digest(encrypted), bytes: encrypted.length },
+  } }
+}
+
+export async function verifyEnvelope(encrypted, key, pin) {
+  assert.equal(encrypted.length, pin.bytes + 32)
+  assert.equal(encrypted.subarray(0, 4).toString(), 'OA55')
+  const header = encrypted.subarray(0, 16)
   const cryptoKey = await webcrypto.subtle.importKey('raw', key, 'AES-GCM', false, ['decrypt'])
   const decoded = await webcrypto.subtle.decrypt({
     name: 'AES-GCM', iv: header.subarray(4), additionalData: header,
   }, cryptoKey, encrypted.subarray(header.length))
-  assert.equal(digest(Buffer.from(decoded)), sha256)
-  return { encrypted, manifest: {
-    envelope: 'OA55', plaintext: { sha256, bytes: input.length },
-    ciphertext: { sha256: digest(encrypted), bytes: encrypted.length },
-  } }
+  assert.equal(digest(Buffer.from(decoded)), pin.sha256)
+}
+
+export function encryptHorn(input, key) {
+  return encryptPinned(input, key, { sha256, bytes: size })
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

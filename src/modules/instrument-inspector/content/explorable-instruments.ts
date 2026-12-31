@@ -207,7 +207,16 @@ function modelUrl(record: LicenseRecord) {
   const local =
     import.meta.env.VITE_LOCAL_MODELS === "true" ||
     (import.meta.env.DEV && import.meta.env.VITE_LOCAL_MODELS !== "false");
-  if (!local) return mediaUrl(record.assetPath);
+  if (!local) {
+    const finalRoutes = import.meta.env.VITE_FINAL_ASSET_ROUTES as Record<string, {
+      delivery: "public" | "protected"; path: string;
+    }> | null;
+    if (!finalRoutes) return mediaUrl(record.assetPath);
+    const entry = finalRoutes[record.assetPath];
+    if (!entry) return undefined;
+    if (entry.delivery === "public") return mediaUrl(entry.path);
+    return new URL(entry.path, import.meta.env.VITE_ASSET_DELIVERY_ENDPOINT).href;
+  }
   const localCollection = import.meta.env.VITE_LOCAL_MIXED_MODELS as Record<string, string> | null;
   return localMediaUrl(localCollection?.[record.assetPath] ?? record.assetPath);
 }

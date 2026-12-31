@@ -44,7 +44,7 @@ function remapViews(value, mapping) {
   }
 }
 
-function pack(source, document, replacements) {
+export function pack(source, document, replacements) {
   const { binary } = source
   assert.equal(source.container.otherChunkBytes, 0)
   assert(document.images.every(image => image.mimeType && Number.isInteger(image.bufferView)))

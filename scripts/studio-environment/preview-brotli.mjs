@@ -28,7 +28,9 @@ const fixturePlugin = {
 }
 const protectedVariant = process.env.ATLAS_ASSET_DELIVERY
 const textureConsolidation = process.env.ATLAS_TEXTURE_CONSOLIDATION
-const modelFixture = textureConsolidation
+const modelFixture = process.env.ATLAS_FINAL_COLLECTION === '1'
+  ? await (await import('../protected-assets/final-fixture.mjs')).makePublicCollectionFixture()
+  : textureConsolidation
   ? await (await import('../3d-toolchain/texture-consolidation-fixture.mjs')).makeTextureConsolidationFixture(textureConsolidation)
   : protectedVariant
   ? await (await import('../protected-assets/fixture.mjs')).makeFixture(protectedVariant, 'http://127.0.0.1:' + port)

@@ -40,14 +40,30 @@ export default defineConfig(({ mode, command }) => {
     ? collection.variants : collection.recommended)
   const assetVariant = mode === 'asset-delivery-benchmark' ? publicEnv.VITE_ASSET_DELIVERY_VARIANT : undefined
   const assetExperiment = assetVariant === 'a' || assetVariant === 'b' || assetVariant === 'c'
-  const assetEndpoint = assetExperiment && assetVariant !== 'a'
-    ? new URL('/__asset-experiment/' + assetVariant + '/', publicEnv.VITE_ASSET_DELIVERY_ORIGIN ?? 'http://127.0.0.1:4176').href
-    : ''
+  const finalDelivery = publicEnv.VITE_FINAL_ASSET_DELIVERY === 'true'
+  if (finalDelivery && (mode === 'asset-delivery-benchmark' || mode === 'meshopt-benchmark')) throw Error('Select a single model catalogue')
+  const publicationRoutes = finalDelivery
+    ? JSON.parse(readFileSync(new URL('./scripts/protected-assets/collection-routes-v2.json', import.meta.url), 'utf8'))
+    : null
+  const configuredWorker = finalDelivery ? publicEnv.VITE_PROTECTED_ASSET_ORIGIN : undefined
+  const protectedOrigin = new URL(configuredWorker ?? 'https://orchestra-atlas-protected.debutist85.workers.dev')
+  if (finalDelivery && (protectedOrigin.href !== protectedOrigin.origin + '/' ||
+    (protectedOrigin.protocol !== 'https:' && !(protectedOrigin.protocol === 'http:' && protectedOrigin.hostname === '127.0.0.1')))) {
+    throw Error('Protected asset origin must be HTTPS or a loopback-only HTTP fixture')
+  }
+  const assetEndpoint = finalDelivery ? protectedOrigin.origin + '/'
+    : assetExperiment && assetVariant !== 'a'
+      ? new URL('/__asset-experiment/' + assetVariant + '/', publicEnv.VITE_ASSET_DELIVERY_ORIGIN ?? 'http://127.0.0.1:4176').href
+      : ''
   const localModels = publicEnv.VITE_LOCAL_MODELS === 'true' ||
     (command === 'serve' && publicEnv.VITE_LOCAL_MODELS !== 'false')
+  if (finalDelivery && !localModels && !mediaBaseUrl) throw Error('Final remote delivery needs VITE_MEDIA_URL for public models')
   const mixedStage = '3d/instrument-pack-staging/meshopt-mixed'
   const finalStage = '3d/instrument-pack-staging/meshopt-final-v1'
-  const finalMapFile = join('public', finalStage, 'routes.json')
+  const debrandedStage = '3d/instrument-pack-staging/meshopt-final-v2'
+  const debrandedMapFile = join('public', debrandedStage, 'routes.json')
+  const finalMapFile = publicEnv.VITE_LOCAL_MODEL_SET !== 'final-v1' && existsSync(debrandedMapFile)
+    ? debrandedMapFile : join('public', finalStage, 'routes.json')
   const useFinalStage = publicEnv.VITE_LOCAL_MODEL_SET !== 'mixed' && existsSync(finalMapFile)
   const localMapFile = useFinalStage ? finalMapFile : join('public', mixedStage, 'routes.json')
   const localMap = localModels && existsSync(localMapFile) ? JSON.parse(readFileSync(localMapFile, 'utf8')) : null
@@ -65,6 +81,7 @@ export default defineConfig(({ mode, command }) => {
       ),
       'import.meta.env.VITE_LOCAL_MIXED_MODELS': JSON.stringify(localMap),
       'import.meta.env.VITE_MESHOPT_COLLECTION': JSON.stringify(assetExperiment ? { '3d/horn/horn.glb': hornPath } : meshoptRoutes ?? null),
+      'import.meta.env.VITE_FINAL_ASSET_ROUTES': JSON.stringify(publicationRoutes),
       'import.meta.env.VITE_ASSET_DELIVERY_ENDPOINT': JSON.stringify(assetEndpoint),
       'import.meta.env.VITE_MESHOPT_BENCHMARK': JSON.stringify(
         mode === 'meshopt-benchmark' ? publicEnv.VITE_MESHOPT_BENCHMARK ?? '' : '',
@@ -94,11 +111,15 @@ export default defineConfig(({ mode, command }) => {
         // Public is also the local asset workspace. Only strip known authoring
         // inputs and directory placeholders from the copied distribution.
         for (const file of readdirSync(dir, { recursive: true, withFileTypes: true })) {
+          if (finalDelivery && !localModels && file.isFile() && /\.(?:glb|gltf)$/i.test(file.name)) {
+            rmSync(join(file.parentPath, file.name))
+            continue
+          }
           if (file.isFile() && (file.name === '.gitkeep' || (file.name === 'beethoven-7th-2nd_legacy.json' && file.parentPath === join(dir, 'audio/beethoven-7th-2nd/activity')))) {
             rmSync(join(file.parentPath, file.name))
           }
         }
-        if (!localModels) for (const stage of [mixedStage, finalStage]) {
+        if (!localModels) for (const stage of [mixedStage, finalStage, debrandedStage]) {
           rmSync(join(dir, stage), { recursive: true, force: true })
         }
         const audio = resolve(dir, 'audio')

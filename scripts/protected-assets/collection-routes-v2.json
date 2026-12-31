@@ -1,0 +1,66 @@
+{
+  "3d/bassoon/bassoon.glb": {
+    "delivery": "protected",
+    "path": "__assets/bassoon-0fa55dd0d5f69158-1c2391dec99e9c49/c/model.glb"
+  },
+  "3d/cello/cello.glb": {
+    "delivery": "public",
+    "path": "3d/runtime/final-v1/cello-602a6511663e0707.glb"
+  },
+  "3d/clarinet/clarinet.glb": {
+    "delivery": "protected",
+    "path": "__assets/clarinet-e7dac0b664da12c7-4df3fd6fda66c76b/c/model.glb"
+  },
+  "3d/double-bass/double-bass.glb": {
+    "delivery": "protected",
+    "path": "__assets/double-bass-49f79687b5b80dda-17309eaa0e13bbfb/c/model.glb"
+  },
+  "3d/flute/flute.glb": {
+    "delivery": "public",
+    "path": "3d/runtime/final-v1/flute-688f1c22db3cb259.meshopt.glb"
+  },
+  "3d/harp/harp.glb": {
+    "delivery": "public",
+    "path": "3d/runtime/final-v1/harp-45f04fb999dd9a95.meshopt.glb"
+  },
+  "3d/horn/horn.glb": {
+    "delivery": "protected",
+    "path": "__asset-experiment/c/horn-c3cf15470a1ce6c6.meshopt.glb"
+  },
+  "3d/marimba/marimba.glb": {
+    "delivery": "public",
+    "path": "3d/runtime/final-v1/marimba-51923e2a05281ec1.meshopt.glb"
+  },
+  "3d/oboe/oboe.glb": {
+    "delivery": "protected",
+    "path": "__assets/oboe-bcf2903aadef9c79-3d00d5302e435d30/c/model.glb"
+  },
+  "3d/piano/piano.glb": {
+    "delivery": "public",
+    "path": "3d/runtime/final-v2/piano-58bdd607d98c9948.meshopt.glb"
+  },
+  "3d/snare-drum/snare-drum.glb": {
+    "delivery": "protected",
+    "path": "__assets/snare-drum-b3c29417d68d277c-89bd192217d79553/c/model.glb"
+  },
+  "3d/timpani/timpani.glb": {
+    "delivery": "protected",
+    "path": "__assets/timpani-73114f1d16b248b6-18f5fc7a25c3bbf2/c/model.glb"
+  },
+  "3d/trombone/trombone.glb": {
+    "delivery": "protected",
+    "path": "__assets/trombone-c2d072aa0567a1d7-0efbc3e4d8ff245e/c/model.glb"
+  },
+  "3d/trumpet/trumpet.glb": {
+    "delivery": "protected",
+    "path": "__assets/trumpet-1c78842bfce3e104-c486019ee1901ea0/c/model.glb"
+  },
+  "3d/tuba/tuba.glb": {
+    "delivery": "protected",
+    "path": "__assets/tuba-49e85bc517b0cdd8-fce4c5c4e9675dc9/c/model.glb"
+  },
+  "3d/violin/violin.glb": {
+    "delivery": "public",
+    "path": "3d/runtime/final-v1/violin-70d5ee3ff7dce3f6.meshopt.glb"
+  }
+}

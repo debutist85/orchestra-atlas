@@ -50,7 +50,7 @@ export async function acquireModelBytes(url: string, observe?: ModelObservation)
   const endpoint = import.meta.env.VITE_ASSET_DELIVERY_ENDPOINT as string | undefined
   // The catalogue supplies an absolute protected URL under the configured
   // delivery endpoint. File names and geometry encoding do not select policy.
-  if (endpoint && url.startsWith(endpoint)) return acquireProtectedModel(url, endpoint, observe)
+  if (endpoint && url.startsWith(endpoint)) return acquireProtectedModel(url, new URL('.', url).href, observe)
   observe?.('fetch:start')
   const response = await fetch(url)
   observe?.('fetch:response', { status: response.status })

@@ -14,6 +14,7 @@ const meshoptRoute = process.env.ATLAS_MESHOPT_SMOKE_ROUTE
 const closeupLabel = process.env.ATLAS_MESHOPT_SMOKE_HOTSPOT ?? 'Keys'
 const isolatedOrigin = process.env.ATLAS_FUNCTIONAL_LOCAL_ORIGIN
 const textureSmoke = process.argv[3] === 'textures'
+const liveFinal = meshoptSmoke && process.env.ATLAS_MESHOPT_SMOKE_POLICY === 'final-delivery-live'
 const build = process.env.ATLAS_FUNCTIONAL_BUILD ?? '/tmp/atlas-adoption-production'
 const manifest = JSON.parse(await readFile(join(build, '.vite/manifest.json')))
 const feature = '/' + manifest['src/app/transitions/ExploreScreen.tsx'].file
@@ -53,7 +54,10 @@ try {
         void (async () => {
           try {
             const url = new URL(request.url)
-            const response = await fetch(new URL(url.pathname + url.search, isolatedOrigin), {
+            const piano = liveFinal && url.pathname.startsWith('/__media/3d/runtime/final-v2/piano-')
+            const source = piano ? new URL('assets/' + url.pathname.slice('/__media/'.length),
+              'https://pub-b1bf77b1de4041058ea711624e25791a.r2.dev/') : new URL(url.pathname + url.search, isolatedOrigin)
+            const response = await fetch(source, {
               headers: { Accept: request.headers.Accept ?? '*/*', 'Accept-Encoding': 'gzip' },
             })
             const contentType = response.headers.get('content-type')
@@ -135,6 +139,15 @@ try {
       const atlas = url.pathname.endsWith('/studio.rgba16f.gzip.bin')
       const model = url.pathname.endsWith('/clarinet.glb')
       const perform = () => fetchResource(input, init)
+      if (fault === 'protected-corrupt' && url.pathname.startsWith('/__assets/') &&
+          url.pathname.endsWith('/model.glb') && !failed) {
+        failed = true
+        return perform().then(async response => {
+          const bytes = new Uint8Array(await response.arrayBuffer())
+          bytes[bytes.length - 1] ^= 1
+          return new Response(bytes)
+        })
+      }
       if (fault === 'meshopt-fetch' && url.pathname.endsWith('.meshopt.glb') && !failed) {
         failed = true
         return Promise.resolve(new Response('fixture failure', { status: 503 }))
@@ -175,7 +188,101 @@ try {
       await writeFile(join(output, policy + '-' + name + '.png'), Buffer.from(screenshot.data, 'base64'))
     }
     const modelFailure = () => expect("Boolean(document.querySelector('.atlas-explore-recovery:not([inert])'))", 'Model failure did not leave a return action')
-    if (policy === 'production' || policy === 'protected-live') {
+    if (policy === 'final-delivery') {
+      await navigate('protected-corrupt')
+      await mapReady()
+      assert(await evaluate("!performance.getEntriesByType('resource').some(e=>e.name.includes('/__assets/'))"))
+      await open()
+      await modelFailure()
+      const corrupted = await events()
+      assert(!corrupted.timeline.some(event => event.name === 'parse:start'))
+      assert(corrupted.timeline.some(event => event.name === 'delivery:decrypt-start'))
+      await click('.atlas-explore-recovery')
+      await open()
+      await ready()
+      const recovered = await events()
+      assert(recovered.timeline.some(event => event.name === 'delivery:decrypt-end'))
+      assert(recovered.timeline.some(event => event.name === 'parse:end'))
+      await click(returnButton)
+      await expect(`!document.querySelector('${modelCanvas}') && location.pathname === '${mapPath}'`, 'Map return did not dispose Inspector')
+      const previousDocument = await evaluate('performance.timeOrigin')
+      await send('Page.navigate', { url: origin + '/other/piano' })
+      await expect(`performance.timeOrigin !== ${previousDocument} && location.pathname === '/other/piano'`, 'Piano document did not load')
+      await mapReady()
+      await expect("Boolean(document.querySelector('button[aria-label=\"Explore Piano\"]:not([inert])'))", 'Piano Map selection did not load')
+      assert(await evaluate("!performance.getEntriesByType('resource').some(e=>e.name.includes('/runtime/final-v2/piano-'))"))
+      for (const [instrument, path, selector, protectedModel] of [
+        ['Piano', '/other/piano', 'button[aria-label="Explore Piano"]', false],
+        ['Trombone', '/brass/trombone', 'button[aria-label="Explore Trombone"]', true],
+      ]) {
+        if (protectedModel) {
+          const priorDocument = await evaluate('performance.timeOrigin')
+          await send('Page.navigate', { url: origin + path })
+          await expect(`performance.timeOrigin !== ${priorDocument} && location.pathname === '${path}'`, 'Trombone document did not load')
+          await mapReady()
+        }
+        await expect(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, instrument + ' Explore action unavailable')
+        assert(await evaluate("!performance.getEntriesByType('resource').some(e=>e.name.includes('/__assets/'))"))
+        await click(selector)
+        await ready()
+        const cold = await events()
+        assert(cold.modelUrl.includes(protectedModel ? '/__assets/trombone-c2d072aa0567a1d7-' : '/runtime/final-v2/piano-58bdd607d98c9948.meshopt.glb'))
+        const timeline = cold.timeline.map(event => event.name)
+        assert(timeline.includes('meshopt:decode-end'))
+        assert.equal(timeline.includes('delivery:decrypt-end'), protectedModel)
+        if (protectedModel) assert(timeline.indexOf('delivery:decrypt-end') < timeline.indexOf('parse:start'))
+        await capture(instrument.toLowerCase())
+        await click(returnButton)
+        await expect(`!document.querySelector('${modelCanvas}') && location.pathname === '${path}'`, 'Map return did not dispose Inspector')
+        await click(selector)
+        await ready()
+        const cached = await events()
+        assert(!cached.timeline.some(event => ['fetch:start', 'parse:start', 'delivery:session-start'].includes(event.name)))
+        await click(returnButton)
+        await expect(`!document.querySelector('${modelCanvas}') && location.pathname === '${path}'`, 'Cached Inspector did not return to Map')
+        results.push({ instrument, cold, cached })
+      }
+      results.push({ passed: ['no protected startup request', 'corrupted payload rejected before parsing', 're-entry recovered', 'public Piano and protected Trombone ready with decoded-cache reuse'], corrupted, recovered })
+    } else if (liveFinal) {
+      for (const [instrument, path, protectedModel, meshopt] of [
+        ['Trombone', '/brass/trombone', true, true],
+        ['Horn', '/brass/horn', true, true],
+        ['Bassoon', '/woodwinds/bassoon', true, false],
+        ['Piano', '/other/piano', false, true],
+      ]) {
+        const previous = await evaluate('performance.timeOrigin')
+        await send('Page.navigate', { url: origin + path })
+        await expect(`performance.timeOrigin !== ${previous} && location.pathname === '${path}'`, instrument + ' route did not load')
+        await mapReady()
+        assert(await evaluate("!performance.getEntriesByType('resource').some(e=>e.name.includes('orchestra-atlas-protected.') || /\\.glb($|[?#])/.test(e.name))"))
+        const selector = 'button[aria-label="' + 'Explore ' + instrument + '"]'
+        await expect(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, instrument + ' Explore action unavailable')
+        await click(selector)
+        await ready()
+        const cold = await events()
+        const sequence = cold.timeline.map(event => event.name)
+        assert(sequence.includes('frame:ready'))
+        assert.equal(sequence.includes('meshopt:decode-end'), meshopt)
+        assert.equal(sequence.includes('delivery:decrypt-end'), protectedModel)
+        if (protectedModel) {
+          assert(new URL(cold.modelUrl).hostname === 'orchestra-atlas-protected.debutist85.workers.dev')
+          assert(sequence.indexOf('delivery:decrypt-end') < sequence.indexOf('parse:start'))
+        } else {
+          assert(cold.modelUrl.includes('/runtime/final-v2/piano-58bdd607d98c9948.meshopt.glb'))
+        }
+        await capture(instrument.toLowerCase())
+        await click(returnButton)
+        await expect(`!document.querySelector('${modelCanvas}') && location.pathname === '${path}'`, instrument + ' failed to return to Map')
+        await click(selector)
+        await ready()
+        const cached = await events()
+        assert(cached.timeline.some(event => event.name === 'resource:lookup' && event.details.outcome === 'decoded'))
+        assert(!cached.timeline.some(event => event.name === 'fetch:start' || event.name === 'parse:start' || event.name.startsWith('delivery:')))
+        await click(returnButton)
+        await expect(`!document.querySelector('${modelCanvas}') && location.pathname === '${path}'`, instrument + ' failed cached Map return')
+        results.push({ instrument, startupModelRequests: 0, cold, cached })
+      }
+    } else if (policy === 'production' || policy === 'protected-live') {
       if (policy === 'production') {
         await navigate('meshopt-fetch')
         await mapReady()
