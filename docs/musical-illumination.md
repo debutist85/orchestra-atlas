@@ -47,23 +47,23 @@ Chromium captured the same camera and Cello group at rest, .15, .50, and 1.00 in
 
 | View | State | Prior bloom | Refined illumination |
 | --- | --- | --- | --- |
-| Orchestra | Rest | [Before](../reports/stage-10b.1-refinement/before/orchestra-rest.png) | [After](../reports/stage-10b.1-refinement/after/orchestra-rest.png) |
-| Orchestra | Low | [Before](../reports/stage-10b.1-refinement/before/orchestra-low.png) | [After](../reports/stage-10b.1-refinement/after/orchestra-low.png) |
-| Orchestra | Medium | [Before](../reports/stage-10b.1-refinement/before/orchestra-medium.png) | [After](../reports/stage-10b.1-refinement/after/orchestra-medium.png) |
-| Orchestra | Maximum | [Before](../reports/stage-10b.1-refinement/before/orchestra-maximum.png) | [After](../reports/stage-10b.1-refinement/after/orchestra-maximum.png) |
-| Orchestra | Maximum with hover | [Before](../reports/stage-10b.1-refinement/before/orchestra-maximum-hover.png) | [After](../reports/stage-10b.1-refinement/after/orchestra-maximum-hover.png) |
-| Strings | Rest | [Before](../reports/stage-10b.1-refinement/before/strings-rest.png) | [After](../reports/stage-10b.1-refinement/after/strings-rest.png) |
-| Strings | Low | [Before](../reports/stage-10b.1-refinement/before/strings-low.png) | [After](../reports/stage-10b.1-refinement/after/strings-low.png) |
-| Strings | Medium | [Before](../reports/stage-10b.1-refinement/before/strings-medium.png) | [After](../reports/stage-10b.1-refinement/after/strings-medium.png) |
-| Strings | Maximum | [Before](../reports/stage-10b.1-refinement/before/strings-maximum.png) | [After](../reports/stage-10b.1-refinement/after/strings-maximum.png) |
-| Strings | Maximum with hover | [Before](../reports/stage-10b.1-refinement/before/strings-maximum-hover.png) | [After](../reports/stage-10b.1-refinement/after/strings-maximum-hover.png) |
-| Cello | Rest | [Before](../reports/stage-10b.1-refinement/before/cello-rest.png) | [After](../reports/stage-10b.1-refinement/after/cello-rest.png) |
-| Cello | Low | [Before](../reports/stage-10b.1-refinement/before/cello-low.png) | [After](../reports/stage-10b.1-refinement/after/cello-low.png) |
-| Cello | Medium | [Before](../reports/stage-10b.1-refinement/before/cello-medium.png) | [After](../reports/stage-10b.1-refinement/after/cello-medium.png) |
-| Cello | Maximum | [Before](../reports/stage-10b.1-refinement/before/cello-maximum.png) | [After](../reports/stage-10b.1-refinement/after/cello-maximum.png) |
-| Cello | Maximum with hover | [Before](../reports/stage-10b.1-refinement/before/cello-maximum-hover.png) | [After](../reports/stage-10b.1-refinement/after/cello-maximum-hover.png) |
+| Orchestra | Rest | [Before](../reports/map-illumination/stage-10b.1-refinement/before/orchestra-rest.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/orchestra-rest.png) |
+| Orchestra | Low | [Before](../reports/map-illumination/stage-10b.1-refinement/before/orchestra-low.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/orchestra-low.png) |
+| Orchestra | Medium | [Before](../reports/map-illumination/stage-10b.1-refinement/before/orchestra-medium.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/orchestra-medium.png) |
+| Orchestra | Maximum | [Before](../reports/map-illumination/stage-10b.1-refinement/before/orchestra-maximum.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/orchestra-maximum.png) |
+| Orchestra | Maximum with hover | [Before](../reports/map-illumination/stage-10b.1-refinement/before/orchestra-maximum-hover.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/orchestra-maximum-hover.png) |
+| Strings | Rest | [Before](../reports/map-illumination/stage-10b.1-refinement/before/strings-rest.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/strings-rest.png) |
+| Strings | Low | [Before](../reports/map-illumination/stage-10b.1-refinement/before/strings-low.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/strings-low.png) |
+| Strings | Medium | [Before](../reports/map-illumination/stage-10b.1-refinement/before/strings-medium.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/strings-medium.png) |
+| Strings | Maximum | [Before](../reports/map-illumination/stage-10b.1-refinement/before/strings-maximum.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/strings-maximum.png) |
+| Strings | Maximum with hover | [Before](../reports/map-illumination/stage-10b.1-refinement/before/strings-maximum-hover.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/strings-maximum-hover.png) |
+| Cello | Rest | [Before](../reports/map-illumination/stage-10b.1-refinement/before/cello-rest.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/cello-rest.png) |
+| Cello | Low | [Before](../reports/map-illumination/stage-10b.1-refinement/before/cello-low.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/cello-low.png) |
+| Cello | Medium | [Before](../reports/map-illumination/stage-10b.1-refinement/before/cello-medium.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/cello-medium.png) |
+| Cello | Maximum | [Before](../reports/map-illumination/stage-10b.1-refinement/before/cello-maximum.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/cello-maximum.png) |
+| Cello | Maximum with hover | [Before](../reports/map-illumination/stage-10b.1-refinement/before/cello-maximum-hover.png) | [After](../reports/map-illumination/stage-10b.1-refinement/after/cello-maximum-hover.png) |
 
-Legacy hover references · [Orchestra](../reports/stage-10b.1-refinement/legacy/orchestra-legacy-hover.png) · [Strings](../reports/stage-10b.1-refinement/legacy/strings-legacy-hover.png) · [Cello](../reports/stage-10b.1-refinement/legacy/cello-legacy-hover.png).
+Legacy hover references · [Orchestra](../reports/map-illumination/stage-10b.1-refinement/legacy/orchestra-legacy-hover.png) · [Strings](../reports/map-illumination/stage-10b.1-refinement/legacy/strings-legacy-hover.png) · [Cello](../reports/map-illumination/stage-10b.1-refinement/legacy/cello-legacy-hover.png).
 
 At the same Cello disc center, the prior shader produced RGB `255, 51, 150` at both rest and maximum. The refined shader measured `255, 51, 150` at rest, `255, 94, 173` at low, `255, 134, 195` at medium, and `255, 165, 210` at maximum. Legacy hover measured `255, 130, 204` in that view. Hover over the refined maximum left the center pixel unchanged. These are display-referred screenshot samples.
 

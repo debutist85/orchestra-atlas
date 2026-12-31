@@ -29,8 +29,8 @@ Both Chromium captures contain the consolidated Strings miniature and the indivi
 
 | Viewport | Rest | Peak |
 |---|---|---|
-| 960 × 600 landscape | [Landscape rest](../reports/stage-10b.3/landscape-rest.png) | [Landscape peak](../reports/stage-10b.3/landscape-peak.png) |
-| 430 × 850 portrait | [Portrait rest](../reports/stage-10b.3/portrait-rest.png) | [Portrait peak](../reports/stage-10b.3/portrait-peak.png) |
+| 960 × 600 landscape | [Landscape rest](../reports/map-illumination/stage-10b.3/landscape-rest.png) | [Landscape peak](../reports/map-illumination/stage-10b.3/landscape-peak.png) |
+| 430 × 850 portrait | [Portrait rest](../reports/map-illumination/stage-10b.3/portrait-rest.png) | [Portrait peak](../reports/map-illumination/stage-10b.3/portrait-peak.png) |
 
 ## Verification
 

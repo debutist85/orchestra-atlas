@@ -1,7 +1,7 @@
 import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-const folder = 'reports/experiment-5.5-protected-delivery'
+const folder = 'reports/3d/publication/experiment-5.5-protected-delivery'
 const rows = []
 for (const name of (await readdir(folder)).sort()) {
   const match = name.match(/^([abc])-(ordinary|throttled|reuse|warm)(?:-(\d))?$/)

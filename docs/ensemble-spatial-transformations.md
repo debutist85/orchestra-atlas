@@ -26,10 +26,10 @@ Chromium passed non-adjacent consolidation and expansion, DOM order, duplicate-s
 
 | Scenario | Before | During | After |
 |---|---|---|---|
-| Landscape consolidation | [Before](../reports/stage-6.6d/landscape-consolidation-before.png) | [During](../reports/stage-6.6d/landscape-consolidation-during.png) | [After](../reports/stage-6.6d/landscape-consolidation-after.png) |
-| Landscape expansion | [Before](../reports/stage-6.6d/landscape-expansion-before.png) | [During](../reports/stage-6.6d/landscape-expansion-during.png) | [After](../reports/stage-6.6d/landscape-expansion-after.png) |
-| Portrait consolidation | [Before](../reports/stage-6.6d/portrait-consolidation-before.png) | [During](../reports/stage-6.6d/portrait-consolidation-during.png) | [After](../reports/stage-6.6d/portrait-consolidation-after.png) |
-| Portrait expansion | [Before](../reports/stage-6.6d/portrait-expansion-before.png) | [During](../reports/stage-6.6d/portrait-expansion-during.png) | [After](../reports/stage-6.6d/portrait-expansion-after.png) |
+| Landscape consolidation | [Before](../reports/ensemble-interface/stage-6.6d/landscape-consolidation-before.png) | [During](../reports/ensemble-interface/stage-6.6d/landscape-consolidation-during.png) | [After](../reports/ensemble-interface/stage-6.6d/landscape-consolidation-after.png) |
+| Landscape expansion | [Before](../reports/ensemble-interface/stage-6.6d/landscape-expansion-before.png) | [During](../reports/ensemble-interface/stage-6.6d/landscape-expansion-during.png) | [After](../reports/ensemble-interface/stage-6.6d/landscape-expansion-after.png) |
+| Portrait consolidation | [Before](../reports/ensemble-interface/stage-6.6d/portrait-consolidation-before.png) | [During](../reports/ensemble-interface/stage-6.6d/portrait-consolidation-during.png) | [After](../reports/ensemble-interface/stage-6.6d/portrait-consolidation-after.png) |
+| Portrait expansion | [Before](../reports/ensemble-interface/stage-6.6d/portrait-expansion-before.png) | [During](../reports/ensemble-interface/stage-6.6d/portrait-expansion-during.png) | [After](../reports/ensemble-interface/stage-6.6d/portrait-expansion-after.png) |
 
 ## D.3 · Illumination and interruption
 

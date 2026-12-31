@@ -11,7 +11,7 @@ const formatsOnly = process.argv.includes('--formats')
 const size = Number(process.argv.find(argument => argument.startsWith('--size='))?.split('=')[1] ?? 256)
 if (![64, 128, 256].includes(size)) throw Error('Use --size=64, --size=128, or --size=256')
 const positional = process.argv.slice(2).filter(argument => !argument.startsWith('--'))
-const output = positional[0] ?? 'reports/experiment-2-studio'
+const output = positional[0] ?? 'reports/3d/studio/experiment-2-studio'
 const url = positional[1] ?? 'http://127.0.0.1:4178/scripts/studio-environment/generate.html'
 const profile = await mkdtemp(join(tmpdir(), 'atlas-studio-bake-'))
 const chrome = process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'

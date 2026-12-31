@@ -10,7 +10,7 @@ import { finalTextureTrial, imageBytes, output as trialOutput, pixels, readJson 
 
 const origins = { baseline: 'http://127.0.0.1:4176', candidate: 'http://127.0.0.1:4177' }
 const debranding = process.env.ATLAS_DEBRANDING_VISUAL === '1'
-const output = debranding ? 'reports/instrument-debranding' : trialOutput
+const output = debranding ? 'reports/3d/debranding/instrument-debranding' : trialOutput
 const targets = debranding ? {
   trombone: ['brass/trombone', ['Bell', 'Mouthpiece', 'Slide braces']],
   piano: ['other/piano', ['Keyboard', 'Pedals']],

@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
-out=${ATLAS_MESHOPT_OUTPUT:-reports/experiment-5.1-meshopt}
-atlas=reports/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
+out=${ATLAS_MESHOPT_OUTPUT:-reports/3d/meshopt/experiment-5.1-meshopt}
+atlas=reports/3d/studio/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
 origin=http://127.0.0.1:4176
 mkdir -p "$out"
 

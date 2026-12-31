@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { verifyWithThree } from '../lib/gltf-verify.mjs'
 
-const directory = process.argv[2] ?? 'reports/3d-optimization/derivatives/meshopt-flute'
+const directory = process.argv[2] ?? 'reports/3d/toolchain/3d-optimization/derivatives/meshopt-flute'
 const manifest = JSON.parse(await readFile(join(directory, 'manifest.json')))
 const hash = data => createHash('sha256').update(data).digest('hex')
 const unpack = async file => {

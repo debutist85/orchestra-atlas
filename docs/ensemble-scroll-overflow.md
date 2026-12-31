@@ -12,17 +12,17 @@ The matched Chromium captures use the production Map at 83 px vertical scroll in
 
 | Orientation | Previous 20% at 24 px | 85% at 40 px | 95% at 40 px | 100% at 40 px |
 |---|---|---|---|---|
-| Landscape | [Before](../reports/stage-6.6d.4-calibration/landscape-before.png) | [Selected](../reports/stage-6.6d.4-calibration/landscape-85.png) | [95%](../reports/stage-6.6d.4-calibration/landscape-95.png) | [100%](../reports/stage-6.6d.4-calibration/landscape-100.png) |
-| Portrait | [Before](../reports/stage-6.6d.4-calibration/portrait-before.png) | [Selected](../reports/stage-6.6d.4-calibration/portrait-85.png) | [95%](../reports/stage-6.6d.4-calibration/portrait-95.png) | [100%](../reports/stage-6.6d.4-calibration/portrait-100.png) |
+| Landscape | [Before](../reports/ensemble-interface/stage-6.6d.4-calibration/landscape-before.png) | [Selected](../reports/ensemble-interface/stage-6.6d.4-calibration/landscape-85.png) | [95%](../reports/ensemble-interface/stage-6.6d.4-calibration/landscape-95.png) | [100%](../reports/ensemble-interface/stage-6.6d.4-calibration/landscape-100.png) |
+| Portrait | [Before](../reports/ensemble-interface/stage-6.6d.4-calibration/portrait-before.png) | [Selected](../reports/ensemble-interface/stage-6.6d.4-calibration/portrait-85.png) | [95%](../reports/ensemble-interface/stage-6.6d.4-calibration/portrait-95.png) | [100%](../reports/ensemble-interface/stage-6.6d.4-calibration/portrait-100.png) |
 
-The gradient spans the full cross-axis dimension of the production entries viewport, including nodes and labels. The controls did not darken in the matched comparisons. A frozen production consolidation verified that the fade composites above the temporary family layer. [Unshaded diagnostic](../reports/stage-6.6d.4-calibration/production-family-unshaded.png) · [85% fade](../reports/stage-6.6d.4-calibration/production-family-85.png).
+The gradient spans the full cross-axis dimension of the production entries viewport, including nodes and labels. The controls did not darken in the matched comparisons. A frozen production consolidation verified that the fade composites above the temporary family layer. [Unshaded diagnostic](../reports/ensemble-interface/stage-6.6d.4-calibration/production-family-unshaded.png) · [85% fade](../reports/ensemble-interface/stage-6.6d.4-calibration/production-family-85.png).
 
 ## Original edge-state captures
 
 | Orientation | Beginning | Middle | End |
 |---|---|---|---|
-| Landscape | [Beginning](../reports/stage-6.6d.4/landscape-beginning.png) | [Middle](../reports/stage-6.6d.4/landscape-middle.png) | [End](../reports/stage-6.6d.4/landscape-end.png) |
-| Portrait | [Beginning](../reports/stage-6.6d.4/portrait-beginning.png) | [Middle](../reports/stage-6.6d.4/portrait-middle.png) | [End](../reports/stage-6.6d.4/portrait-end.png) |
+| Landscape | [Beginning](../reports/ensemble-interface/stage-6.6d.4/landscape-beginning.png) | [Middle](../reports/ensemble-interface/stage-6.6d.4/landscape-middle.png) | [End](../reports/ensemble-interface/stage-6.6d.4/landscape-end.png) |
+| Portrait | [Beginning](../reports/ensemble-interface/stage-6.6d.4/portrait-beginning.png) | [Middle](../reports/ensemble-interface/stage-6.6d.4/portrait-middle.png) | [End](../reports/ensemble-interface/stage-6.6d.4/portrait-end.png) |
 
 The standalone panel fixture captures the edges against the dark Map background. The fade is easiest to see where a light or label crosses its edge.
 

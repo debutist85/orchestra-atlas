@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
-const files = 'reports/3d-optimization/derivatives/meshopt-flute'
+const files = 'reports/3d/toolchain/3d-optimization/derivatives/meshopt-flute'
 const origin = 'http://127.0.0.1:4176'
 const manifest = JSON.parse(await readFile(join(files, 'manifest.json')))
 const routes = new Map()
@@ -20,7 +20,7 @@ for (const [name, { filename, identity, suffix }] of Object.entries(variants)) {
   const etag = '"' + identity.sha256 + '"'
   routes.set(route, { payload, etag })
   if (process.argv[2] === 'pins') {
-    const path = 'reports/experiment-5.1-meshopt/pins-' + name + '.json'
+    const path = 'reports/3d/meshopt/experiment-5.1-meshopt/pins-' + name + '.json'
     await writeFile(path, JSON.stringify({ targets: { 'woodwinds/flute': {
       instrument: 'flute', bytes: payload.length, sha256: identity.sha256, etag, url: origin + route,
     } } }, null, 2) + '\n')

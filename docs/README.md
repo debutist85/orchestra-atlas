@@ -2,6 +2,10 @@
 
 Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant feature specification → this folder → the current code.
 
+## Local reports
+
+The repository’s gitignored `reports/` directory holds local 3D optimization reports, benchmark evidence and other visual and recording studies. See the [local report index](../reports/README.md) in a workspace that contains these artifacts.
+
 ## Product and process
 
 | Document | Role |
@@ -54,7 +58,7 @@ Agents should read these in order: `vision.md` → `AGENTS.md` → the relevant 
 
 ## Performance checkpoints
 
-- [3D production adoption and benchmark baseline](../3d-production-adoption.md)
+- [3D production adoption and benchmark baseline](../reports/3d/startup/3d-production-adoption.md)
 
 ## Visual experiments
 

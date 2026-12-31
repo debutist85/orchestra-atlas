@@ -8,9 +8,9 @@ hardcoded instrument list. Known missing manifest assets are reported too.
 
 Reports are generated outside the source directory:
 
-- [Comparison table and recommendations](../reports/assets/instrument-models.md)
-- [Sortable CSV](../reports/assets/instrument-models.csv)
-- [Detailed JSON](../reports/assets/instrument-models.json)
+- [Comparison table and recommendations](../reports/3d/inventory/instrument-models.md)
+- [Sortable CSV](../reports/3d/inventory/instrument-models.csv)
+- [Detailed JSON](../reports/3d/inventory/instrument-models.json)
 
 For an independent sample cross-check:
 
@@ -32,7 +32,7 @@ have independent Blender triangle/byte counts in the manifest.
 Optional paths:
 
 ```sh
-npm run audit:models -- --input public/3d/instrument-pack-staging --output-dir reports/assets --verify-three
+npm run audit:models -- --input public/3d/instrument-pack-staging --output-dir reports/3d/inventory --verify-three
 ```
 
 The tool supports GLB/glTF 2.0 metadata, embedded/data-URI/local external
@@ -68,7 +68,7 @@ validation are explicitly outside this tool's current scope.
 With runtime objects in a separate staging directory, retain their `3d/…`
 paths beneath that directory. The inventory can then associate the files with
 the runtime catalogue and verify published hashes against public license
-records. See the [runtime asset inventory](../3d-asset-inventory.md) for the
+records. See the [runtime asset inventory](../reports/3d/inventory/3d-asset-inventory.md) for the
 retrieval evidence and measured payloads. BIN totals partition overlapping
 physical view ranges once. The declared geometry-view sum is separately useful
 for inspecting references and does not represent allocated or transferred

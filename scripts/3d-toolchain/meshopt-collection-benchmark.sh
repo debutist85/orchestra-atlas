@@ -1,10 +1,10 @@
 #!/bin/sh
 set -eu
-out=reports/experiment-5.3-meshopt
-atlas=reports/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
+out=reports/3d/meshopt/experiment-5.3-meshopt
+atlas=reports/3d/studio/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
 origin=http://127.0.0.1:4176
 representatives=brass/horn,percussion/unpitched-percussion,woodwinds/bassoon
-all=$(node -p 'require("./reports/experiment-5.3-meshopt/collection.json").assets.filter(a=>a.derivative).map(a=>a.target).join(",")')
+all=$(node -p 'require("./reports/3d/meshopt/experiment-5.3-meshopt/collection.json").assets.filter(a=>a.derivative).map(a=>a.target).join(",")')
 build() {
   policy=$1
   VITE_MEDIA_URL=/__media VITE_LOCAL_MODELS=false VITE_MESHOPT_BENCHMARK="collection-$policy" \

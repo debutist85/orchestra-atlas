@@ -34,9 +34,9 @@ The current Violin's authored Fingerboard, Bridge and Bow hotspot IDs now resolv
 
 ### Navigation visuals
 
-Chromium captured matching committed Stage 5.5 and working Stage 6 screenshots at 1024 × 768, 844 × 390 and 390 × 844. The audited selections were the overview, Strings, Brass, Contrabass, Trombone, Horn, Violin and multiline Pitched percussions. All 24 measured heading rectangles and font sizes matched exactly. An example desktop pair shows the newly enabled book control within the unchanged Violin caption. [Before](../reports/assets/stage-6/before/1024--strings-violin.png) and [after](../reports/assets/stage-6/after/1024--strings-violin.png)
+Chromium captured matching committed Stage 5.5 and working Stage 6 screenshots at 1024 × 768, 844 × 390 and 390 × 844. The audited selections were the overview, Strings, Brass, Contrabass, Trombone, Horn, Violin and multiline Pitched percussions. All 24 measured heading rectangles and font sizes matched exactly. An example desktop pair shows the newly enabled book control within the unchanged Violin caption. [Before](../reports/assets/inspector-art/stage-6/before/1024--strings-violin.png) and [after](../reports/assets/inspector-art/stage-6/after/1024--strings-violin.png)
 
-Native Safari loaded the published Trumpet GLB with the shared caption, both exploration actions and the actual Bell, Mouthpiece and Valves markers. At its 390 × 740 available portrait viewport, the information sheet ended at the transport's top edge of 687.2 px. The model remained mounted after the viewport change. [Safari portrait capture](../reports/assets/stage-6/safari-trumpet-portrait.png)
+Native Safari loaded the published Trumpet GLB with the shared caption, both exploration actions and the actual Bell, Mouthpiece and Valves markers. At its 390 × 740 available portrait viewport, the information sheet ended at the transport's top edge of 687.2 px. The model remained mounted after the viewport change. [Safari portrait capture](../reports/assets/inspector-art/stage-6/safari-trumpet-portrait.png)
 
 ### Runtime and performance
 

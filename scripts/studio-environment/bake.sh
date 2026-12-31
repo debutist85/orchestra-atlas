@@ -5,12 +5,12 @@ server=$!
 cleanup() {
   kill "$server" 2>/dev/null || true
   if [ "${1:-}" = --formats ]; then
-    rm -f reports/experiment-2-studio/format-gzip.bin reports/experiment-2-studio/format-deflate.bin reports/experiment-2-studio/format-brotli.bin
+    rm -f reports/3d/studio/experiment-2-studio/format-gzip.bin reports/3d/studio/experiment-2-studio/format-deflate.bin reports/3d/studio/experiment-2-studio/format-brotli.bin
   fi
 }
 trap 'cleanup "$@"' EXIT
 if [ "${1:-}" = --formats ]; then
-  root=reports/experiment-2-studio
+  root=reports/3d/studio/experiment-2-studio
   cp "$root/studio-r186.rgba16f.gz" "$root/format-gzip.bin"
   cp "$root/studio-r186.rgba16f.deflate" "$root/format-deflate.bin"
   cp "$root/studio-r186.rgba16f.br" "$root/format-brotli.bin"

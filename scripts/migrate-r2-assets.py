@@ -17,7 +17,7 @@ CONTENT_HEADERS = {'content-type', 'content-encoding', 'cache-control',
                    'content-language', 'content-disposition', 'expires'}
 
 def validated_candidates():
-    directory = ROOT / 'reports/assets/trumpet-recovery'
+    directory = ROOT / 'reports/recordings/trumpet-recovery'
     record = json.loads((ROOT / 'docs/trumpet-recovery-validation.json').read_text())
     rows = record['chunks']
     if len(rows) != 30:

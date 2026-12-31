@@ -5,7 +5,7 @@ import validator from 'gltf-validator'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { verifyWithThree } from '../lib/gltf-verify.mjs'
 
-const root = 'reports/experiment-5.3-meshopt'
+const root = 'reports/3d/meshopt/experiment-5.3-meshopt'
 const { assets } = JSON.parse(await readFile(root + '/collection.json'))
 const extension = 'EXT_meshopt_compression'
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')

@@ -20,18 +20,18 @@ The comparison uses identical synthetic instrument activity, framing, and viewpo
 
 | View | Before | After |
 | --- | --- | --- |
-| Orchestra | [Before](../reports/stage-10b.1/before/orchestra.png) | [After](../reports/stage-10b.1/after/orchestra.png) |
-| Strings | [Before](../reports/stage-10b.1/before/strings.png) | [After](../reports/stage-10b.1/after/strings.png) |
-| Cello | [Before](../reports/stage-10b.1/before/cello.png) | [After](../reports/stage-10b.1/after/cello.png) |
-| Cello in portrait | [Before](../reports/stage-10b.1/before/cello-portrait.png) | [After](../reports/stage-10b.1/after/cello-portrait.png) |
+| Orchestra | [Before](../reports/map-illumination/stage-10b.1/before/orchestra.png) | [After](../reports/map-illumination/stage-10b.1/after/orchestra.png) |
+| Strings | [Before](../reports/map-illumination/stage-10b.1/before/strings.png) | [After](../reports/map-illumination/stage-10b.1/after/strings.png) |
+| Cello | [Before](../reports/map-illumination/stage-10b.1/before/cello.png) | [After](../reports/map-illumination/stage-10b.1/after/cello.png) |
+| Cello in portrait | [Before](../reports/map-illumination/stage-10b.1/before/cello-portrait.png) | [After](../reports/map-illumination/stage-10b.1/after/cello-portrait.png) |
 
-[Chromium hover during activity](../reports/stage-10b.1/after/cello-hover-playing.png) · [Chromium hover while paused](../reports/stage-10b.1/after/cello-hover-paused.png) · [Safari hover](../reports/stage-10b.1/after/safari-cello-hover.png). Screenshot files are generated locally under the ignored `reports/` directory.
+[Chromium hover during activity](../reports/map-illumination/stage-10b.1/after/cello-hover-playing.png) · [Chromium hover while paused](../reports/map-illumination/stage-10b.1/after/cello-hover-paused.png) · [Safari hover](../reports/map-illumination/stage-10b.1/after/safari-cello-hover.png). Screenshot files are generated locally under the ignored `reports/` directory.
 
 ## Performance and validation
 
 The GPU regression measured 16 draw calls in the fixture overview and 19 for the selected foreground case both before and after the change. Musical activity and hover together still took 19. Hover-only updates left the bloom input buffer version unchanged. The cache therefore reuses the blurred source while its other inputs are stable.
 
-The software-rendered Chromium runs sampled activity in approximately 650 ms navigation windows and 600 ms settled windows. Counts were low and varied by view, so these runs establish continued sampling and rendering behavior rather than a hardware frame-rate improvement. Both paused runs recorded zero samples over 400 ms with decorative motion held. The code reuses the existing RAF and adds no timers, frame-rate React state, or render targets. [Baseline counts](../reports/stage-10b.1/before/measurements.json) · [Updated counts](../reports/stage-10b.1/after/measurements.json).
+The software-rendered Chromium runs sampled activity in approximately 650 ms navigation windows and 600 ms settled windows. Counts were low and varied by view, so these runs establish continued sampling and rendering behavior rather than a hardware frame-rate improvement. Both paused runs recorded zero samples over 400 ms with decorative motion held. The code reuses the existing RAF and adds no timers, frame-rate React state, or render targets. [Baseline counts](../reports/map-illumination/stage-10b.1/before/measurements.json) · [Updated counts](../reports/map-illumination/stage-10b.1/after/measurements.json).
 
 | View | Navigation-window samples, before → after | Settled-window samples, before → after |
 | --- | ---: | ---: |

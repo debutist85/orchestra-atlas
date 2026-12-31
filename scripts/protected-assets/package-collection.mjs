@@ -5,8 +5,8 @@ import { basename, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { encryptPinned, verifyEnvelope } from './encrypt.mjs'
 import { objectKey, sha256 as hornSha, version as hornVersion } from './horn.mjs'
 
-const source = 'reports/instrument-debranding/final-collection-v2.json'
-const previousPath = 'reports/stage-7.1-final-asset-packaging/publication-v1.json'
+const source = 'reports/3d/debranding/instrument-debranding/final-collection-v2.json'
+const previousPath = 'reports/3d/publication/stage-7.1-final-asset-packaging/publication-v1.json'
 const directory = process.argv[2]
 assert(directory && isAbsolute(directory), 'Supply an absolute private package directory outside the checkout')
 const workspace = await realpath('.')
@@ -32,7 +32,7 @@ assert.equal(final.assets.filter(row => row.delivery === 'public').length, 5)
 assert.equal(final.assets.find(row => row.delivery === 'unresolved').identities.join(), 'piano')
 const previous = await readJson(previousPath)
 const previousByPath = new Map(previous.assets.map(row => [row.cataloguePath, row]))
-const output = 'reports/stage-7.2-publication-readiness'
+const output = 'reports/3d/publication/stage-7.2-publication-readiness'
 const pianoDecision = {
   classification: 'owner-approved noncommercial-use interpretation',
   rationale: 'Standalone free educational experience with no product or service sales, advertising, affiliate links or paywalls. It may identify its creator, link to the creator’s personal website and be showcased in a job-seeking portfolio.',

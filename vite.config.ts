@@ -15,7 +15,7 @@ export default defineConfig(({ mode, command }) => {
     throw Error('VITE_STARTUP_OPTIONAL_WAIT_MS must be a nonnegative timer duration in milliseconds')
   }
   const stageTint = command === 'build' && mode === 'pre-tinted'
-  const generated = new URL('./reports/assets/tinted-illustrations/matched/', import.meta.url)
+  const generated = new URL('./reports/assets/illustrations/tinted-illustrations/matched/', import.meta.url)
   let tintedArtwork: BuildTintManifest | null = null
   const tintFiles = new Set<string>()
   if (stageTint) {
@@ -34,7 +34,7 @@ export default defineConfig(({ mode, command }) => {
   }
   const collectionMode = mode === 'meshopt-benchmark' && ['collection-all', 'collection-mixed'].includes(publicEnv.VITE_MESHOPT_BENCHMARK ?? '')
   const collection = collectionMode
-    ? JSON.parse(readFileSync('reports/experiment-5.3-meshopt/collection.json', 'utf8'))
+    ? JSON.parse(readFileSync('reports/3d/meshopt/experiment-5.3-meshopt/collection.json', 'utf8'))
     : undefined
   const meshoptRoutes = collection && (publicEnv.VITE_MESHOPT_BENCHMARK === 'collection-all'
     ? collection.variants : collection.recommended)

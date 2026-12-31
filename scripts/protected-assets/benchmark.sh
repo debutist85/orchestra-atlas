@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
-out=reports/experiment-5.5-protected-delivery
-atlas=reports/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
+out=reports/3d/publication/experiment-5.5-protected-delivery
+atlas=reports/3d/studio/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
 origin=http://127.0.0.1:4176
 mkdir -p "$out"
 

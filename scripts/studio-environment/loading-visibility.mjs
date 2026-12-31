@@ -7,7 +7,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import sharp from 'sharp'
 
 const [label, origin, ...requested] = process.argv.slice(2)
-const output = join('reports/startup-loading-visibility', label)
+const output = join('reports/3d/startup/startup-loading-visibility', label)
 await mkdir(output, { recursive: true })
 const profile = await mkdtemp(join(tmpdir(), 'atlas-loading-'))
 const chrome = process.env.CHROME_BIN ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'

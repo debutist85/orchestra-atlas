@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const directory = 'reports/experiment-5.1-meshopt'
+const directory = 'reports/3d/meshopt/experiment-5.1-meshopt'
 function percentile(values, fraction) {
   const sorted = values.toSorted((a, b) => a - b)
   const i = (sorted.length - 1) * fraction

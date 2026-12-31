@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 
-const output = 'reports/experiment-5.2-meshopt'
+const output = 'reports/3d/meshopt/experiment-5.2-meshopt'
 const policies = ['original', 'exact', 'exact-worker']
 const expected = { original: 14864312, exact: 7683364, 'exact-worker': 7683364 }
 const read = file => JSON.parse(readFileSync(output + '/' + file))

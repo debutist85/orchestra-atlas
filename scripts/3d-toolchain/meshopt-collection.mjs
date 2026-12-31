@@ -7,13 +7,13 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 
 const run = promisify(execFile)
-const root = 'reports/experiment-5.3-meshopt'
+const root = 'reports/3d/meshopt/experiment-5.3-meshopt'
 const baseline = join(root, 'sources')
 const derivatives = join(root, 'derivatives')
 const origin = 'http://127.0.0.1:4176'
-const inventory = JSON.parse(await readFile('reports/stage-a-model-inventory/instrument-models.json')).models
-const sourceManifest = JSON.parse(await readFile('reports/stage-a-model-inventory/runtime-asset-manifest.json'))
-const targets = JSON.parse(await readFile('reports/stage-b1-model-benchmark/asset-identity.json')).targets
+const inventory = JSON.parse(await readFile('reports/3d/inventory/stage-a-model-inventory/instrument-models.json')).models
+const sourceManifest = JSON.parse(await readFile('reports/3d/inventory/stage-a-model-inventory/runtime-asset-manifest.json'))
+const targets = JSON.parse(await readFile('reports/3d/benchmarks/stage-b1-model-benchmark/asset-identity.json')).targets
 const fileHash = data => createHash('sha256').update(data).digest('hex')
 const data = async file => JSON.parse(await readFile(file))
 await mkdir(baseline, { recursive: true })
@@ -36,7 +36,7 @@ for (const pin of sourceManifest.assets) {
     ? 'public/licenses/optimized/viola.json' : licenceFile)))
   assert(attribution.every(record => record.assetSha256 === pin.sha256))
   const id = benchmark.instrument
-  const local = ['flute', 'violin'].includes(id) ? `reports/3d-optimization/baseline/${id}.glb` : join(baseline, licenceStem + '.glb')
+  const local = ['flute', 'violin'].includes(id) ? `reports/3d/toolchain/3d-optimization/baseline/${id}.glb` : join(baseline, licenceStem + '.glb')
   assets.push({ id, target, identities: pin.instrumentIds, path: pin.assetPath, url: pin.sourceUrl, local,
     attribution, licenceFile, sourceBytes: pin.bytes, sourceSha256: pin.sha256,
     geometryBytes: model.payload.geometryBytes, imageBytes: model.payload.imageBytes,
@@ -77,7 +77,7 @@ async function compress(asset) {
   await verify(asset.local, asset.sourceBytes, asset.sourceSha256)
   asset.sourceVerified = true
   const directory = asset.id === 'flute'
-    ? 'reports/3d-optimization/derivatives/meshopt-exact-flute-5.2'
+    ? 'reports/3d/toolchain/3d-optimization/derivatives/meshopt-exact-flute-5.2'
     : join(derivatives, asset.id)
   const command = ['scripts/3d-toolchain/meshopt-exact.mjs', '--input', asset.local, '--output', directory, '--asset', asset.id,
     '--sha256', asset.sourceSha256, '--attribution', asset.licenceFile]

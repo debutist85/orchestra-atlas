@@ -11,7 +11,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 PROJECT = Path(__file__).resolve().parents[2]
-BASE = PROJECT / "reports" / "3d-optimization"
+BASE = PROJECT / "reports" / "3d" / "toolchain" / "3d-optimization"
 PROMPT = "Use the current Violin runtime GLB as a relatively straightforward reference asset."
 VIOLIN_SHA256 = "66658e7886213bc1ae64dbe430f9326676dd4ee3364d4351583ed007a125438f"
 

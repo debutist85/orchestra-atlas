@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import sharp from 'sharp'
 
 const origin = process.argv[2] ?? 'http://127.0.0.1:4176'
-const output = process.env.ATLAS_FUNCTIONAL_OUTPUT ?? 'reports/stage-2.3-adoption'
+const output = process.env.ATLAS_FUNCTIONAL_OUTPUT ?? 'reports/3d/startup/stage-2.3-adoption'
 const meshoptSmoke = process.argv[3] === 'meshopt'
 const meshoptRoute = process.env.ATLAS_MESHOPT_SMOKE_ROUTE
 const closeupLabel = process.env.ATLAS_MESHOPT_SMOKE_HOTSPOT ?? 'Keys'

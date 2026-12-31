@@ -6,7 +6,7 @@ import { Readable } from 'node:stream'
 import { sha256 } from '../lib/gltf-inventory.mjs'
 import { deliver } from './worker.mjs'
 
-const manifest = 'reports/stage-7.2-publication-readiness/publication-v2.json'
+const manifest = 'reports/3d/publication/stage-7.2-publication-readiness/publication-v2.json'
 const publication = async () => JSON.parse(await readFile(manifest, 'utf8'))
 const verified = async (path, pin) => {
   const bytes = await readFile(path)

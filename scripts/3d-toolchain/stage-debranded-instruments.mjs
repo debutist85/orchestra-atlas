@@ -6,8 +6,8 @@ import { parseContainer, sha256 } from '../lib/gltf-inventory.mjs'
 import { imageBytes, pack, pixels, readJson } from './texture-consolidate.mjs'
 
 const sharp = createRequire(new URL('../../package.json', import.meta.url))('sharp')
-const baseline = 'reports/experiment-6.2-final-textures/final-collection-v1.json'
-const report = 'reports/instrument-debranding'
+const baseline = 'reports/3d/textures/experiment-6.2-final-textures/final-collection-v1.json'
+const report = 'reports/3d/debranding/instrument-debranding'
 const previous = '3d/instrument-pack-staging/meshopt-final-v1'
 const stage = '3d/instrument-pack-staging/meshopt-final-v2'
 const manifest = await readJson(baseline)

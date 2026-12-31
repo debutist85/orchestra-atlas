@@ -9,8 +9,8 @@ const sharp = createRequire(new URL('../../package.json', import.meta.url))('sha
 
 export const finalTextureTrial = process.env.ATLAS_TEXTURE_PHASE === '6.2'
 export const output = finalTextureTrial
-  ? 'reports/experiment-6.2-final-textures'
-  : 'reports/experiment-6.1-texture-consolidation'
+  ? 'reports/3d/textures/experiment-6.2-final-textures'
+  : 'reports/3d/textures/experiment-6.1-texture-consolidation'
 export const meshopt = 'EXT_meshopt_compression'
 export const targets = finalTextureTrial ? ['tuba', 'snare-drum', 'timpani'] : ['bassoon', 'trombone']
 export const normalImages = Array.from({ length: 16 }, (_, i) => 2 * i + 1)
@@ -199,7 +199,7 @@ async function transform(id, source) {
 }
 
 export async function makeCandidates() {
-  const { assets, recommended } = await readJson('reports/experiment-5.3-meshopt/collection.json')
+  const { assets, recommended } = await readJson('reports/3d/meshopt/experiment-5.3-meshopt/collection.json')
   const routes = await readJson('public/3d/instrument-pack-staging/meshopt-mixed/routes.json')
   await mkdir(output, { recursive: true })
   const results = []

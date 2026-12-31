@@ -7,7 +7,7 @@ export type TintedIllustrations = Record<string, { original: DerivedImage; small
 
 export const generatedTintedArtwork: TintedIllustrations = generated
 
-const directory = 'reports/assets/tinted-illustrations/matched'
+const directory = 'reports/assets/illustrations/tinted-illustrations/matched'
 declare const __ATLAS_PACKAGED_TINTED_ARTWORK__: TintedIllustrations | null
 export const packagedTintedArtwork = import.meta.env.PROD ? __ATLAS_PACKAGED_TINTED_ARTWORK__ : null
 

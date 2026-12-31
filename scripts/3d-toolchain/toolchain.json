@@ -2,12 +2,12 @@
   "schemaVersion": 1,
   "platform": "darwin",
   "architecture": "arm64",
-  "workspace": "reports/3d-optimization",
+  "workspace": "reports/3d/toolchain/3d-optimization",
   "tools": [
     {
       "name": "Blender",
       "version": "4.5.17 LTS",
-      "executable": "reports/3d-optimization/tools/Blender.app/Contents/MacOS/Blender",
+      "executable": "reports/3d/toolchain/3d-optimization/tools/Blender.app/Contents/MacOS/Blender",
       "args": [
         "--version"
       ],
@@ -42,7 +42,7 @@
     {
       "name": "KTX CLI",
       "version": "4.4.2",
-      "executable": "reports/3d-optimization/tools/ktx-4.4.2/local/bin/ktx",
+      "executable": "reports/3d/toolchain/3d-optimization/tools/ktx-4.4.2/local/bin/ktx",
       "args": [
         "--version"
       ],
@@ -60,7 +60,7 @@
     {
       "name": "toktx",
       "version": "4.4.2",
-      "executable": "reports/3d-optimization/tools/ktx-4.4.2/local/bin/toktx",
+      "executable": "reports/3d/toolchain/3d-optimization/tools/ktx-4.4.2/local/bin/toktx",
       "args": [
         "--version"
       ],
@@ -75,7 +75,7 @@
     {
       "name": "gltfpack",
       "version": "1.3",
-      "executable": "reports/3d-optimization/tools/gltfpack-1.3/gltfpack",
+      "executable": "reports/3d/toolchain/3d-optimization/tools/gltfpack-1.3/gltfpack",
       "args": [
         "-v"
       ],
@@ -90,7 +90,7 @@
     {
       "name": "uv",
       "version": "0.14.0",
-      "executable": "reports/3d-optimization/tools/uv-0.14.0/uv",
+      "executable": "reports/3d/toolchain/3d-optimization/tools/uv-0.14.0/uv",
       "args": [
         "--version"
       ],
@@ -105,7 +105,7 @@
     {
       "name": "uvx",
       "version": "0.14.0",
-      "executable": "reports/3d-optimization/tools/uv-0.14.0/uvx",
+      "executable": "reports/3d/toolchain/3d-optimization/tools/uv-0.14.0/uvx",
       "args": [
         "--version"
       ],
@@ -119,8 +119,8 @@
     {
       "name": "Blender MCP",
       "version": "2.7.1",
-      "executable": "reports/3d-optimization/tools/blender-mcp/bin/mcp-for-blender",
-      "probe": "reports/3d-optimization/tools/blender-mcp/bin/python",
+      "executable": "reports/3d/toolchain/3d-optimization/tools/blender-mcp/bin/mcp-for-blender",
+      "probe": "reports/3d/toolchain/3d-optimization/tools/blender-mcp/bin/python",
       "args": [
         "-c",
         "from importlib.metadata import version; print(version('mcp-for-blender'))"

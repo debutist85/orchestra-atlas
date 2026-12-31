@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 project=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)
-base="$project/reports/3d-optimization"
+base="$project/reports/3d/toolchain/3d-optimization"
 tools="$base/tools"
 addon="$tools/blender-mcp/lib/python3.13/site-packages/blender_mcp/bundled/addon.py"
 expected=a23b09eb4b5a91cde4de137cc439ca3a2a4e61b9c51d3a9262e2a892f309cc80

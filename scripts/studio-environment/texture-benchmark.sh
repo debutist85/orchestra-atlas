@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
-out=reports/experiment-4-textures
-atlas=reports/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
-pins=reports/stage-b1-model-benchmark/asset-identity.json
+out=reports/3d/textures/experiment-4-textures
+atlas=reports/3d/studio/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
+pins=reports/3d/benchmarks/stage-b1-model-benchmark/asset-identity.json
 origin=http://127.0.0.1:4176
 screen=brass/trombone,woodwinds/bassoon,strings/violin
 full="$screen,brass/tuba,strings/contrabass"

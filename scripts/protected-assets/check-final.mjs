@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
+import { basename, dirname, join } from 'node:path'
 import { acquireProtectedModel } from '../../src/lib/model-inspector/experimental-asset-delivery.ts'
 import { sha256 } from '../lib/gltf-inventory.mjs'
 import { makeProtectedCollectionFixture } from './final-fixture.mjs'
@@ -8,8 +9,10 @@ const directory = process.argv[2]
 assert(directory, 'Supply the private package directory')
 const origin = 'http://127.0.0.1:4176', worker = 'http://127.0.0.1:4177/'
 const now = 1_800_000_000
-const { assets } = JSON.parse(await readFile('reports/stage-7.2-publication-readiness/publication-v2.json'))
-const prior = JSON.parse(await readFile('reports/stage-7.1-final-asset-packaging/publication-v1.json'))
+const publicationPath = 'reports/3d/publication/stage-7.2-publication-readiness/publication-v2.json'
+const priorPath = 'reports/3d/publication/stage-7.1-final-asset-packaging/publication-v1.json'
+const { assets } = JSON.parse(await readFile(publicationPath))
+const prior = JSON.parse(await readFile(priorPath))
 const routes = JSON.parse(await readFile(new URL('./collection-routes-v2.json', import.meta.url)))
 const allowlist = JSON.parse(await readFile(new URL('./collection-allowlist-v2.json', import.meta.url)))
 assert.deepEqual(routes, Object.fromEntries(assets.map(row => [
@@ -31,7 +34,11 @@ for (const row of assets.filter(asset => !asset.identities.some(id => ['piano', 
   const { attributionFile, ...entry } = row
   const { attributionFile: priorNotice, ...priorEntry } = historical
   assert.deepEqual(entry, priorEntry)
-  if (attributionFile) assert((await readFile(attributionFile)).equals(await readFile(priorNotice)))
+  if (attributionFile) {
+    const notice = await readFile(join(dirname(publicationPath), basename(attributionFile)))
+    const previousNotice = await readFile(join(dirname(priorPath), basename(priorNotice)))
+    assert(notice.equals(previousNotice))
+  }
 }
 const fixture = await makeProtectedCollectionFixture(directory, origin)
 const route = row => new URL(row.route, worker).href

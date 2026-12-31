@@ -22,20 +22,20 @@ Chromium captured identical camera framing and activity inputs. The historical h
 
 | View | Input | Baseline | Calibrated |
 | --- | ---: | --- | --- |
-| Orchestra | 0.00 | [Baseline](../reports/stage-10b.1-extended/baseline/orchestra-rest.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/orchestra-rest.png) |
-| Orchestra | 0.50 | [Baseline](../reports/stage-10b.1-extended/baseline/orchestra-medium.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/orchestra-medium.png) |
-| Orchestra | 1.00 | [Baseline](../reports/stage-10b.1-extended/baseline/orchestra-maximum.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/orchestra-maximum.png) |
-| Strings | 0.00 | [Baseline](../reports/stage-10b.1-extended/baseline/strings-rest.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/strings-rest.png) |
-| Strings | 0.50 | [Baseline](../reports/stage-10b.1-extended/baseline/strings-medium.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/strings-medium.png) |
-| Strings | 1.00 | [Baseline](../reports/stage-10b.1-extended/baseline/strings-maximum.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/strings-maximum.png) |
-| Cello | 0.00 | [Baseline](../reports/stage-10b.1-extended/baseline/cello-rest.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/cello-rest.png) |
-| Cello | 0.50 | [Baseline](../reports/stage-10b.1-extended/baseline/cello-medium.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/cello-medium.png) |
-| Cello | 1.00 | [Baseline](../reports/stage-10b.1-extended/baseline/cello-maximum.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/cello-maximum.png) |
-| Timpani | 0.00 | [Baseline](../reports/stage-10b.1-extended/baseline/timpani-rest.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/timpani-rest.png) |
-| Timpani | 0.50 | [Baseline](../reports/stage-10b.1-extended/baseline/timpani-medium.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/timpani-medium.png) |
-| Timpani | 1.00 | [Baseline](../reports/stage-10b.1-extended/baseline/timpani-maximum.png) | [Calibrated](../reports/stage-10b.1-extended/calibrated/timpani-maximum.png) |
+| Orchestra | 0.00 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/orchestra-rest.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/orchestra-rest.png) |
+| Orchestra | 0.50 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/orchestra-medium.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/orchestra-medium.png) |
+| Orchestra | 1.00 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/orchestra-maximum.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/orchestra-maximum.png) |
+| Strings | 0.00 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/strings-rest.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/strings-rest.png) |
+| Strings | 0.50 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/strings-medium.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/strings-medium.png) |
+| Strings | 1.00 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/strings-maximum.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/strings-maximum.png) |
+| Cello | 0.00 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/cello-rest.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/cello-rest.png) |
+| Cello | 0.50 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/cello-medium.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/cello-medium.png) |
+| Cello | 1.00 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/cello-maximum.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/cello-maximum.png) |
+| Timpani | 0.00 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/timpani-rest.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/timpani-rest.png) |
+| Timpani | 0.50 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/timpani-medium.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/timpani-medium.png) |
+| Timpani | 1.00 | [Baseline](../reports/map-illumination/stage-10b.1-extended/baseline/timpani-maximum.png) | [Calibrated](../reports/map-illumination/stage-10b.1-extended/calibrated/timpani-maximum.png) |
 
-For the complete five-level matrix, each capture directory also contains `-low` and `-strong` frames at .15 and .75. [Upper-bound Strings trial](../reports/stage-10b.1-extended/upper-bound/strings-maximum.png) · [Legacy Orchestra hover](../reports/stage-10b.1-refinement/legacy/orchestra-legacy-hover.png) · [Legacy Strings hover](../reports/stage-10b.1-refinement/legacy/strings-legacy-hover.png) · [Legacy Cello hover](../reports/stage-10b.1-refinement/legacy/cello-legacy-hover.png).
+For the complete five-level matrix, each capture directory also contains `-low` and `-strong` frames at .15 and .75. [Upper-bound Strings trial](../reports/map-illumination/stage-10b.1-extended/upper-bound/strings-maximum.png) · [Legacy Orchestra hover](../reports/map-illumination/stage-10b.1-refinement/legacy/orchestra-legacy-hover.png) · [Legacy Strings hover](../reports/map-illumination/stage-10b.1-refinement/legacy/strings-legacy-hover.png) · [Legacy Cello hover](../reports/map-illumination/stage-10b.1-refinement/legacy/cello-legacy-hover.png).
 
 The Cello center measured the same RGB at rest, `255, 51, 150`, before and after. At .15 it differed by one green-channel step. At .50 it rose from `255, 134, 195` to `255, 151, 203`. At maximum it went from `255, 165, 210` to `255, 195, 223`. The peak retains its pink tint and the lower-level response stays closer to the prior calibration.
 

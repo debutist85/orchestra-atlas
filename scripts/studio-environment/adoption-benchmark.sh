@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
-out=${ATLAS_ADOPTION_OUTPUT:-reports/stage-2.3-adoption}
+out=${ATLAS_ADOPTION_OUTPUT:-reports/3d/startup/stage-2.3-adoption}
 audio=${ATLAS_ADOPTION_AUDIO:-silent-http}
-atlas=reports/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
-pins=reports/stage-b1-model-benchmark/asset-identity.json
+atlas=reports/3d/studio/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
+pins=reports/3d/benchmarks/stage-b1-model-benchmark/asset-identity.json
 origin=http://127.0.0.1:4176
-all_targets=$(node -p 'Object.keys(require("./reports/stage-b1-model-benchmark/asset-identity.json").targets).join(",")')
+all_targets=$(node -p 'Object.keys(require("./reports/3d/benchmarks/stage-b1-model-benchmark/asset-identity.json").targets).join(",")')
 companions=woodwinds/clarinet,brass/trombone
 mkdir -p "$out"
 

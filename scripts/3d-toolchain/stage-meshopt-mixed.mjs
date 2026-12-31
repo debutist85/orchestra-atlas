@@ -4,11 +4,11 @@ import { constants } from 'node:fs'
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
-const reports = 'reports/experiment-5.3-meshopt'
+const reports = 'reports/3d/meshopt/experiment-5.3-meshopt'
 const json = async file => JSON.parse(await readFile(file, 'utf8'))
 const { assets, recommended, totals } = await json(join(reports, 'collection.json'))
 const verified = await json(join(reports, 'independent-verification.json'))
-const { assets: sourcePins } = await json('reports/stage-a-model-inventory/runtime-asset-manifest.json')
+const { assets: sourcePins } = await json('reports/3d/inventory/stage-a-model-inventory/runtime-asset-manifest.json')
 const stage = '3d/instrument-pack-staging/meshopt-mixed'
 
 async function verify(file, size, sha256) {

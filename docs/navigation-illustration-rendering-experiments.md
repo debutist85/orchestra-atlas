@@ -102,7 +102,7 @@ The Safari MCP session exposed screenshots, JavaScript and network inspection. A
 
 The timing tab reported visible throughout the runs. Document focus was false in the initial check and at all 20 leg endpoints in a separate post-resize baseline/reduced-overlap repeat at the same measured viewport and DPR. Foreground keyboard focus was therefore unconfirmed. In that repeat, reduced overlap again shortened the Contrabass p50 (64/65 ms to 17/18 ms) without a clear p95 gain in both directions (79/71 ms to 75/71 ms). Keep the existing HTML artwork renderer. The most useful follow-up would be continuous visual playback and a separate rendering timeline with a verified focused Safari window and a known display refresh setting.
 
-The local export bundle is under `reports/assets/safari-illustration-2026-12-23/`. It includes the raw monitor JSON, the directional CSV with all six routes and both budget references, the geometry and asset-swap summaries, and Safari visual checkpoints.
+The local export bundle is under `reports/assets/illustrations/safari-illustration-2026-12-23/`. It includes the raw monitor JSON, the directional CSV with all six routes and both budget references, the geometry and asset-swap summaries, and Safari visual checkpoints.
 
 ## Sequential fade and tint follow-up
 
@@ -154,4 +154,4 @@ The geometry pass recorded 144 instrument legs across all six conditions, includ
 
 A separate continuous Safari window recording covered normal entry and exit, early and late reversals, and the tint/mask matrix. The sequential Contrabass segment (approximately 14–19.5 seconds) showed the expected dip in illustration visibility while the camera continued to move. The early reversal retained the Strings artwork, and the late reversal returned to Strings without visible stale tiles, seams, or unintended clipping in the reviewed frames. The native Trombone screenshots show that bypassing tint changes the warm metal color, and bypassing the mask reveals more of the slide near the viewport edge. This rules out treating either bypass as a visually equivalent production change.
 
-Local artifacts under `reports/assets/safari-illustration-follow-up/` include the raw monitor traces, environment logs, directional tables, Safari window video, and screenshots. Production tint settings, CSS masks, camera motion, illustration assets and HTML artwork architecture were preserved.
+Local artifacts under `reports/assets/illustrations/safari-illustration-follow-up/` include the raw monitor traces, environment logs, directional tables, Safari window video, and screenshots. Production tint settings, CSS masks, camera motion, illustration assets and HTML artwork architecture were preserved.

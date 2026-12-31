@@ -10,8 +10,8 @@ The caption uses 10 px regular UI text, 0.12em tracking, 70% white, a 14 px line
 
 | Viewport | Before | After |
 |---|---|---|
-| Desktop, 1080 × 640 | [Before](../reports/recording-caption-alignment/desktop-before.png) | [After](../reports/recording-caption-alignment/desktop-after.png) |
-| Portrait, 390 × 844 | [Before](../reports/recording-caption-alignment/portrait-before.png) | [After](../reports/recording-caption-alignment/portrait-after.png) |
+| Desktop, 1080 × 640 | [Before](../reports/recordings/recording-caption-alignment/desktop-before.png) | [After](../reports/recordings/recording-caption-alignment/desktop-after.png) |
+| Portrait, 390 × 844 | [Before](../reports/recordings/recording-caption-alignment/portrait-before.png) | [After](../reports/recordings/recording-caption-alignment/portrait-after.png) |
 
 Chromium measured identical caption and transport widths of 464 px on desktop and tablet and 374 px in portrait. The transport control bounds matched the previous layout, and the marquee ran on all three viewports. The playback fixture checked the full title and a short synthetic title, including sufficient track coverage through the wrap point.
 

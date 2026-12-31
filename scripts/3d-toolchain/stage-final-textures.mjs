@@ -5,18 +5,18 @@ import { basename, dirname, join } from 'node:path'
 import { sha256 } from '../lib/gltf-inventory.mjs'
 
 const readJson = async path => JSON.parse(await readFile(path, 'utf8'))
-const phase = 'reports/experiment-6.2-final-textures'
+const phase = 'reports/3d/textures/experiment-6.2-final-textures'
 const previous = '3d/instrument-pack-staging/meshopt-mixed'
 const stage = '3d/instrument-pack-staging/meshopt-final-v1'
 const approved = {
   bassoon: '0fa55dd0d5f69158cab5e5c29cbfdb6d79515b536fa928f508565241c529e27a',
   tuba: '49e85bc517b0cdd8140a86daf0b8f6c9bfa52fb5451dabda7dd708227ec2c121',
 }
-const { assets, recommended, totals } = await readJson('reports/experiment-5.3-meshopt/collection.json')
+const { assets, recommended, totals } = await readJson('reports/3d/meshopt/experiment-5.3-meshopt/collection.json')
 const routes = await readJson(join('public', previous, 'routes.json'))
 const candidates = await readJson(phase + '/manifest.json')
 const checks = await readJson(phase + '/verification.json')
-const bassoon = (await readJson('reports/experiment-6.1-texture-consolidation/manifest.json')).find(row => row.id === 'bassoon')
+const bassoon = (await readJson('reports/3d/textures/experiment-6.1-texture-consolidation/manifest.json')).find(row => row.id === 'bassoon')
 
 async function assertPin(file, pin) {
   const bytes = await readFile(file)
@@ -66,9 +66,9 @@ for (const asset of assets) {
       prior: 'Optimized source textures and modification history in the linked attribution records',
       final: candidate?.parameters ?? null,
       evidence: !candidate ? null : name === 'bassoon'
-        ? 'reports/experiment-6.1-texture-consolidation/verification.json' : phase + '/verification.json',
+        ? 'reports/3d/textures/experiment-6.1-texture-consolidation/verification.json' : phase + '/verification.json',
       benchmark: !candidate ? null : name === 'bassoon'
-        ? 'reports/experiment-6.1-texture-consolidation/timing-summary.json' : phase + '/timing-summary.json',
+        ? 'reports/3d/textures/experiment-6.1-texture-consolidation/timing-summary.json' : phase + '/timing-summary.json',
     },
     attribution, delivery,
     publicationRequirements: [
@@ -100,8 +100,8 @@ const manifest = {
     }])),
     trombone: {
       sha256: '740f8e1aa60ad8b363081d652576b04575b76794723a13107e801dbe24ff7534',
-      archive: 'reports/experiment-6.1-texture-consolidation/trombone.meshopt.glb',
-      evidence: 'reports/experiment-6.1-texture-consolidation/safari-channel-comparison.json',
+      archive: 'reports/3d/textures/experiment-6.1-texture-consolidation/trombone.meshopt.glb',
+      evidence: 'reports/3d/textures/experiment-6.1-texture-consolidation/safari-channel-comparison.json',
     },
   },
   assets: assetsOut,

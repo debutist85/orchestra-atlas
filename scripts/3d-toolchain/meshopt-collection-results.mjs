@@ -2,7 +2,7 @@ import { readFile, readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
 
-const root = 'reports/experiment-5.3-meshopt'
+const root = 'reports/3d/meshopt/experiment-5.3-meshopt'
 const read = async file => JSON.parse(await readFile(join(root, file)))
 const { assets, totals, variants, recommended } = await read('collection.json')
 const csv = async (file, rows) => {

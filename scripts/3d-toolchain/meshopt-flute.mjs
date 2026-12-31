@@ -4,10 +4,10 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MeshoptEncoder, MeshoptDecoder } from 'meshoptimizer'
 
-const output = process.argv[2] ?? 'reports/3d-optimization/derivatives/meshopt-flute'
-const original = 'reports/3d-optimization/baseline/flute.glb'
+const output = process.argv[2] ?? 'reports/3d/toolchain/3d-optimization/derivatives/meshopt-flute'
+const original = 'reports/3d/toolchain/3d-optimization/baseline/flute.glb'
 const hash = data => createHash('sha256').update(data).digest('hex')
-const pinned = JSON.parse(await readFile('reports/stage-b1-model-benchmark/asset-identity.json')).targets['woodwinds/flute']
+const pinned = JSON.parse(await readFile('reports/3d/benchmarks/stage-b1-model-benchmark/asset-identity.json')).targets['woodwinds/flute']
 const attribution = JSON.parse(await readFile('public/licenses/optimized/flute.json'))
 const file = await readFile(original)
 assert.equal(file.length, pinned.bytes)

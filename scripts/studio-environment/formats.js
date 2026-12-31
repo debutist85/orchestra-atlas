@@ -7,7 +7,7 @@ const formats = {
 
 export async function compareFormats() {
   const size = 768 * 1024 * 8
-  const root = '/reports/experiment-2-studio/'
+  const root = '/reports/3d/studio/experiment-2-studio/'
   const reference = new Uint8Array(await fetch(root + formats.raw[0]).then(r => r.arrayBuffer()))
   if (reference.byteLength !== size) throw Error('Missing reference')
   const rows = []

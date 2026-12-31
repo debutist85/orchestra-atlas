@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const output = process.argv[2] ?? 'reports/stage-2.3-adoption'
+const output = process.argv[2] ?? 'reports/3d/startup/stage-2.3-adoption'
 const datasets = readdirSync(output, { withFileTypes: true })
   .filter(entry => entry.isDirectory())
   .flatMap(entry => {

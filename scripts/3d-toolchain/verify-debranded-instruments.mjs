@@ -6,7 +6,7 @@ import { parseContainer, sha256 } from '../lib/gltf-inventory.mjs'
 import { verifyWithThree } from '../lib/gltf-verify.mjs'
 import { imageBytes, meshopt, pixels, readJson, viewBytes } from './texture-consolidate.mjs'
 
-const root = 'reports/instrument-debranding'
+const root = 'reports/3d/debranding/instrument-debranding'
 const manifest = await readJson(root + '/final-collection-v2.json')
 for (const { runtime } of manifest.assets) {
   const file = await readFile('public/' + runtime.path)

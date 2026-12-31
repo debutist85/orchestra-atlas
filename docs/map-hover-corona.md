@@ -27,14 +27,14 @@ Chromium captured identical camera positions with zero or maximum synthetic musi
 
 | View | Activity | Previous outline | Refined corona |
 | --- | --- | --- | --- |
-| Orchestra | Rest | [Before](../reports/stage-10b.1-hover/before/orchestra-rest.png) | [After](../reports/stage-10b.1-hover/after/orchestra-rest.png) |
-| Orchestra | Maximum | [Before](../reports/stage-10b.1-hover/before/orchestra-maximum.png) | [After](../reports/stage-10b.1-hover/after/orchestra-maximum.png) |
-| Strings | Rest | [Before](../reports/stage-10b.1-hover/before/strings-rest.png) | [After](../reports/stage-10b.1-hover/after/strings-rest.png) |
-| Strings | Maximum | [Before](../reports/stage-10b.1-hover/before/strings-maximum.png) | [After](../reports/stage-10b.1-hover/after/strings-maximum.png) |
-| Cello | Rest | [Before](../reports/stage-10b.1-hover/before/cello-rest.png) | [After](../reports/stage-10b.1-hover/after/cello-rest.png) |
-| Cello | Maximum | [Before](../reports/stage-10b.1-hover/before/cello-maximum.png) | [After](../reports/stage-10b.1-hover/after/cello-maximum.png) |
-| Timpani | Rest | [Before](../reports/stage-10b.1-hover/before/timpani-rest.png) | [After](../reports/stage-10b.1-hover/after/timpani-rest.png) |
-| Timpani | Maximum | [Before](../reports/stage-10b.1-hover/before/timpani-maximum.png) | [After](../reports/stage-10b.1-hover/after/timpani-maximum.png) |
+| Orchestra | Rest | [Before](../reports/map-illumination/stage-10b.1-hover/before/orchestra-rest.png) | [After](../reports/map-illumination/stage-10b.1-hover/after/orchestra-rest.png) |
+| Orchestra | Maximum | [Before](../reports/map-illumination/stage-10b.1-hover/before/orchestra-maximum.png) | [After](../reports/map-illumination/stage-10b.1-hover/after/orchestra-maximum.png) |
+| Strings | Rest | [Before](../reports/map-illumination/stage-10b.1-hover/before/strings-rest.png) | [After](../reports/map-illumination/stage-10b.1-hover/after/strings-rest.png) |
+| Strings | Maximum | [Before](../reports/map-illumination/stage-10b.1-hover/before/strings-maximum.png) | [After](../reports/map-illumination/stage-10b.1-hover/after/strings-maximum.png) |
+| Cello | Rest | [Before](../reports/map-illumination/stage-10b.1-hover/before/cello-rest.png) | [After](../reports/map-illumination/stage-10b.1-hover/after/cello-rest.png) |
+| Cello | Maximum | [Before](../reports/map-illumination/stage-10b.1-hover/before/cello-maximum.png) | [After](../reports/map-illumination/stage-10b.1-hover/after/cello-maximum.png) |
+| Timpani | Rest | [Before](../reports/map-illumination/stage-10b.1-hover/before/timpani-rest.png) | [After](../reports/map-illumination/stage-10b.1-hover/after/timpani-rest.png) |
+| Timpani | Maximum | [Before](../reports/map-illumination/stage-10b.1-hover/before/timpani-maximum.png) | [After](../reports/map-illumination/stage-10b.1-hover/after/timpani-maximum.png) |
 
 These screenshots are local artifacts under the ignored `reports/` directory. At the same Cello center pixel, both treatments measured RGB `255, 51, 150` at rest and `255, 195, 223` at maximum musical activity. The resting rim sample moved from `230, 170, 188` to `226, 225, 225`.
 

@@ -2,7 +2,7 @@ import { existsSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import sharp from 'sharp'
 
-const root = 'reports/experiment-5.1-meshopt'
+const root = 'reports/3d/meshopt/experiment-5.1-meshopt'
 const comparison = []
 for (const name of ['landscape', 'rotated', 'zoomed', 'hotspot', 'keys', 'portrait', 'overview-canvas']) {
   const relative = ['portrait', 'overview-canvas'].includes(name)

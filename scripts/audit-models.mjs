@@ -208,7 +208,7 @@ export async function auditModels(root, { verifyThree = false, verifyAllThree = 
 }
 
 async function main() {
-  const { values } = parseArgs({ options: { input: { type: 'string', default: 'public/3d/instrument-pack-staging' }, 'output-dir': { type: 'string', default: 'reports/assets' }, 'verify-three': { type: 'boolean', default: false }, 'verify-all-three': { type: 'boolean', default: false } } })
+  const { values } = parseArgs({ options: { input: { type: 'string', default: 'public/3d/instrument-pack-staging' }, 'output-dir': { type: 'string', default: 'reports/3d/inventory' }, 'verify-three': { type: 'boolean', default: false }, 'verify-all-three': { type: 'boolean', default: false } } })
   const canonicalDestination = async file => {
     try { return await realpath(file) }
     catch (error) { if (error.code !== 'ENOENT') throw error; return path.join(await canonicalDestination(path.dirname(file)), path.basename(file)) }

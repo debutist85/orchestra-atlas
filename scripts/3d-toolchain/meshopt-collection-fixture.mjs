@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 
-const { assets, variants } = JSON.parse(await readFile('reports/experiment-5.3-meshopt/collection.json'))
+const { assets, variants } = JSON.parse(await readFile('reports/3d/meshopt/experiment-5.3-meshopt/collection.json'))
 const routes = new Map()
 async function add(assetPath, file, bytes, sha256) {
   const payload = await readFile(file)

@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const output = process.argv[2] ?? 'reports/experiment-4-textures'
+const output = process.argv[2] ?? 'reports/3d/textures/experiment-4-textures'
 function percentile(values, fraction) {
   const valuesBySize = values.toSorted((a, b) => a - b)
   const index = (valuesBySize.length - 1) * fraction

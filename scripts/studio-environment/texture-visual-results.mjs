@@ -2,7 +2,7 @@ import { readdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import sharp from 'sharp'
 
-const output = 'reports/experiment-4-textures'
+const output = 'reports/3d/textures/experiment-4-textures'
 const policy = process.argv[2] ?? 'fixed'
 const read = file => sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true })
 const matches = []

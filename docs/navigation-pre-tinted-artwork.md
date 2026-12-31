@@ -18,7 +18,7 @@ The filter has no bias, alpha blend, brightness, contrast or linear-light conver
 2. Run `node scripts/prepare-tinted-illustrations.mjs --source path/to/neutral/assets`. To supply higher-quality neutral originals for the optimized profile, add `--masters path/to/masters`. Supported master filenames share the runtime stem with PNG, TIFF or WebP extensions.
 3. In the Vite app, open **M** and select **Use local pre-tinted artwork**. The manifest is loaded on demand, and the renderer uses the same responsive selection and decoded-asset cache as ordinary artwork. A matching baked asset receives no SVG filter. Untinted art keeps using its neutral source. If a local file or manifest is unavailable, inspect the browser console and the illustration loading monitor before recording.
 
-There are two outputs under `reports/assets/tinted-illustrations/`.
+There are two outputs under `reports/assets/illustrations/tinted-illustrations/`.
 
 - `matched` keeps the exact current original dimensions and only the small variants selected by the current runtime inventory. Each file uses lossless WebP, so the benchmark isolates the tint implementation from changes to compression quality, crop and responsive selection.
 - `optimized` derives a large and a small WebP from the normalized neutral master. It also writes an alpha-trimmed copy and records the complete source canvas and crop rectangle. Crops remove only rows and columns containing entirely transparent pixels. Auto-orientation applies EXIF orientation before processing and rejects masters whose normalized aspect ratio differs from the original. The crop is a separate staging output. Reusing the cropped image at the same CSS width would move the original pivot and mask. Any future crop integration must map it back into the stored full canvas.
@@ -30,7 +30,7 @@ The generator enumerates both orientations through the map's authored compositio
 After generating the matched profile, run `npm run build:pre-tinted`. The build emits the referenced immutable WebPs under its own `images/instruments/tinted/` directory and embeds the manifest. The ordinary `npm run build` uses published full-frame assets from public R2 under `assets/images/generated/`. The checked-in `illustration-generated.json` records the filenames and dimensions for published variants. Publish the optimized large and small WebPs before updating that inventory. The map selects a size from the viewport projection and effective pixel density, and falls back to the neutral source and SVG tint when the published artwork is unavailable. Preview the staged build locally with:
 
 ```sh
-npm run preview -- --mode pre-tinted --outDir reports/assets/tinted-illustrations/build
+npm run preview -- --mode pre-tinted --outDir reports/assets/illustrations/tinted-illustrations/build
 ```
 
 The staged map uses the same HTML image, opacity crossfade, CSS mask and camera projection as the control. Safari smoke-tested the six instrument routes and neutral Brass in the staged bundle. All six instrument routes loaded the packaged WebP, retained the CSS mask and had no runtime filter on the illustration. The development monitor is absent from the staged bundle. The development editor was checked separately in Safari. Toggling tint in the Horn preview added and removed the sRGB SVG color matrix. A missing tint key in a manifest falls back to the existing SVG path, so regenerate the output before staging a new authored revision.
@@ -58,4 +58,4 @@ Complete landscape and portrait screenshots for all three routes matched compute
 
 The matched originals total 9.11 MB, up from 5.07 MB for the corresponding neutral originals. The focused result establishes warmed performance and validates a local production candidate. Default deployment and cleanup remain deferred until a delivery profile confirms acceptable cold-loading costs and visual parity. Trimmed derivatives have not been compared in the renderer. The optimized Trombone crop retains 1000 × 1208 of the 1086 × 1448 full canvas, but the live renderer deliberately keeps the full mask and transform reference. Existing R2 objects, editor tint controls and the previous development comparison modes were preserved.
 
-Local traces and visual artifacts are under `reports/assets/tinted-illustrations/`.
+Local traces and visual artifacts are under `reports/assets/illustrations/tinted-illustrations/`.

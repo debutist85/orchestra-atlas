@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync, writeFileSync } from 'node:fs'
 
-const directory = 'reports/experiment-4.1-textures'
+const directory = 'reports/3d/textures/experiment-4.1-textures'
 const blocks = JSON.parse(readFileSync(directory + '/safari-trials.json'))
 const calls = { 'brass/trombone': 58, 'woodwinds/bassoon': 37, 'strings/violin': 3 }
-const pins = JSON.parse(readFileSync('reports/stage-b1-model-benchmark/asset-identity.json')).targets
+const pins = JSON.parse(readFileSync('reports/3d/benchmarks/stage-b1-model-benchmark/asset-identity.json')).targets
 const quantile = (values, fraction) => {
   const sorted = values.toSorted((a, b) => a - b)
   const i = (sorted.length - 1) * fraction

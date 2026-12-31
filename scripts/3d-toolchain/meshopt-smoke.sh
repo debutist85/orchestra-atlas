@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 policy=$1
-out=reports/experiment-5.1-meshopt
-atlas=reports/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
+out=reports/3d/meshopt/experiment-5.1-meshopt
+atlas=reports/3d/studio/experiment-2.1-studio/bake-128/studio-r186.rgba16f.br
 ATLAS_STARTUP_AUDIO=silent-http ATLAS_MESHOPT_LOCAL=1 node scripts/studio-environment/preview-brotli.mjs \
   "/tmp/atlas-meshopt-$policy" "$atlas" 128 > "$out/$policy-smoke-preview.log" 2>&1 &
 server=$!

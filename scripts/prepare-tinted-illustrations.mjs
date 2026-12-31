@@ -8,8 +8,8 @@ import { createServer } from 'vite'
 const { values } = parseArgs({ options: {
   source: { type: 'string', default: 'public/images/instruments' },
   masters: { type: 'string' },
-  'matched-output': { type: 'string', default: 'reports/assets/tinted-illustrations/matched' },
-  'optimized-output': { type: 'string', default: 'reports/assets/tinted-illustrations/optimized' },
+  'matched-output': { type: 'string', default: 'reports/assets/illustrations/tinted-illustrations/matched' },
+  'optimized-output': { type: 'string', default: 'reports/assets/illustrations/tinted-illustrations/optimized' },
   'small-edge': { type: 'string', default: '768' },
   'large-edge': { type: 'string', default: '1920' },
 } })
