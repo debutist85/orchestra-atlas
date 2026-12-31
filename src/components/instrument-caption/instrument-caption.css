@@ -25,6 +25,16 @@
   text-transform: uppercase;
   cursor: pointer;
 }
+@media (hover: hover) and (pointer: fine) {
+  .map-content-parent:enabled:hover {
+    color: var(--color-ivory);
+  }
+}
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .map-content-parent:enabled {
+    transition: color 150ms ease-out;
+  }
+}
 .map-content-actions { display: flex; align-items: center; gap: var(--content-spacing); }
 .map-content-heading h1 { font-family: var(--font-identity); line-height: var(--content-title-leading); letter-spacing: var(--content-title-tracking); overflow-wrap: anywhere; white-space: nowrap; margin: 0; }
 @media (prefers-reduced-motion: no-preference) {

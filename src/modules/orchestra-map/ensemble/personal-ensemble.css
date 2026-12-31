@@ -97,6 +97,19 @@
   gap: 0;
   padding-block: 0;
   align-content: center;
+  border-radius: 0.4rem;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .atlas-ensemble-controls button:enabled:hover {
+    background-color: rgb(255 255 255 / 6%);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .atlas-ensemble-controls button:enabled {
+    transition: background-color 150ms ease-out;
+  }
 }
 
 .atlas-ensemble-controls svg { width: 20px; height: 20px; }

@@ -29,7 +29,8 @@ function withinParent(box: CssPixelRect, parent: CssPixelRect): CssPixelRect {
   return { ...rect(box), left: box.left - parent.left, top: box.top - parent.top }
 }
 
-function tweenPosition(host: HTMLElement, from: CssPixelRect, to: CssPixelRect, complete: () => void, duration = captionTiming.travel as number) {
+function tweenPosition(host: HTMLElement, from: CssPixelRect, to: CssPixelRect, complete: () => void,
+  duration: number) {
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
   if (motion.matches || duration <= 0 || samePosition(from, to)) {
     writeCaptionPosition(host, to)
@@ -41,7 +42,7 @@ function tweenPosition(host: HTMLElement, from: CssPixelRect, to: CssPixelRect, 
   writeCaptionPosition(host, from)
   const position = { left: from.left, top: from.top }
   const tween = gsap.to(position, {
-    left: to.left, top: to.top, duration, ease: 'power2.out',
+    left: to.left, top: to.top, duration, ease: captionTiming.ease,
     onUpdate: () => writeCaptionPosition(host, position),
     onComplete() {
       delete host.dataset.captionTween
