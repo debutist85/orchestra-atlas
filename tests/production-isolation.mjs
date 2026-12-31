@@ -11,7 +11,7 @@ const violations = []
 const developmentSource = /(?:^|\/)src\/(?:dev\/|modules\/[^/]+\/(?:diagnostics|legacy)\/)/
 const developmentCSS = /\.map-node-debug-label|\.map-debug-ui|\.production-orchestra-map__guides|\.map-camera-calibration|\.inspector-calibration|\.instrument-explore__debug|\[data-hotspot-calibrating/
 const developmentKey = /forceQuality|map-node-debug-label|orchestra-atlas:hotspot-draft|orchestra-atlas\.camera-calibration\.v1|atlas\.(?:(?:inspector|hotspot)-)?composition-editor\.v1|\/dev\/(?:activity-review|liquid-orb)|inspector-composition-preview|atlas\.model-pose|atlas\.lighting/
-const developmentAsset = /^3d\/instrument-pack-staging\/meshopt-mixed\/|(?:^|\/)\.gitkeep$|^audio\/[^/]+\/stems\/raw\/|^audio\/beethoven-7th-2nd\/activity\/beethoven-7th-2nd_legacy\.json$/
+const developmentAsset = /^3d\/instrument-pack-staging\/meshopt-(?:mixed|final-v1)\/|(?:^|\/)\.gitkeep$|^audio\/[^/]+\/stems\/raw\/|^audio\/beethoven-7th-2nd\/activity\/beethoven-7th-2nd_legacy\.json$/
 const previousLocalModels = process.env.VITE_LOCAL_MODELS
 process.env.VITE_LOCAL_MODELS = 'false'
 const sourceName = id => relative(process.cwd(), id.replace(/^\0/, '').split('?')[0]).replaceAll('\\', '/')

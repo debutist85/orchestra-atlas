@@ -27,7 +27,10 @@ const fixturePlugin = {
   configurePreviewServer(server) { installFixtures(server) },
 }
 const protectedVariant = process.env.ATLAS_ASSET_DELIVERY
-const modelFixture = protectedVariant
+const textureConsolidation = process.env.ATLAS_TEXTURE_CONSOLIDATION
+const modelFixture = textureConsolidation
+  ? await (await import('../3d-toolchain/texture-consolidation-fixture.mjs')).makeTextureConsolidationFixture(textureConsolidation)
+  : protectedVariant
   ? await (await import('../protected-assets/fixture.mjs')).makeFixture(protectedVariant, 'http://127.0.0.1:' + port)
   : process.env.ATLAS_MESHOPT_COLLECTION === '1'
   ? (await import('../3d-toolchain/meshopt-collection-fixture.mjs')).collectionFixture

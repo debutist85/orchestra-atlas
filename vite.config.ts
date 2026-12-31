@@ -45,8 +45,11 @@ export default defineConfig(({ mode, command }) => {
     : ''
   const localModels = publicEnv.VITE_LOCAL_MODELS === 'true' ||
     (command === 'serve' && publicEnv.VITE_LOCAL_MODELS !== 'false')
-  const localStage = '3d/instrument-pack-staging/meshopt-mixed'
-  const localMapFile = join('public', localStage, 'routes.json')
+  const mixedStage = '3d/instrument-pack-staging/meshopt-mixed'
+  const finalStage = '3d/instrument-pack-staging/meshopt-final-v1'
+  const finalMapFile = join('public', finalStage, 'routes.json')
+  const useFinalStage = publicEnv.VITE_LOCAL_MODEL_SET !== 'mixed' && existsSync(finalMapFile)
+  const localMapFile = useFinalStage ? finalMapFile : join('public', mixedStage, 'routes.json')
   const localMap = localModels && existsSync(localMapFile) ? JSON.parse(readFileSync(localMapFile, 'utf8')) : null
   const hornPath = '3d/horn/horn-c3cf15470a1ce6c6.meshopt.glb'
   return {
@@ -95,7 +98,9 @@ export default defineConfig(({ mode, command }) => {
             rmSync(join(file.parentPath, file.name))
           }
         }
-        if (!localModels) rmSync(join(dir, localStage), { recursive: true, force: true })
+        if (!localModels) for (const stage of [mixedStage, finalStage]) {
+          rmSync(join(dir, stage), { recursive: true, force: true })
+        }
         const audio = resolve(dir, 'audio')
         for (const entry of existsSync(audio) ? readdirSync(audio, { withFileTypes: true }) : []) {
           if (entry.isDirectory()) rmSync(join(audio, entry.name, 'stems/raw'), { recursive: true, force: true })
