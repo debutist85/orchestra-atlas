@@ -52,12 +52,13 @@ const FOCUS_DISTANCE_FRACTION = 0.22
 // without stacked timelines or inconsistent state.
 export function createPartFocus({ stage, framing, markers, rig, spotlight, orbitWhileFocused, compositionFor, toRuntimeCamera, toCanonicalCamera, referenceFrame, orientation, placeDescription, captureOverviewReturn, onOverviewReturn, onFocusStart, onPresentation }: Options) {
   const { camera, controls } = stage
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
   const worldPosition = new THREE.Vector3()
   // resize/re-frame read this to know whether the general framing owns the
   // camera right now or a focused part does.
   let focusedPartId: string | null = null
   let focusTimeline: gsap.core.Timeline | undefined
+  let cameraStart = 0
   let overviewSnapshot: { pose: OverviewPose; destination: () => OverviewPose } | undefined
   // Retain the last anchor during the return tween so the light follows it
   // all the way out, independent of marker occlusion and React mounting.
@@ -137,9 +138,11 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
     instant: boolean,
     duration: number = instrumentExplorerConfig.focus.duration,
     onComplete?: () => void,
+    delay = 0,
   ) => {
     focusTimeline?.kill()
     focusTimeline = undefined
+    cameraStart = 0
     const landCamera = () => {
       const damping = controls.enableDamping
       controls.enableDamping = false
@@ -152,7 +155,7 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
       controls.enableDamping = damping
       camera.updateMatrixWorld()
     }
-    if (instant || reducedMotion) {
+    if (instant || reducedMotion.matches) {
       landCamera()
       spotlightState.opacity = focusedPartId ? 1 : 0
       writeSpotlight()
@@ -163,8 +166,11 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
     }
     const startShift = { ...framing.viewShift }
     const travel = { progress: 0 }
+    // Place all tracks at the same offset so a delayed entry owns the
+    // camera without advancing projection or the anatomical reveal.
     const timeline = gsap.timeline({
       onUpdate: () => {
+        if (timeline.time() < delay) return
         framing.viewShift.x = THREE.MathUtils.lerp(startShift.x, shift.x, travel.progress)
         framing.viewShift.y = THREE.MathUtils.lerp(startShift.y, shift.y, travel.progress)
         framing.applyViewShift()
@@ -178,14 +184,17 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
         onComplete?.()
       },
     })
-    timeline.to(camera.position, { x: position.x, y: position.y, z: position.z, duration, ease: 'power2.inOut' }, 0)
-    timeline.to(controls.target, { x: target.x, y: target.y, z: target.z, duration, ease: 'power2.inOut' }, 0)
-    timeline.to(spotlightState, { opacity: focusedPartId ? 1 : 0, duration, ease: 'power2.inOut' }, 0)
-    timeline.to(travel, { progress: 1, duration, ease: 'power2.inOut' }, 0)
+    timeline.to(camera.position, { x: position.x, y: position.y, z: position.z, duration, ease: 'power2.inOut' }, delay)
+    timeline.to(controls.target, { x: target.x, y: target.y, z: target.z, duration, ease: 'power2.inOut' }, delay)
+    timeline.to(spotlightState, { opacity: focusedPartId ? 1 : 0, duration, ease: 'power2.inOut' }, delay)
+    timeline.to(travel, { progress: 1, duration, ease: 'power2.inOut' }, delay)
     focusTimeline = timeline
+    cameraStart = delay
   }
 
-  const apply = (partId: string | null, instant: boolean) => {
+  const entryDelayRemaining = () => focusTimeline ? Math.max(0, cameraStart - focusTimeline.time()) : 0
+
+  const apply = (partId: string | null, instant: boolean, delay = 0) => {
     if (partId === null) {
       if (!overviewSnapshot) return
       focusedPartId = null
@@ -209,7 +218,7 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
         else framing.flushPendingReframe()
       }
       const { position, target, shift } = overviewSnapshot.destination()
-      tweenCamera(position, target, shift, instant, undefined, landed)
+      tweenCamera(position, target, shift, instant || entryDelayRemaining() > 0, undefined, landed)
       return
     }
     const anchor = markers.find(partId)
@@ -233,7 +242,7 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
     onFocusStart(partId)
     spotlightPartId = partId
     const current = resolve(anchor)
-    tweenCamera(current.position, current.target, shift, instant, current.duration)
+    tweenCamera(current.position, current.target, shift, instant, current.duration, undefined, delay)
   }
 
   const cameraMatches = (position: THREE.Vector3, target: THREE.Vector3) =>
@@ -256,20 +265,21 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
         const samePosition = (next.position?.[0] ?? 0) === (previous.position?.[0] ?? 0)
           && (next.position?.[1] ?? 0) === (previous.position?.[1] ?? 0)
         const cameraAtDestination = cameraMatches(active.position, active.target)
-        if (sameCamera && samePosition && (cameraAtDestination || focusTimeline?.isActive())) {
+        if (sameCamera && samePosition && (cameraAtDestination || focusTimeline?.isActive() || entryDelayRemaining() > 0)) {
           active.composition = next
           placeDescription(next.description)
           return
         }
       }
       // Keep the entry fade in flight if the viewport rotates during entry.
-      const moving = focusTimeline?.isActive() ?? false
+      const remaining = entryDelayRemaining()
+      const moving = remaining > 0 || (focusTimeline?.isActive() ?? false)
       const current = resolve(active.marker)
-      tweenCamera(current.position, current.target, shift, !moving, current.duration)
+      tweenCamera(current.position, current.target, shift, !moving, current.duration, undefined, remaining)
     } else {
       active.frame = referenceFrame()
       resolveOffset(active)
-      if (!focusTimeline?.isActive()) Object.assign(framing.viewShift, shift)
+      if (!focusTimeline?.isActive() && entryDelayRemaining() === 0) Object.assign(framing.viewShift, shift)
       placeDescription(active.composition.description)
     }
   }
@@ -297,8 +307,11 @@ export function createPartFocus({ stage, framing, markers, rig, spotlight, orbit
     reframe,
     geometry,
     focusedPartId: () => focusedPartId,
-    ownsCamera: () => focusedPartId !== null || (focusTimeline?.isActive() ?? false),
+    ownsCamera: () => overviewSnapshot !== undefined,
     writeSpotlight,
+    cancelPendingEntry() {
+      if (entryDelayRemaining() > 0) apply(null, true)
+    },
     dispose() {
       focusTimeline?.kill()
       overviewSnapshot = undefined

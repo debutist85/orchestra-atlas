@@ -6,6 +6,7 @@ export const ExplorePresentation = createContext<{
   inspector: RefObject<InspectorHandle | null>
   exclusion: CssPixelRect | null
   informationOpen: boolean
+  dismissDescription: () => boolean
   onFocusProgress: (progress: number) => void
   onSelection: (id: string | null) => void
   playbackHeight?: number

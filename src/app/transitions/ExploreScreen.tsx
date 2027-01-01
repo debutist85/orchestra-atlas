@@ -25,6 +25,8 @@ export default function ExploreScreen({ experience, animated = false, onModelRea
   const localInspector = useRef<InspectorHandle>(null)
   const presentation = useContext(ExplorePresentation)
   const inspector = presentation?.inspector ?? localInspector
+  const dismissDescription = presentation?.dismissDescription
+  const onEmptyCanvas = useCallback(() => { if (!dismissDescription?.()) close() }, [close, dismissDescription])
   const onSelection = presentation?.onSelection
   const onFocusProgress = presentation?.onFocusProgress
   const section = useRef<HTMLElement>(null)
@@ -80,7 +82,7 @@ export default function ExploreScreen({ experience, animated = false, onModelRea
   }}>
     <InstrumentInspector ref={inspector} instrumentId={experience.instrumentId} layout={{ contextualMap, informationOpen: presentation?.informationOpen, interactionExclusion: presentation?.exclusion, playbackHeight: presentation?.playbackHeight, compositionPreview: presentation?.compositionPreview, readHotspotDraft: presentation?.readHotspotDraft }} presented={settled} exiting={animated && exiting}
       externalPresentation={!!presentation} onSelection={selectPart} onFocusProgress={focusChrome} onViewSettled={presentation?.onViewSettled} onOverviewSettled={presentation?.onOverviewSettled}
-      onEmptyCanvasClick={close} onFirstFrame={onModelReady} onStatus={next => {
+      onEmptyCanvasClick={onEmptyCanvas} onFirstFrame={onModelReady} onStatus={next => {
         setStatus(next)
         if (next.phase === 'error' || next.phase === 'unavailable') onModelFailure?.()
       }} onMediaIntent={mediaIntent} />

@@ -98,3 +98,8 @@
 .map-composition-content button:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
 
 .map-composition-content[data-level="family"] h1 { text-transform: uppercase; }
+
+[data-description-original] { opacity: var(--caption-description-original, 1); }
+[data-caption-pin][data-description-original] {
+  opacity: calc(var(--caption-pin-opacity) * var(--caption-description-original, 1));
+}

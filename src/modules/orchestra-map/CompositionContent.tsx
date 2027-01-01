@@ -8,7 +8,7 @@ import type { MapExploration, MapMountOptions } from './contracts'
 import { InstrumentCaption, type InstrumentCaptionView } from '../../components/instrument-caption/InstrumentCaption'
 import { anchorPoint } from './art-direction/typography'
 import { contentSizes, contentStyle, fitContentTitle } from './composition/content-sizing'
-import { instrumentCatalog } from './catalog'
+import { familyCaptionColors, instrumentCatalog } from './catalog'
 import { orchestraSceneConfig } from './config'
 import { back, familyName, familySections, sameNavigation } from './navigation/navigation'
 import { navigationPath } from './navigation/navigation-path'
@@ -43,6 +43,7 @@ function captionView(selection: Selection, frame: MapFrame, ensemble: EnsembleCo
     '--content-title-leading': contentStyle.titleLineHeight,
     '--content-title-tracking': `${contentStyle.titleLetterSpacingEm}em`,
     '--content-parent-leading': contentStyle.breadcrumbLineHeight,
+    '--description-book-color': instrument?.color ?? familyCaptionColors.get(selection.familyId) ?? color,
     '--content-parent-tracking': `${contentStyle.breadcrumbLetterSpacingEm}em`,
   } as CSSProperties
   const membership = () => selection.level === 'family' ? ensemble.getFamilyMembership(selection.familyId)
@@ -82,6 +83,16 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
       if (destination && opacity > 0) {
         const element = host.cloneNode(true) as HTMLDivElement
         element.className = 'production-map-caption-departing'
+        element.querySelectorAll('.caption-description-content, .caption-description-outline').forEach(child => child.remove())
+        const heading = element.querySelector('h1')
+        heading?.removeAttribute('id')
+        const caption = element.querySelector<HTMLElement>('[data-description-presented]')
+        if (caption) {
+          delete caption.dataset.descriptionPresented
+          caption.style.removeProperty('--caption-description-original')
+          caption.querySelector<HTMLElement>('[data-caption-book]')?.style.removeProperty('transform')
+          heading?.style.removeProperty('translate')
+        }
         element.inert = true
         element.setAttribute('aria-hidden', 'true')
         host.after(element)

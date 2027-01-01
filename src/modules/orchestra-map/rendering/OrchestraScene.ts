@@ -1928,6 +1928,10 @@ export class OrchestraScene {
     }
   }
 
+  #emptyMapAction?: () => boolean
+
+  setEmptyMapAction(action?: () => boolean) { this.#emptyMapAction = action }
+
   #handleClick = (event: MouseEvent) => {
     if (!this.#active || this.#navigationBlocked || this.#pointerDragged || this.#pointerOrigin.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > tapDistance) return
     if (!acceptCanvasNavigation({
@@ -1940,6 +1944,7 @@ export class OrchestraScene {
     if (this.#mapOnly) {
       this.#pointerStartedOnCanvas = false
       const hit = this.mapNavigationAt(event.clientX, event.clientY)
+      if (hit && !hit.winner && this.#emptyMapAction?.()) return
       if (hit?.destination) this.#onNavigate?.(hit.destination)
       return
     }

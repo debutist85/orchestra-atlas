@@ -467,6 +467,28 @@ try {
     assert.equal(right.bounds.width, center.bounds.width)
     assert.equal(down.bounds.height, center.bounds.height)
   }
+  const { placeDescriptionCircle, descriptionNudge } = await server.ssrLoadModule('/src/components/instrument-caption/description-geometry.ts')
+  const wide = placeDescriptionCircle({ left: 20, top: 20, width: 900, height: 600 }, { x: 400, y: 300 },
+    { width: 220, height: 120 }, { width: 190, height: 58 }, 55, [])
+  assert.deepEqual(wide.center, { x: 400, y: 300 })
+  assert.ok(Math.abs(wide.book.x - wide.center.x - wide.radius) < 1e-8)
+  assert.equal(wide.book.y, wide.center.y)
+  assert.deepEqual(wide.title, { x: wide.center.x, y: wide.center.y - wide.radius })
+  const narrow = placeDescriptionCircle({ left: 16, top: 85, width: 288, height: 430 }, { x: 290, y: 200 },
+    { width: 185, height: 155 }, { width: 240, height: 52 }, 55, [])
+  assert.ok(narrow.center.x + 185 / 2 <= 304)
+  assert.ok(narrow.title.x + 120 <= 304 && narrow.title.y - 26 >= 85)
+  assert.ok(narrow.book.x + 27.5 <= 304 && narrow.book.y - 27.5 >= 85)
+  assert.ok(Math.abs(Math.hypot(narrow.book.x - narrow.center.x, narrow.book.y - narrow.center.y) - narrow.radius) < 1e-8)
+  const lower = placeDescriptionCircle({ left: 0, top: 0, width: 400, height: 220 }, { x: 200, y: 140 },
+    { width: 125, height: 80 }, { width: 300, height: 50 }, 55, [{ left: 0, top: 0, width: 117, height: 70 }])
+  assert.equal(lower.title.y, lower.center.y + lower.radius)
+  const subject = { left: 200, top: 230, width: 160, height: 170 }
+  const nudge = descriptionNudge(wide.center, subject, { width: 900, height: 600 })
+  assert.ok(nudge.x < 0 && Math.abs(Math.hypot(nudge.x, nudge.y) - 48) < 1e-8)
+  assert.deepEqual(descriptionNudge({ x: 800, y: 315 }, subject, { width: 900, height: 600 }), { x: -48, y: 0 })
+  assert.deepEqual(descriptionNudge({ x: 280, y: 315 }, subject, { width: 900, height: 600 }), { x: 48, y: 0 })
+  console.log('Passed circular caption centering, perimeter placement, viewport protection and bounded subject displacement.')
   console.log('Passed six responsive compositions, centered group and union framing, zoom cap, deterministic return, miniatures, ensemble deduplication, and responsive art direction.')
 } finally {
   await server.close()

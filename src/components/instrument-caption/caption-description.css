@@ -1,0 +1,50 @@
+.caption-description-outline,
+.caption-description-content {
+  position: absolute;
+  left: 0;
+  top: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+[data-description-presented] .caption-description-outline,
+[data-description-presented] .caption-description-content { visibility: visible; }
+.caption-description-outline { overflow: visible; z-index: 3; }
+.caption-description-fill { pointer-events: visiblePainted; }
+[data-description-presented] .map-content-heading { position: relative; z-index: 4; }
+.caption-description-content {
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .55rem;
+  text-align: center;
+  color: var(--color-ivory);
+  opacity: 0;
+  translate: -50% -50%;
+}
+.caption-description-content:not([inert]) { pointer-events: auto; }
+.caption-description-content .caption-description-family,
+.caption-description-content .caption-description-copy p { margin: 0; }
+.caption-description-family,
+.caption-description-content .model-credits__toggle { font-size: .73rem; letter-spacing: .105em; text-transform: uppercase; }
+.caption-description-family { flex: none; }
+.caption-description-copy { min-height: 0; overflow: auto; overscroll-behavior: contain; line-height: 1.5; }
+.caption-description-copy:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+.caption-description-content .model-credits__toggle { flex: none; min-height: 44px; white-space: normal; }
+[data-description-presented] [data-caption-book] { position: relative; z-index: 5; }
+.map-composition-content [data-caption-book][aria-expanded='true'] { color: var(--description-book-color, var(--content-color)); }
+.map-composition-content [data-caption-book][aria-expanded='true'] .explore-action-surface {
+  border-color: currentColor;
+}
+.map-composition-content [data-caption-book][aria-expanded='true']:not(:hover, :focus-visible) .explore-action-surface {
+  background: none;
+  box-shadow: 0 0 14px color-mix(in srgb, currentColor 27%, transparent);
+}
+.production-orchestra-map:has(.production-map-content [data-description-presented]) .production-map-caption-slot { z-index: 7; }
+.production-orchestra-map:has(.production-map-content [data-description-presented]) .production-map-ensemble { z-index: 8; }
+.caption-description-copy:not([data-scrollable]) { overflow: clip; }
+
+.map-composition-content [data-caption-book],
+.map-composition-content .map-content-heading { opacity: var(--caption-description-chrome, 1); }
+.map-composition-content[data-description-to-hotspot] [data-description-original] { opacity: 0; }
+.map-composition-content[data-description-to-hotspot]:not([data-description-presented]) { visibility: hidden; }

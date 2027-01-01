@@ -74,7 +74,8 @@ try {
     }
   }
 
-  globalThis.window = { matchMedia: () => ({ matches: true }) }
+  const motionPreference = { matches: true }
+  globalThis.window = { matchMedia: () => motionPreference }
   const viewShift = { x: 0, y: 0 }
   const framing = {
     viewShift,
@@ -100,7 +101,7 @@ try {
   })
   const geometry = () => { focus.writeSpotlight(); return focus.geometry() }
   const widthProjected = () => new THREE.Vector3(.2, 0, 0).project(sceneCamera).x - new THREE.Vector3(-.2, 0, 0).project(sceneCamera).x
-  focus.apply(marker.id, true)
+  focus.apply(marker.id, false, .15)
   const original = geometry()
   const originalWidth = widthProjected()
   const expectedCamera = overview.toRuntimeCamera(camera)
@@ -162,6 +163,14 @@ try {
   assert.deepEqual(sceneCamera.position.toArray(), interactive.position)
   assert.deepEqual(controls.target.toArray(), interactive.target)
   assert.deepEqual(sceneCamera.quaternion.toArray(), interactive.quaternion)
+  assert.deepEqual(viewShift, interactive.shift)
+  motionPreference.matches = false
+  focus.apply(marker.id, false, .15)
+  assert.equal(focus.focusedPartId(), marker.id, 'selection is acknowledged before camera movement')
+  assert.deepEqual(sceneCamera.position.toArray(), interactive.position)
+  focus.cancelPendingEntry()
+  assert.equal(focus.ownsCamera(), false)
+  assert.deepEqual(sceneCamera.position.toArray(), interactive.position)
   assert.deepEqual(viewShift, interactive.shift)
   focus.dispose()
   console.log(`Verified ${migrated} migrated hotspots, precedence, independent positions, resize and restoration. Maximum matrix round-trip error ${roundTripError}.`)

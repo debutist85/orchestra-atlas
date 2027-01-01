@@ -6,9 +6,9 @@ import { inspectorCompositionFor, type InspectorProfile } from '../modules/instr
 import type { CaptionPhase } from '../components/instrument-caption/caption-motion'
 import type { CaptionCalibrationFrame } from './layout/useCaptionPlacement'
 import type { InspectorLayout } from '../modules/instrument-inspector'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type Ref, type RefObject } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type Ref, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import ProductionMap, { createEnsembleController, createMapActivitySource, type MapCaptionSlot, type MapExploration, type ProductionMapHandle } from '../modules/orchestra-map'
+import ProductionMap, { createEnsembleController, createMapActivitySource, mapSelection, type MapLayout, type MapCaptionSlot, type MapExploration, type ProductionMapHandle } from '../modules/orchestra-map'
 import { currentExcerpt, hasRecordedStem, listeningEngine } from '../modules/audio-engine'
 import { PlaybackControls } from '../components/playback-controls/PlaybackControls'
 import { RecordingCaption } from '../components/playback-controls/RecordingCaption'
@@ -16,15 +16,16 @@ import { FullOrchestraLock } from '../components/playback-controls/FullOrchestra
 import { connectListeningEngine } from './listening-policy/listening-policy'
 import { connectProductionRoute } from './routing/navigation-route'
 import { InstrumentCaption } from '../components/instrument-caption/InstrumentCaption'
-import { InformationOverlay } from '../components/information-overlay/InformationOverlay'
 import { canExplore, instrumentExperience } from '../modules/instrument-inspector/content/explorable-instruments'
 import type { InspectorHandle } from '../modules/instrument-inspector'
 import { ModelCredits } from '../modules/instrument-inspector/rendering/ModelCredits'
 import { useExperienceStore } from './routing/experience-store'
 import { useCaptionPlacement } from './layout/useCaptionPlacement'
+import { instrumentCatalog, sameNavigation } from '../domain/orchestra'
 import { ExplorePresentation } from './transitions/explore-presentation'
 import './layout/production-transport.css'
 
+import type { DescriptionSubject } from '../components/instrument-caption/useCaptionDescription'
 import type { OrchestraInstrument } from '../domain/orchestra'
 import type { MapCalibrationControls } from '../modules/orchestra-map/contracts'
 
@@ -92,6 +93,14 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   onCalibrationFrame?: (frame: CaptionCalibrationFrame) => void
 } = {}) {
   const shell = useRef<HTMLDivElement>(null)
+  const descriptionId = useId()
+  const [descriptionPresented, setDescriptionPresented] = useState(false)
+  const descriptionPresentedRef = useRef(false)
+  const onDescriptionPresented = useCallback((active: boolean) => {
+    descriptionPresentedRef.current = active
+    setDescriptionPresented(active)
+  }, [])
+  const mapLayout = useRef<MapLayout>(null)
   const [focusActive, setFocusActive] = useState(false)
   const focusActiveRef = useRef(false)
   const onFocusProgress = useCallback((progress: number) => {
@@ -139,18 +148,24 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   const captionReady = useExperienceStore(state => state.exploreCaptionReady)
   const [captionSlot, setCaptionSlot] = useState<MapCaptionSlot>()
   const caption = useRef<HTMLElement>(null)
-  const informationButton = useRef<HTMLButtonElement>(null)
   const inspector = useRef<InspectorHandle>(null)
   const [informationKey, setInformationKey] = useState<string>()
-  const [anatomyPart, setAnatomyPart] = useState<{ title: string; description: string }>()
+  const informationRequested = useRef(false)
+  const [mapCalibrating, setMapCalibrating] = useState(false)
+  const navigation = useSyncExternalStore(mapSelection.subscribe, mapSelection.getSnapshot)
+  const [partSelected, setPartSelected] = useState(false)
+  const [descriptionToHotspot, setDescriptionToHotspot] = useState(false)
   const [selectedPart, setSelectedPart] = useState<string | null>(null)
   const [editorRevision, setEditorRevision] = useState(0)
   const onSelection = useCallback((part: string | null) => {
     if (import.meta.env.DEV && editor) setSelectedPart(part)
-    setAnatomyPart(part ? inspector.current?.getPartInformation() : undefined)
+    setPartSelected(part !== null)
+    setDescriptionToHotspot(Boolean(part && (informationRequested.current || descriptionPresentedRef.current)))
+    if (part) setInformationKey(undefined)
   }, [editor])
   const experience = captionSlot && instrumentExperience(captionSlot.selection)
-  const ownerKey = experience && `${mode}:${experience.instrumentId}`
+  const ownerKey = navigation.level === 'orchestra' ? undefined
+    : `${mode}:${navigation.familyId}:${navigation.level === 'instrument' ? navigation.instrumentId : ''}`
   const informationOpen = Boolean(ownerKey && informationKey === ownerKey)
   const captionPreview = import.meta.env.DEV && new URLSearchParams(location.search).has('caption-transition')
   const [previewPhase, setPreviewPhase] = useState<CaptionPhase>('map')
@@ -195,12 +210,68 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
     },
   }), [captureMapPosition, gate])
   const closeInformation = useCallback(() => {
+    informationRequested.current = false
     setInformationKey(undefined)
-    informationButton.current?.focus({ preventScroll: true })
-  }, [])
-  // Closing on a route change also prevents reopening when it is revisited.
-  if (informationKey !== undefined && informationKey !== ownerKey) setInformationKey(undefined)
-
+    if (document.getElementById(descriptionId)?.contains(document.activeElement)) {
+      caption.current?.querySelector<HTMLButtonElement>('[data-caption-book]')?.focus({ preventScroll: true })
+    }
+  }, [descriptionId])
+  const dismissDescription = useCallback(() => {
+    if (!informationRequested.current) return false
+    closeInformation()
+    return true
+  }, [closeInformation])
+  const calibrating = Boolean(mapCalibrating || activePreview?.calibrationActive)
+  if (informationKey !== undefined && (informationKey !== ownerKey || calibrating)) setInformationKey(undefined)
+  useLayoutEffect(() => {
+    if (!import.meta.env.DEV || !editor || !shell.current) return
+    const root = shell.current
+    const readCalibration = () => setMapCalibrating(root.hasAttribute('data-calibration-layer'))
+    const observer = new MutationObserver(readCalibration)
+    observer.observe(root, { attributes: true, attributeFilter: ['data-calibration-layer'] })
+    readCalibration()
+    return () => observer.disconnect()
+  }, [editor])
+  useLayoutEffect(() => { informationRequested.current = informationOpen }, [informationOpen])
+  const information = captionSlot && sameNavigation(captionSlot.selection, navigation)
+    && (experience?.description || experience?.modelAttribution || navigation.level === 'family') && !calibrating
+    ? () => {
+      if (dismissDescription()) return
+      informationRequested.current = true
+      setInformationKey(ownerKey)
+    } : undefined
+  const captionSelection = captionSlot?.selection
+  const description = captionSlot && {
+    id: descriptionId, family: experience?.familyName,
+    copy: experience?.description ?? (captionSelection?.level === 'family'
+      ? instrumentCatalog.filter(entry => entry.familyId === captionSelection.familyId).map(entry => entry.name).join(' · ')
+      : undefined),
+    credits: experience?.modelAttribution && <ModelCredits attribution={experience.modelAttribution} />,
+  }
+  const publishLayout = useCallback((layout: MapLayout) => {
+    mapLayout.current = layout
+    onLayout(layout)
+  }, [onLayout])
+  const readDescriptionSubject = useCallback(({ x, y }: { x: number; y: number }): DescriptionSubject => {
+    const root = shell.current
+    if (!root) return { layers: [] }
+    if (mode === 'explore') {
+      const layer = root.querySelector<HTMLElement>('.instrument-explore__model')
+      const geometry = inspector.current?.getGeometry()
+      const box = geometry?.modelBounds
+      return {
+        layers: layer ? [layer] : [],
+        bounds: geometry?.stageOrigin && box ? { ...box, left: box.left + geometry.stageOrigin.left - x,
+          top: box.top + geometry.stageOrigin.top - y } : undefined,
+      }
+    }
+    const bounds = mapLayout.current?.subject
+    const origin = root.getBoundingClientRect()
+    return {
+      layers: [...root.querySelectorAll<HTMLElement>('.production-orchestra-map__canvas, .production-orchestra-artwork')],
+      bounds: bounds && { ...bounds, left: origin.left + bounds.left, top: origin.top + bounds.top },
+    }
+  }, [mode])
 
   useLayoutEffect(() => {
     const element = footer.current!
@@ -248,20 +319,20 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
 
   const style = playbackHeight === undefined ? undefined : { '--atlas-playback-height': `${playbackHeight}px` } as CSSProperties
   return <><div ref={shell} inert={startup.blocked} className="production-experience" data-anatomy-focus={focusActive || undefined} style={style} data-inspector-caption-outline={showInspectorCaptionOutline || undefined}>
-    <ExplorePresentation.Provider value={{ inspector, exclusion, informationOpen, onSelection, onFocusProgress, onViewSettled: notifyViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview, readHotspotDraft }}>
+    <ExplorePresentation.Provider value={{ inspector, exclusion: descriptionPresented || informationOpen ? null : exclusion, informationOpen: informationOpen || descriptionPresented, dismissDescription, onSelection, onFocusProgress, onViewSettled: notifyViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview, readHotspotDraft }}>
       <ProductionMap key={startup.mapAttempt} onStartupStatus={startup.mapStatus} ref={map} ensemble={ensemble} registerCalibration={import.meta.env.DEV ? editor?.registerMap : undefined} connectRoute={connectRoute} exploration={mapExploration}
-        onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight}
+        onCaption={setCaptionSlot} onLayout={publishLayout} activitySource={activitySource} playbackHeight={playbackHeight}
+        onEmptyCanvas={dismissDescription}
         tutti={<FullOrchestraLock />} playbackIntroduction={{ phase, play: playFromConductor }} />
     </ExplorePresentation.Provider>
-    {captionSlot && createPortal(<InstrumentCaption view={captionSlot.view} phase={captionPhase} suspended={focusActive || !!anatomyPart} preview={captionPreview && previewPhase !== 'map'}
-      onBack={useExperienceStore.getState().exitExplore} elementRef={caption} informationRef={informationButton} informationOpen={informationOpen}
-      information={experience && (experience.description || experience.modelAttribution)
-        ? () => setInformationKey(ownerKey) : undefined}
-      performance={experience?.performance ? () => inspector.current?.openPerformance() : undefined} />, captionSlot.host)}
-    {informationOpen && experience && <InformationOverlay title={experience.name} description={experience.description}
-      part={mode === 'explore' ? anatomyPart : undefined}
-      credits={experience.modelAttribution && <ModelCredits attribution={experience.modelAttribution} />}
-      onClose={closeInformation} />}
+    {captionSlot && createPortal(<InstrumentCaption view={captionSlot.view} phase={captionPhase} suspended={(focusActive || partSelected) && !(descriptionToHotspot && descriptionPresented)} preview={captionPreview && previewPhase !== 'map'}
+      onBack={useExperienceStore.getState().exitExplore} elementRef={caption} informationOpen={informationOpen}
+      description={description} descriptionOwner={calibrating ? undefined : ownerKey} closingToHotspot={descriptionToHotspot} information={information}
+      readDescriptionSubject={readDescriptionSubject} onDescriptionPresented={onDescriptionPresented}
+      performance={experience?.performance ? () => {
+        setInformationKey(undefined)
+        inspector.current?.openPerformance()
+      } : undefined} />, captionSlot.host)}
     {import.meta.env.DEV && editor && <editor.Attachment shell={shell} inspector={inspector} caption={caption}
       mode={mode} part={selectedPart} hotspotTransition={focusActive} inspectorPresented={inspectorPresented}
       revision={editorRevision} frame={calibrationFrame} setPreview={setCalibration} />}

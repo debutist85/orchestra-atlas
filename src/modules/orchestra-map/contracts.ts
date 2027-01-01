@@ -17,6 +17,7 @@ export type MapActivitySource = NonNullable<Parameters<OrchestraScene['setActivi
 
 export type MapLayout = {
   selection: NavigationState
+  subject: CssPixelRect
   viewport: CssPixelRect
   safeArea: CssPixelRect
   ensemble: CssPixelRect
@@ -53,6 +54,7 @@ export type MapMountOptions = {
     play: (button: HTMLButtonElement) => void
   }
   registerCalibration?: (controls: MapCalibrationControls | null) => void
+  onEmptyCanvas?: () => boolean
   onCaption?: (slot: MapCaptionSlot | undefined) => void
   connectRoute?: (view: ProductionRouteView) => () => void
   exploration?: MapExploration

@@ -95,6 +95,7 @@ export const instrumentExplorerConfig = {
   // follows the camera for this long.
   focus: {
     duration: 0.85,
+    descriptionEntryDelay: 0.15,
   },
   // Renderer-wide defaults for every instrument (instrument-lighting.ts adds
   // per-instrument overrides). Tune live with ?debug=true.

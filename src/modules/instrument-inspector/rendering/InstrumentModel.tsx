@@ -616,7 +616,10 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     }) : undefined
     const unsubscribeLayout = layoutStore.subscribe((layout, previous) => {
       if (layout.exiting !== previous.exiting) {
-        if (layout.exiting) modelPositionDrag?.cancel()
+        if (layout.exiting) {
+          modelPositionDrag?.cancel()
+          focus.cancelPendingEntry()
+        }
         stage.setPaused(layout.exiting)
         updateIdle()
       }
@@ -741,7 +744,10 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         pauseIdle()
         setOverviewZoom(framing.framedDistance(), true)
         if (import.meta.env.DEV) setHotspotOrbit()
-        focus.apply(state.selectedPartId, false)
+        const layout = layoutStore.getState()
+        const delay = state.selectedPartId !== null && layout.informationOpen
+          ? instrumentExplorerConfig.focus.descriptionEntryDelay : 0
+        focus.apply(state.selectedPartId, false, delay)
       }
       updateIdle()
     })
@@ -759,12 +765,14 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     const disposeGestures = createCanvasGestures(renderer.domElement, {
       onTap: () => false,
       onClick: event => {
+        const layout = layoutStore.getState()
         if (focus.focusedPartId() !== null) {
-          anatomyStore.getState().returnToInstrument()
+          // A repeat tap can land on the canvas after the marker becomes
+          // inert. Keep the selected part while the description collapses.
+          if (!layout.informationOpen) anatomyStore.getState().returnToInstrument()
           return
         }
         if (focus.ownsCamera()) return
-        const layout = layoutStore.getState()
         const anatomy = anatomyStore.getState()
         if (onEmptyCanvasClick && modelReady && model && layout.exploreSettled && !layout.exiting
           && !debug && !layout.compositionPreview?.onOrbitCommit && !layout.compositionPreview?.onModelPositionCommit && !anatomy.performanceOpen

@@ -37,6 +37,10 @@
   opacity: calc(1 - clamp(0, var(--anatomy-focus, 0) * 2.5, 1));
 }
 
+.production-experience .production-map-caption-slot .map-composition-content[data-description-to-hotspot][data-description-presented] {
+  opacity: 1;
+}
+
 .atlas-transport-layout {
   display: grid;
   gap: 0;

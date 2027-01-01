@@ -37,7 +37,7 @@ function syncConductor(element: HTMLDivElement | null, current: OrchestraScene |
 
 export type ProductionMapHandle = { refreshActivity: () => void }
 
-export default function ProductionMap({ connectRoute, exploration, registerCalibration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, playbackIntroduction, embedded, onStartupStatus, ensemble: suppliedEnsemble, ensembleVisible = true, tutti, ref }: MapMountOptions & {
+export default function ProductionMap({ connectRoute, exploration, registerCalibration, activitySource, onLayout, onCaption, safeInsets, playbackHeight, playbackIntroduction, embedded, onStartupStatus, ensemble: suppliedEnsemble, ensembleVisible = true, tutti, onEmptyCanvas, ref }: MapMountOptions & {
   embedded?: boolean
   onStartupStatus?: (status: 'ready' | 'error') => void
   ensemble?: EnsembleController
@@ -97,6 +97,7 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
   }, {
     connectRoute, exploration, registerCalibration, ensemble, setExperience, onCaption,
     onLayout: layout => inputs.current.onLayout?.(layout),
+    onEmptyCanvas,
     onEnsembleVisibility: visible => {
       ensembleRevealed.current = visible
       miniatureIllumination.setVisible(visible && inputs.current.ensembleVisible)
@@ -110,7 +111,7 @@ export default function ProductionMap({ connectRoute, exploration, registerCalib
     },
     ready: () => onStartupStatus?.('ready'),
     failed: () => { setFailed(true); onStartupStatus?.('error') },
-  }), [connectRoute, exploration, registerCalibration, ensemble, onCaption, miniatureIllumination, onStartupStatus])
+  }), [connectRoute, exploration, registerCalibration, ensemble, onCaption, miniatureIllumination, onStartupStatus, onEmptyCanvas])
 
   const style = {
     ...safeInsets && Object.fromEntries(Object.entries(safeInsets)

@@ -32,7 +32,7 @@ export function mountProductionMap({
   host: HTMLDivElement
   placeholders: HTMLDivElement | null
   guides: SVGSVGElement | null
-}, { connectRoute, exploration, registerCalibration, ensemble, onLayout, onCaption, onEnsembleVisibility, setExperience, mounted, failed, ready }: Pick<MapMountOptions, 'connectRoute' | 'exploration' | 'onCaption' | 'registerCalibration'> & {
+}, { connectRoute, exploration, registerCalibration, ensemble, onLayout, onCaption, onEmptyCanvas, onEnsembleVisibility, setExperience, mounted, failed, ready }: Pick<MapMountOptions, 'connectRoute' | 'exploration' | 'onCaption' | 'onEmptyCanvas' | 'registerCalibration'> & {
   ensemble: EnsembleController
   onLayout: (layout: MapLayout) => void
   onEnsembleVisibility: (visible: boolean) => void
@@ -50,6 +50,7 @@ export function mountProductionMap({
     if (cancelled) return
     const scene = new OrchestraScene(host, config, false, undefined, navigateTo,
       undefined, undefined, undefined, undefined, undefined, true)
+    scene.setEmptyMapAction(onEmptyCanvas)
     resources.push(() => scene.dispose())
     mounted(scene)
     resources.push(() => mounted(null))
@@ -103,7 +104,7 @@ export function mountProductionMap({
         x: frame.position[0], y: frame.position[1], z: frame.position[2],
       })
       const attachment = caption && anchorPoint({ x: 0, y: 0, width: 1, height: 1 }, caption.content.elementPoint)
-      onLayout({ selection: frame.navigation, viewport: rect(frame.viewport), safeArea: rect(frame.safe),
+      onLayout({ selection: frame.navigation, subject: rect(frame.bounds), viewport: rect(frame.viewport), safeArea: rect(frame.safe),
         ensemble: rect(frame.ensemble), playback: rect(frame.playback),
         captionAnchor: caption && attachment && { x: caption.x, y: caption.y, alignX: attachment.x, alignY: attachment.y } })
     }
