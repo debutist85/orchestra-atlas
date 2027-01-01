@@ -111,19 +111,18 @@ export const instrumentExplorerConfig = {
     minPolarAngleDeg: 20,
     maxPolarAngleDeg: 160,
   },
-  // The rotation affordance (scene/idle-orbit.ts): a gentle sway of the
-  // camera along a shallow upward arc once Explore has settled,
-  // and a "Drag to rotate" hint, until the visitor first rotates it.
+  // OrbitControls dollies a perspective camera around the overview target.
+  overviewZoom: { minMagnification: 0.65, maxMagnification: 2 },
+  // A slow elliptical camera orbit driven by the inspection stage.
   idleOrbit: {
-    amplitudeDeg: 4,
-    verticalAmplitudeDeg: 2.5,
-    periodSeconds: 8,
+    enabled: true,
+    amplitudeDeg: 8,
+    verticalAmplitudeDeg: 4,
+    periodSeconds: 14,
     // Eases the sway in from rest, so it never starts with a jolt.
     rampSeconds: 1.5,
-    // After the entrance has settled, before the sway begins (the rotate
-    // hint shows at once).
     startDelayMs: 600,
-    // Turn (radians, azimuth or polar) that counts as having rotated it.
-    discoveredRadians: 0.02,
+    resumeDelayMs: 4000,
+    framesPerSecond: 30,
   },
 } as const

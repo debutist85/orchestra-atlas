@@ -5,75 +5,92 @@ import type { InstrumentStage } from './instrument-stage'
 
 type IdleOrbitSettings = typeof instrumentExplorerConfig.idleOrbit
 
-// Discovery is the visitor's, not an instrument's: once they have turned
-// any instrument they know every one can be turned, so the affordance (sway
-// and hint) retires on all of them for the rest of the session.
-let discovered = false
-export const rotationDiscovered = () => discovered
-export const markRotationDiscovered = () => { discovered = true }
-
 function rampWeight(elapsed: number, settings: IdleOrbitSettings) {
   const ramp = settings.rampSeconds > 0 ? Math.min(1, Math.max(0, elapsed / settings.rampSeconds)) : 1
   return ramp * ramp * (3 - 2 * ramp)
 }
 
-// Sweep the upper half of an ellipse in angular space, then retrace it.
-// Oscillating the arc angle slows both axes to a stop at either end, avoiding
-// the sharp vertical reversal that an absolute-value sine would introduce.
-function arcAngle(elapsed: number, settings: IdleOrbitSettings) {
-  return Math.PI / 2 * Math.sin(elapsed / Math.max(0.001, settings.periodSeconds) * Math.PI * 2)
+function phase(elapsed: number, settings: IdleOrbitSettings) {
+  return elapsed / settings.periodSeconds * Math.PI * 2
 }
 
-export function idleOrbitOffset(elapsed: number, settings: IdleOrbitSettings) {
-  return rampWeight(elapsed, settings) * THREE.MathUtils.degToRad(settings.amplitudeDeg) * Math.sin(arcAngle(elapsed, settings))
-}
-
-export function idleOrbitPolarOffset(elapsed: number, settings: IdleOrbitSettings) {
-  // Smaller polar angles lift the camera; the arc stays above its base pose.
-  return -rampWeight(elapsed, settings) * THREE.MathUtils.degToRad(settings.verticalAmplitudeDeg) * Math.cos(arcAngle(elapsed, settings))
-}
-
-// Sways the camera (OrbitControls orbits the camera, not the model) around
-// its target along an upward arc, keeping its distance, through
-// the stage's own render loop: hotspots, labels and parallax follow as they
-// do for a drag. Stopping holds the current pose, so a drag takes over from
-// exactly what is on screen.
-export function createIdleOrbit(stage: InstrumentStage, settings: IdleOrbitSettings = instrumentExplorerConfig.idleOrbit) {
+// Sways the camera around the orbit target at a fixed distance. The stage
+// redraws the model and projects the markers from the sampled camera pose.
+// Stopping holds the pose so a drag takes over from what is on screen.
+export function createIdleOrbit(stage: Pick<InstrumentStage, 'camera' | 'controls' | 'setFrameMotion'>, settings: IdleOrbitSettings = instrumentExplorerConfig.idleOrbit) {
   const { camera, controls } = stage
   const spherical = new THREE.Spherical()
   const offset = new THREE.Vector3()
-  let frame = 0
-  let base = 0
+  const lastPosition = new THREE.Vector3()
+  const lastTarget = new THREE.Vector3()
+  let active = false
+  let hasBase = false
+  let baseYaw = 0
   let basePolar = 0
-  let startedAt = 0
+  let radius = 0
+  let polarAmplitude = 0
+  let phaseSeconds = 0
+  let phaseAtStart = 0
+  let yaw = 0
+  let polar = 0
+  let yawAtStart = 0
+  let polarAtStart = 0
+  let startedAt: number | undefined
+  let nextSample = 0
+  const interval = 1000 / settings.framesPerSecond
+  const yawAmplitude = THREE.MathUtils.degToRad(settings.amplitudeDeg)
 
   const tick = (now: number) => {
-    offset.copy(camera.position).sub(controls.target)
-    spherical.setFromVector3(offset)
+    startedAt ??= now
+    if (now < nextSample) return false
     const elapsed = (now - startedAt) / 1000
-    spherical.theta = base + idleOrbitOffset(elapsed, settings)
-    spherical.phi = THREE.MathUtils.clamp(basePolar + idleOrbitPolarOffset(elapsed, settings), controls.minPolarAngle, controls.maxPolarAngle)
-    spherical.makeSafe()
+    nextSample = startedAt + (Math.floor((now - startedAt + 1e-6) / interval) + 1) * interval
+    phaseSeconds = (phaseAtStart + elapsed) % settings.periodSeconds
+    const angle = phase(phaseSeconds, settings)
+    const weight = rampWeight(elapsed, settings)
+    // On a passive resume, blend out of the held offset into the same
+    // ellipse. Repeated hover or panel pauses cannot move its center.
+    yaw = THREE.MathUtils.lerp(yawAtStart, yawAmplitude * Math.sin(angle), weight)
+    polar = THREE.MathUtils.lerp(polarAtStart, -polarAmplitude * Math.cos(angle), weight)
+    spherical.set(radius, basePolar + polar, baseYaw + yaw).makeSafe()
     offset.setFromSpherical(spherical)
     camera.position.copy(controls.target).add(offset)
-    camera.lookAt(controls.target)
-    stage.requestRender()
-    frame = requestAnimationFrame(tick)
+    lastPosition.copy(camera.position)
+    return true
   }
 
   return {
-    running: () => frame !== 0,
+    running: () => active,
     start() {
-      if (frame) return
-      offset.copy(camera.position).sub(controls.target)
-      base = spherical.setFromVector3(offset).theta
-      basePolar = spherical.phi
-      startedAt = performance.now()
-      frame = requestAnimationFrame(tick)
+      if (active || !settings.enabled) return
+      const tolerance = 1e-12 * radius * radius
+      if (!hasBase || camera.position.distanceToSquared(lastPosition) > tolerance
+        || controls.target.distanceToSquared(lastTarget) > tolerance) {
+        spherical.setFromVector3(offset.copy(camera.position).sub(controls.target))
+        baseYaw = spherical.theta
+        basePolar = spherical.phi
+        radius = spherical.radius
+        lastTarget.copy(controls.target)
+        // Keep the ellipse centered by reducing vertical travel uniformly
+        // near either OrbitControls polar limit.
+        polarAmplitude = Math.max(0, Math.min(THREE.MathUtils.degToRad(settings.verticalAmplitudeDeg),
+          basePolar - controls.minPolarAngle, controls.maxPolarAngle - basePolar))
+        yaw = polar = phaseSeconds = 0
+        hasBase = true
+      }
+      phaseAtStart = phaseSeconds
+      yawAtStart = yaw
+      polarAtStart = polar
+      startedAt = undefined
+      nextSample = 0
+      active = true
+      stage.setFrameMotion(tick)
     },
-    stop() {
-      cancelAnimationFrame(frame)
-      frame = 0
+    stop(resetBase = false) {
+      if (resetBase) hasBase = false
+      if (!active) return
+      active = false
+      stage.setFrameMotion()
     },
   }
 }

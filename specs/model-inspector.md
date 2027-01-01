@@ -156,6 +156,9 @@ changes wake the loop. Damping continues until the camera settles; inactive
 views do not require a permanent render loop.
 
 - `requestRender()` schedules a draw after direct scene/camera mutations.
+- `setFrameMotion(update?)` registers one optional camera-motion callback in the
+  stage scheduler. The callback receives the frame timestamp and returns true
+  when it changes the camera. Clear the callback to resume on-demand scheduling.
 - `onRender(callback)` runs after a rendered frame.
 - `onSettle(callback)` runs after the camera/render work settles. New work can
   wake the loop again; this is not a one-time lifetime event.

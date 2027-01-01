@@ -235,7 +235,7 @@ function createEditor(): ExperienceCalibration {
     return <>
       {mode === 'explore' && instrumentId && <InspectorCalibration key={instrumentId}
         instrumentId={instrumentId} captionElement={caption} frame={frame} setPreview={setPreview}
-        active={overviewActive} clean={preview} guides={guides} registerCommand={registerCommand}
+        active={overviewActive} calibrationActive={active} clean={preview} guides={guides} registerCommand={registerCommand}
         exportStatus={exportStatus} getWorkspace={getWorkspace} saveOverview={saveOverview} />}
       {active && exportStatus && (preview || (context === 'map' && (!map || !mapReady)) ||
         (context === 'inspector' && !overviewActive) || (context === 'hotspot' && !hotspot)) &&

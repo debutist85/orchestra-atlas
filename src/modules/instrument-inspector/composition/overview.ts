@@ -3,6 +3,7 @@ import { Euler, Matrix4, Quaternion, Vector3, MathUtils, type Object3D } from 't
 import type { CameraPreset } from '../content/anatomy-camera'
 import type { InspectorLayout, InspectorOverview } from '../inspector-contract'
 import type { InstrumentStage } from '../scene/instrument-stage'
+import { modelRadius } from '../scene/model-extent'
 import { fitOverview, framingFill, overviewVertices, resolveModelPosition } from './overview-fit'
 import { rotateCameraPose } from './hotspot-placement'
 import { inspectorModelFrame } from './frame'
@@ -26,6 +27,7 @@ export function createInspectorOverview(stage: InstrumentStage, model: Object3D,
   const points = overviewVertices(model, new Matrix4().makeRotationFromQuaternion(inverse))
   const preparationMs = import.meta.env.DEV ? performance.now() - started : 0
   observe?.('overview:end')
+  const orbitRadius = modelRadius(points)
   let cameraPoints = points
   let posedPoints: typeof points | undefined
   const delta = new Quaternion()
@@ -49,6 +51,7 @@ export function createInspectorOverview(stage: InstrumentStage, model: Object3D,
   const profileFor = (layout: InspectorLayout): InspectorProfile => (import.meta.env.DEV ? layout.compositionPreview?.profile : undefined) ?? stage.orientation()
   return {
     profileFor,
+    orbitRadius,
     resolve(layout: InspectorLayout, playback: number, safe: InspectorLayout['safeArea'], preserveModelRotation = false) {
       const { width, height } = stage.size()
       if (!width || !height) return

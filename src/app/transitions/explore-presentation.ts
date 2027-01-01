@@ -5,6 +5,7 @@ import type { InspectorHandle, InspectorLayout } from '../../modules/instrument-
 export const ExplorePresentation = createContext<{
   inspector: RefObject<InspectorHandle | null>
   exclusion: CssPixelRect | null
+  informationOpen: boolean
   onFocusProgress: (progress: number) => void
   onSelection: (id: string | null) => void
   playbackHeight?: number

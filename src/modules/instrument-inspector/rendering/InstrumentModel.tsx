@@ -5,7 +5,7 @@ import { inspectorFrame, inspectorModelFrame } from '../composition/frame'
 import { useAnatomyStore, useInspectorSession } from '../inspector-session'
 import { createObjectBounds } from '../../../lib/spatial-layout'
 import { createOrbitEnvelope } from '../../../lib/spatial-layout/orbit-envelope'
-import { useEffect, useLayoutEffect, useId, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 
 import { anatomyCameraPreset, type CameraPreset } from '../content/anatomy-camera'
@@ -26,8 +26,8 @@ import { resolveModelPosition } from '../composition/overview-fit'
 import { bindModelPositionDrag } from '../scene/model-position-drag'
 import type { InspectorGeometry } from '../inspector-contract'
 import { createModelFraming } from '../scene/model-framing'
-import { createIdleOrbit, markRotationDiscovered, rotationDiscovered } from '../scene/idle-orbit'
-import { ROTATE_RING_DEPTH, ROTATE_RING_PATHS, ROTATE_RING_VIEWBOX } from '../scene/rotate-ring'
+import { createIdleOrbit } from '../scene/idle-orbit'
+import { overviewZoomDistances } from '../scene/overview-zoom'
 import { createPartFocus } from '../scene/part-focus'
 import { descriptionZoomed } from '../typography/instrument-description'
 import type { CameraRig } from '../typography/label-travel'
@@ -52,41 +52,8 @@ type AnchorItem = { id: string; label: string; hotspot: boolean }
 // The explorer's 3D viewer for any instrument with a model. The scene
 // itself lives in scene/ (stage, framing, markers, focus, gestures); this
 // component connects it to the stores and owns the DOM overlays on top.
-// A press counts as a drag (hiding the rotate hint) once it has turned the
-// camera this far; less is a click that merely paused the sway.
+// Keep taps distinct from drags when gating the marker layer.
 const DRAG_START_RADIANS = 0.002
-
-// How long the rotate hint stays hidden after a resize when the explorer
-// text does not report settling (nothing moved).
-const ROTATE_RING_RELAYOUT_MS = 700
-
-// The rotate hint's ring (placeRotateHint): as wide as the instrument's
-// on-screen bounding box, at most maxWidth px and at least minWidth (so a
-// very slim instrument still gets a visible ring), gap px under the
-// instrument. Where the space below is short it rises over the instrument's
-// base, like a turntable. Drawn at its viewBox's aspect, so it scales
-// without distortion.
-const ROTATE_RING = { minWidth: 64, maxWidth: 420, gap: 10, aspect: ROTATE_RING_VIEWBOX.height / ROTATE_RING_VIEWBOX.width }
-// Explorer text the ring keeps above where it overlaps it horizontally (the
-// portrait description sits right under the model, the Watch node above it).
-const ROTATE_RING_AVOID = '.instrument-explore__description, .instrument-explore__watch'
-
-// One arrow of the rotate ring, in the ring's viewBox, faded from the
-// ring's back edge to its front (scene/rotate-ring.ts).
-function RotateRingArrow({ path, gradient }: { path: string; gradient: string }) {
-  return (
-    <svg className="instrument-rotate-hint__ring absolute inset-0 block size-full overflow-visible"
-      viewBox={`${ROTATE_RING_VIEWBOX.x} ${ROTATE_RING_VIEWBOX.y} ${ROTATE_RING_VIEWBOX.width} ${ROTATE_RING_VIEWBOX.height}`}>
-      <defs>
-        <linearGradient id={gradient} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={ROTATE_RING_DEPTH.back} y2={ROTATE_RING_DEPTH.front}>
-          <stop offset="0" stopColor="#fff" stopOpacity="0.12" />
-          <stop offset="1" stopColor="#fff" stopOpacity="0.38" />
-        </linearGradient>
-      </defs>
-      <path d={path} fill={`url(#${gradient})`} />
-    </svg>
-  )
-}
 
 export function InstrumentModel({ instrumentId, name, url, rotation, initialCamera, view, onEmptyCanvasClick, onReady, onError, allowZoom }: Props) {
   const session = useInspectorSession()
@@ -95,7 +62,6 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
   const modelOutline = useRef<SVGRectElement>(null)
   const modelCenter = useRef<SVGPathElement>(null)
   const safeAreaRef = useRef<HTMLDivElement>(null)
-  const gradientId = useId()
   const spotlightRef = useRef<HTMLDivElement>(null)
   const noteRef = useRef<HTMLDivElement>(null)
   const anatomyReturn = useRef<HTMLButtonElement>(null)
@@ -120,13 +86,6 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       anatomyReturn.current?.focus({ preventScroll: true })
     }
   }, [selectedPartId])
-  // The "Drag to rotate" hint: shown while the rotation affordance is active
-  // (scene/idle-orbit.ts); positioned per rendered frame, under the model.
-  const [rotateHint, setRotateHint] = useState(false)
-  const rotateHintRef = useRef<HTMLDivElement>(null)
-  // The ring's far arrow, under the WebGL canvas so the instrument hides it
-  // where it passes behind; placed, shown and hidden with the rest.
-  const rotateHintBackRef = useRef<HTMLDivElement>(null)
   const selectAnatomyPart = useAnatomyStore(state => state.selectAnatomyPart)
   const diagnostics = import.meta.env.DEV ? inspectorDiagnostics() : undefined
   const [debugBridge] = useState(() => import.meta.env.DEV && diagnostics
@@ -186,16 +145,39 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         right: inset(safeStyle?.paddingRight), bottom: inset(safeStyle?.paddingBottom),
       }
     }
-    const resetOverview = (safe = readSafeArea()) => {
+    const calibrating = (layout = layoutStore.getState()) => {
+      const { compositionPreview, hotspotPreview } = layout
+      return debug || Boolean(hotspotPreview || (compositionPreview && compositionPreview.calibrationActive !== false))
+    }
+    const setOverviewZoom = (distance: number, exempt = false) => {
+      const limits = overview && distance > 0 && !exempt && !calibrating()
+        ? overviewZoomDistances(distance, overview.orbitRadius, camera.near)
+        : { minDistance: 0, maxDistance: Infinity }
+      controls.minDistance = limits.minDistance
+      controls.maxDistance = limits.maxDistance
+      return limits
+    }
+    const resetOverview = (safe = readSafeArea(), preserveInteraction = false) => {
       if (!overview || focus.ownsCamera()) return
+      const previousDistance = framing.framedDistance()
+      const pose = preserveInteraction && previousDistance > 0 && explored
+        ? camera.position.clone().sub(controls.target) : undefined
+      const previousProfile = destination?.result.profile
       const next = overview.resolve(layoutStore.getState(), footerInset, safe)
       if (!next) return
-      idleOrbit.stop()
-      explored = false
+      pauseIdle(true)
+      const limits = setOverviewZoom(next.result.distance)
       destination = next
       overviewHotspots = undefined
       markers.invalidate()
       framing.applyOverview(next.position, next.shift)
+      if (pose) {
+        const distance = THREE.MathUtils.clamp(pose.length() / previousDistance * next.result.distance,
+          limits.minDistance, limits.maxDistance)
+        camera.position.copy(previousProfile === next.result.profile ? pose : next.position).setLength(distance)
+        controls.update()
+      }
+      explored = Boolean(pose)
       view.setModelBounds(next.result.bounds)
       stage.requestRender()
     }
@@ -306,6 +288,10 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         }
       },
       onOverviewReturn: () => {
+        pauseIdle()
+        idleDelay = idleSettings.resumeDelayMs
+        setOverviewZoom(framing.framedDistance())
+        controls.update()
         if (destination) {
           view.setModelBounds(destination.result.bounds)
           markers.invalidate()
@@ -375,7 +361,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       }
       // Stable orbit envelope by default; live edges are an explicit opt-in.
       // Focus travel retains ownership of its animated labels.
-      if (!overview && !focus.ownsCamera() && objectBounds && orbitEnvelope) {
+      if (!idleOrbit.running() && !overview && !focus.ownsCamera() && objectBounds && orbitEnvelope) {
         const measured = explorerLayout(instrumentId).labelBounds === 'live'
           ? objectBounds.measure(camera, stage.size())
           : orbitEnvelope(camera, stage.size(), {
@@ -386,17 +372,18 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
             })
         if (measured) view.setModelBounds({ ...measured.screen, depth: measured.depth })
       }
-      placeRotateHint()
       // One CPU visibility task per animation frame, regardless of how many
       // render/overlay invalidations arrive. It can finish after drawing sleeps.
-      if (!visibilityFrame) visibilityFrame = requestAnimationFrame(refreshVisibility)
+      if (idleOrbit.running()) {
+        markers.refreshOcclusion(instrumentExplorerConfig.anchors.occlusionChecksPerFrame)
+      } else if (!visibilityFrame) visibilityFrame = requestAnimationFrame(refreshVisibility)
       writeOverlays()
       focus.writeSpotlight()
       const framedDistance = framing.framedDistance()
       if (framedDistance > 0) {
         view.setZoomed(descriptionZoomed(view.getZoomed(), camera.position.distanceTo(controls.target) / framedDistance))
       }
-      view.set(controls.getAzimuthalAngle(), controls.getPolarAngle())
+      if (!idleOrbit.running()) view.set(controls.getAzimuthalAngle(), controls.getPolarAngle())
       if (import.meta.env.DEV && debugBridge) {
         debugBridge.publishCamera({
           target: controls.target.toArray(),
@@ -452,64 +439,42 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       markers.setModelSize(size)
     }
 
-    // Rotation affordance. The sway and hint run only while nothing else has
-    // the visitor's attention: the entrance has settled, no part is focused
-    // or travelling, no panel is open, and they are not dragging. Once they
-    // have actually rotated this instrument it is discovered for the session.
     const idleOrbit = createIdleOrbit(stage)
     const idleSettings = instrumentExplorerConfig.idleOrbit
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
     let modelReady = false
-    // A press pauses the sway but leaves the hint up; only once the press
-    // actually moves the camera is it a drag, which hides the hint.
     let pressing = false
     let dragging = false
+    let hoveredAnchor: HTMLButtonElement | null = null
     let hiddenAnchors: HTMLDivElement | null = null
-    let affordanceActive = false
-    let hintShown = false
     let startTimer = 0
+    let idleDelay: number = idleSettings.startDelayMs
     let footerInset = 0
     const dragStart = { azimuth: 0, polar: 0 }
-    const showHint = (visible: boolean) => {
-      if (hintShown === visible) return
-      hintShown = visible
-      // Placed afresh whenever it shows.
-      if (visible) hintPlacement = ''
-      setRotateHint(visible)
-      if (visible) stage.requestRender()
+    const pauseIdle = (resetBase = false) => {
+      window.clearTimeout(startTimer)
+      startTimer = 0
+      idleOrbit.stop(resetBase)
     }
-    const affordanceAllowed = () => {
+    const idleAllowed = () => {
       const anatomy = anatomyStore.getState()
-      return !disposed && modelReady && !debug && !rotationDiscovered() && !dragging
-        && layoutStore.getState().exploreSettled
-        && anatomy.selectedPartId === null && !anatomy.performanceOpen
-        && !focus.ownsCamera()
+      const layout = layoutStore.getState()
+      const { width, height } = stage.size()
+      const hovering = hoveredAnchor?.isConnected && hoveredAnchor.style.visibility !== 'hidden' && !hoveredAnchor.closest('[inert]')
+      return idleSettings.enabled && !disposed && modelReady && layout.exploreSettled && !layout.exiting
+        && width > 0 && height > 0 && !document.hidden
+        && !reducedMotion.matches && !calibrating() && !pressing
+        && !hovering && !layout.informationOpen
+        && anatomy.selectedPartId === null && !anatomy.performanceOpen && !focus.ownsCamera()
     }
-    const updateAffordance = () => {
-      if (!affordanceAllowed()) {
-        window.clearTimeout(startTimer)
-        startTimer = 0
-        affordanceActive = false
-        // Holds the current pose: a drag takes over from what is on screen.
-        idleOrbit.stop()
-        showHint(false)
-        return
-      }
-      // Paused while pressed: it resumes (sway first) on release.
-      if (affordanceActive || pressing) return
-      affordanceActive = true
-      // The hint shows as soon as the instrument stands settled; the sway
-      // follows after a pause. Reduced motion: no sway, the hint alone.
-      showHint(true)
+    const updateIdle = () => {
+      if (!idleAllowed()) { pauseIdle(); return }
+      if (!settled || startTimer || idleOrbit.running()) return
       startTimer = window.setTimeout(() => {
         startTimer = 0
-        if (!overview && affordanceAllowed() && !reducedMotion.matches) idleOrbit.start()
-      }, idleSettings.startDelayMs)
+        if (idleAllowed() && settled) idleOrbit.start()
+      }, idleDelay)
     }
-    // A press (or a tap) pauses the sway, holding the pose so a drag takes
-    // over from what is on screen, but keeps the hint: a click that turns
-    // nothing should not blink it out. Moving hides it; only an actual turn
-    // counts as discovery.
     const normalControls = { damping: controls.enableDamping, pan: controls.enablePan, zoom: controls.enableZoom }
     let orbitCommit: ((pose: CameraPreset) => void) | undefined
     let orbitStart: { id: string; profile: string; pose: CameraPreset } | undefined
@@ -558,10 +523,8 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       dragDistance = controls.getDistance()
       dragStart.azimuth = controls.getAzimuthalAngle()
       dragStart.polar = controls.getPolarAngle()
-      window.clearTimeout(startTimer)
-      startTimer = 0
-      affordanceActive = false
-      idleOrbit.stop()
+      idleDelay = idleSettings.resumeDelayMs
+      pauseIdle(true)
     }
     const onControlsChange = () => {
       if (!pressing) return
@@ -573,12 +536,6 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         // Hidden buttons also leave the keyboard and accessibility tree.
         hiddenAnchors = anchorsRef.current
         if (hiddenAnchors) hiddenAnchors.hidden = true
-        updateAffordance()
-      }
-      if (!rotationDiscovered() && (Math.abs(controls.getAzimuthalAngle() - dragStart.azimuth) > idleSettings.discoveredRadians
-        || Math.abs(controls.getPolarAngle() - dragStart.polar) > idleSettings.discoveredRadians)) {
-        markRotationDiscovered()
-        updateAffordance()
       }
     }
     type CameraModel = NonNullable<InspectorGeometry['overview']>['composition']['model']
@@ -614,12 +571,12 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       if (hiddenAnchors) hiddenAnchors.hidden = false
       hiddenAnchors = null
       stage.requestRender()
-      updateAffordance()
+      updateIdle()
     }
     controls.addEventListener('start', onControlsStart)
     controls.addEventListener('change', onControlsChange)
     controls.addEventListener('end', onControlsEnd)
-    const unsubscribeAffordanceSettle = stage.onSettle(updateAffordance)
+    const unsubscribeIdleSettle = stage.onSettle(updateIdle)
     stage.setPaused(layoutStore.getState().exiting)
     const modelPositionDrag = import.meta.env.DEV ? bindModelPositionDrag(host, renderer.domElement, event => {
       const current = destination?.result
@@ -661,10 +618,15 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       if (layout.exiting !== previous.exiting) {
         if (layout.exiting) modelPositionDrag?.cancel()
         stage.setPaused(layout.exiting)
-        updateAffordance()
+        updateIdle()
       }
       // The editor can clear its preview while the map is fading this canvas out.
       if (layout.exiting) return
+      if (layout.compositionPreview !== previous.compositionPreview || layout.hotspotPreview !== previous.hotspotPreview) {
+        if (calibrating(layout) && !calibrating(previous) && !focus.ownsCamera()) resetOverview()
+        setOverviewZoom(framing.framedDistance(), focus.ownsCamera())
+        updateIdle()
+      }
       if (import.meta.env.DEV && layout.compositionPreview !== previous.compositionPreview && focus.focusedPartId()) {
         // The overview draft is still useful on return. A viewport/profile
         // change during close-up must resolve the hotspot instead of closing it.
@@ -713,120 +675,46 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       if (layout.safeArea !== previous.safeArea || layout.playbackHeight !== previous.playbackHeight) resize()
       if (layout.hotspotPreview !== previous.hotspotPreview) focus.reframe(true)
       if (layout.interactionExclusion !== previous.interactionExclusion) stage.requestRender()
-      if (layout.exploreSettled !== previous.exploreSettled) updateAffordance()
+      if (layout.informationOpen !== previous.informationOpen) {
+        idleDelay = idleSettings.resumeDelayMs
+        updateIdle()
+      }
+      if (layout.exploreSettled !== previous.exploreSettled) updateIdle()
       if (layout.contextualMap === previous.contextualMap && layout.safeArea === previous.safeArea
         && layout.playbackHeight === previous.playbackHeight && layout.headerHeight === previous.headerHeight) return
       footerInset = layout.playbackHeight ?? (Number.parseFloat(getComputedStyle(host).getPropertyValue('--map-footer-height')) || 0)
-      hintPlacement = ''
       stage.requestRender()
     })
-    const onMotionPreference = () => {
-      affordanceActive = false
-      idleOrbit.stop()
-      updateAffordance()
+    const getAnchor = (target: EventTarget | null) => {
+      const anchor = target instanceof Element ? target.closest<HTMLButtonElement>('.instrument-anchor') : null
+      return anchor && host.contains(anchor) && !anchor.closest('[inert]') ? anchor : null
     }
-    reducedMotion.addEventListener('change', onMotionPreference)
-    // Under the instrument as it stands when the hint appears, centered on
-    // it, kept above the footer, the explorer text and inside the stage.
-    // Static: placed again only when what it depends on changes (the key:
-    // stage size and framing, not the sway's turn), and only while shown.
-    let hintPlacement = ''
-    const placeRotateHint = () => {
-      const hint = rotateHintRef.current
-      if (!hint || !hintShown || !objectBounds || hint.dataset.relayout) return
-      const viewport = stage.size()
-      // What the measurement is actually made with: the camera's projection
-      // (aspect, field of view and offset, as last applied: a relayout can
-      // change those a frame before the matrix follows) and its distance,
-      // but not its angles: the sway turns those, and a drag, which also
-      // hides the ring, must not move it as it fades.
-      const projection = camera.projectionMatrix.elements
-      const key = [viewport.width, viewport.height, projection[0].toFixed(5), projection[5].toFixed(5),
-        projection[8].toFixed(5), projection[9].toFixed(5), camera.position.distanceTo(controls.target).toFixed(4)].join()
-      if (key === hintPlacement) return
-      const extent = objectBounds.measure(camera, viewport)?.screen
-      if (!extent) return
-      hintPlacement = key
-      const width = Math.min(viewport.width - 16, ROTATE_RING.maxWidth, Math.max(ROTATE_RING.minWidth, extent.width))
-      // Its lowest allowed edge: above the footer, and above any explorer
-      // text it would otherwise run into (read once per placement).
-      const origin = host.getBoundingClientRect()
-      let limit = viewport.height - footerInset - 8
-      for (const element of inspectorRoot.querySelectorAll<HTMLElement>(ROTATE_RING_AVOID)) {
-        if (!(element.checkVisibility?.({ visibilityProperty: true }) ?? true)) continue
-        const rect = element.getBoundingClientRect()
-        const left = rect.left - origin.left, top = rect.top - origin.top
-        // Only text starting low on the instrument (its lower quarter: the
-        // bounding box runs a little past the visible bottom) and under the
-        // ring's middle counts: text beside the instrument (the landscape
-        // Watch node, level with its middle) is not in the ring's way, and
-        // the ring's tapered tips pass above text at its sides.
-        const center = extent.left + extent.width / 2
-        const inner = { left: center - width * 0.4, right: center + width * 0.4 }
-        const below = top >= extent.top + extent.height * 0.75
-        if (rect.width && below && left < inner.right && left + rect.width > inner.left) limit = Math.min(limit, top - 8)
-      }
-      const height = width * ROTATE_RING.aspect
-      const x = Math.max(8, Math.min(viewport.width - width - 8, extent.left + extent.width / 2 - width / 2))
-      const y = Math.min(limit - height, extent.top + extent.height + ROTATE_RING.gap)
-      for (const layer of [hint, rotateHintBackRef.current]) {
-        if (!layer) continue
-        layer.style.width = `${width.toFixed(1)}px`
-        layer.style.height = `${height.toFixed(1)}px`
-        layer.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0)`
+    const setHoveredAnchor = (anchor: HTMLButtonElement | null) => {
+      if (anchor === hoveredAnchor) return
+      hoveredAnchor = anchor
+      idleDelay = idleSettings.resumeDelayMs
+      updateIdle()
+    }
+    const onAnchorOver = (event: PointerEvent) => {
+      if (event.pointerType === 'touch') return
+      const anchor = getAnchor(event.target)
+      if (anchor) setHoveredAnchor(anchor)
+    }
+    const onAnchorOut = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch' && event.target instanceof Node && hoveredAnchor?.contains(event.target)) {
+        setHoveredAnchor(getAnchor(event.relatedTarget))
       }
     }
-
-    // The explorer text the ring keeps above lays itself out after the stage
-    // (SpatialTypography's description:layout) and then glides there
-    // (description:settled), so a placement made during a relayout, such as
-    // a phone turning, can see it half-moved; when it has actually moved,
-    // the ring is placed again.
-    let textLayout = ''
-    // While the stage relays out (a resize, a phone turning), the ring hides
-    // instead of hopping through the text's in-between positions; it is
-    // placed again once the description has settled, or after a moment if
-    // nothing moved.
-    let relayoutTimer = 0
-    const finishRelayout = () => {
-      window.clearTimeout(relayoutTimer)
-      relayoutTimer = 0
-      const hint = rotateHintRef.current
-      if (!hint?.dataset.relayout) return
-      delete hint.dataset.relayout
-      if (rotateHintBackRef.current) delete rotateHintBackRef.current.dataset.relayout
-      hintPlacement = ''
-      if (hintShown) stage.requestRender()
-    }
-    const startRelayout = () => {
-      for (const layer of [rotateHintRef.current, rotateHintBackRef.current]) if (layer) layer.dataset.relayout = 'true'
-      window.clearTimeout(relayoutTimer)
-      relayoutTimer = window.setTimeout(finishRelayout, ROTATE_RING_RELAYOUT_MS)
-    }
-    const onTextSettled = () => {
-      onTextLayout()
-      finishRelayout()
-    }
-    const onTextLayout = () => {
-      const next = [...inspectorRoot.querySelectorAll<HTMLElement>(ROTATE_RING_AVOID)].map(element => {
-        const rect = element.getBoundingClientRect()
-        return `${Math.round(rect.left)},${Math.round(rect.top)},${Math.round(rect.width)},${Math.round(rect.height)}`
-      }).join('|')
-      if (next === textLayout) return
-      textLayout = next
-      hintPlacement = ''
-      if (hintShown) stage.requestRender()
-    }
-    inspectorRoot.addEventListener('description:layout', onTextLayout)
-    inspectorRoot.addEventListener('description:settled', onTextSettled)
+    host.addEventListener('pointerover', onAnchorOver)
+    host.addEventListener('pointerout', onAnchorOut)
+    reducedMotion.addEventListener('change', updateIdle)
+    document.addEventListener('visibilitychange', updateIdle)
 
     const resize = () => {
-      if (!stage.resize()) return
+      if (!stage.resize()) { pauseIdle(); return }
       noteFrame = undefined
       const layout = layoutStore.getState()
       footerInset = layout.playbackHeight ?? (Number.parseFloat(getComputedStyle(host).getPropertyValue('--map-footer-height')) || 0)
-      hintPlacement = ''
-      startRelayout()
       if (!overview && !focus.focusedPartId()) {
         framing.reframe()
         return
@@ -839,8 +727,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         modelPositionDrag?.cancel()
         lastFrameKey = key
         if (focus.ownsCamera()) focus.reframe()
-        else if (!explored || destination?.result.profile !== profile) resetOverview(safe)
-        else framing.applyViewShift()
+        else resetOverview(safe, true)
       }
       if (focus.ownsCamera()) framing.applyViewShift()
       stage.requestRender()
@@ -848,13 +735,15 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
 
     // Camera focus follows the anatomy store's selection.
     const unsubscribeAnatomy = anatomyStore.subscribe((state, previous) => {
-      // Before any focus travel starts, so the sway never fights it.
-      updateAffordance()
       if (state.selectedPartId !== previous.selectedPartId) {
+        hoveredAnchor = null
+        idleDelay = idleSettings.resumeDelayMs
+        pauseIdle()
+        setOverviewZoom(framing.framedDistance(), true)
         if (import.meta.env.DEV) setHotspotOrbit()
         focus.apply(state.selectedPartId, false)
       }
-
+      updateIdle()
     })
     const syncHotspots = () => {
       if (!model) return
@@ -975,7 +864,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       setStatus('ready')
       modelReady = true
       onReady()
-      updateAffordance()
+      updateIdle()
     }).catch(error => {
       if (!disposed) {
         setStatus('error')
@@ -992,17 +881,16 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       if (hiddenAnchors) hiddenAnchors.hidden = false
       hiddenAnchors = null
       cancelAnimationFrame(visibilityFrame)
-      idleOrbit.stop()
-      window.clearTimeout(startTimer)
-      inspectorRoot.removeEventListener('description:layout', onTextLayout)
-      inspectorRoot.removeEventListener('description:settled', onTextSettled)
-      window.clearTimeout(relayoutTimer)
+      pauseIdle()
+      document.removeEventListener('visibilitychange', updateIdle)
+      host.removeEventListener('pointerover', onAnchorOver)
+      host.removeEventListener('pointerout', onAnchorOut)
       controls.removeEventListener('start', onControlsStart)
       controls.removeEventListener('change', onControlsChange)
       controls.removeEventListener('end', onControlsEnd)
-      unsubscribeAffordanceSettle()
+      unsubscribeIdleSettle()
       unsubscribeLayout()
-      reducedMotion.removeEventListener('change', onMotionPreference)
+      reducedMotion.removeEventListener('change', updateIdle)
       requestRenderRef.current = () => {}
       observer.disconnect()
       unsubscribeRender()
@@ -1056,21 +944,6 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         ))}
       </div>
     )}
-    {/* Under the instrument, a ring tilted in depth and formed by two
-        arrows chasing each other round it (scene/rotate-ring.ts), pulsing
-        slowly (instrument-explore.css). Static: placed from the instrument's
-        full-orbit extent (placeRotateHint), so neither the sway nor a turn
-        moves it. Depth fades it from the front edge to the back. Two layers
-        in the same place: the far arrow below the canvas (z -1 inside this
-        isolated host; the canvas is transparent where there is no model),
-        so the instrument covers it where it passes behind, and the near
-        arrow over it. */}
-    <div ref={rotateHintBackRef} className="instrument-rotate-hint pointer-events-none absolute top-0 left-0 z-[-1]" data-visible={rotateHint} aria-hidden="true">
-      <RotateRingArrow path={ROTATE_RING_PATHS.back} gradient={`${gradientId}-back`} />
-    </div>
-    <div ref={rotateHintRef} className="instrument-rotate-hint pointer-events-none absolute top-0 left-0 z-[2]" data-visible={rotateHint} aria-hidden="true">
-      <RotateRingArrow path={ROTATE_RING_PATHS.front} gradient={`${gradientId}-front`} />
-    </div>
     <div ref={noteRef} className="instrument-anatomy-label" aria-hidden={selectedPartId === null} inert={selectedPartId === null}>
       <div className="instrument-anatomy-copy" role="status">
         <ActionIcon media="discover" />

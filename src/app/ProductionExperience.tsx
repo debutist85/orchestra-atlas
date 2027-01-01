@@ -165,7 +165,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
     if (!liveCalibration || !instrumentId) return undefined
     const profile = innerWidth < innerHeight ? 'portrait' : 'landscape'
     const composition = editor?.readOverview(instrumentId, profile)
-    return composition && { profile, composition, reset: 0 }
+    return composition && { profile, composition, reset: 0, calibrationActive: false }
   }, [editor, liveCalibration, instrumentId])
   const activePreview = compositionPreview ?? (liveCalibration ? calibration ?? initialCalibration : undefined)
   const captionAnchor = useCallback((profile: InspectorProfile) => {
@@ -248,7 +248,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
 
   const style = playbackHeight === undefined ? undefined : { '--atlas-playback-height': `${playbackHeight}px` } as CSSProperties
   return <><div ref={shell} inert={startup.blocked} className="production-experience" data-anatomy-focus={focusActive || undefined} style={style} data-inspector-caption-outline={showInspectorCaptionOutline || undefined}>
-    <ExplorePresentation.Provider value={{ inspector, exclusion, onSelection, onFocusProgress, onViewSettled: notifyViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview, readHotspotDraft }}>
+    <ExplorePresentation.Provider value={{ inspector, exclusion, informationOpen, onSelection, onFocusProgress, onViewSettled: notifyViewSettled, onOverviewSettled, playbackHeight, compositionPreview: activePreview, readHotspotDraft }}>
       <ProductionMap key={startup.mapAttempt} onStartupStatus={startup.mapStatus} ref={map} ensemble={ensemble} registerCalibration={import.meta.env.DEV ? editor?.registerMap : undefined} connectRoute={connectRoute} exploration={mapExploration}
         onCaption={setCaptionSlot} onLayout={onLayout} activitySource={activitySource} playbackHeight={playbackHeight}
         tutti={<FullOrchestraLock />} playbackIntroduction={{ phase, play: playFromConductor }} />

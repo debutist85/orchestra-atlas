@@ -10,9 +10,10 @@ export type InspectorLayout = {
   height?: number
   headerHeight?: number
   playbackHeight?: number
+  informationOpen?: boolean
   safeArea?: { top: number; right: number; bottom: number; left: number }
   /** Development editor override. Production uses the authoritative definitions. */
-  compositionPreview?: { profile: InspectorProfile; composition: InspectorComposition; reset: number; showModelOutline?: boolean; onOrbitCommit?: (model: InspectorComposition['model']) => void
+  compositionPreview?: { profile: InspectorProfile; composition: InspectorComposition; reset: number; calibrationActive?: boolean; showModelOutline?: boolean; onOrbitCommit?: (model: InspectorComposition['model']) => void
     moveModel?: boolean; onModelPositionCommit?: (position: ModelPosition) => void }
   /** In-memory composition override for the selected hotspot and profile. */
   hotspotPreview?: { id: string; profile: InspectorProfile; composition: HotspotComposition }

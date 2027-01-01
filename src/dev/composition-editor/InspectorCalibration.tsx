@@ -14,13 +14,14 @@ const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(mi
 const round = (n: number) => Math.round(n * 1000) / 1000
 const profileForViewport = (): InspectorProfile => innerWidth < innerHeight ? 'portrait' : 'landscape'
 
-export default function InspectorCalibration({ instrumentId, frame, setPreview, captionElement, active, clean, guides, registerCommand, getWorkspace, saveOverview, exportStatus }: {
+export default function InspectorCalibration({ instrumentId, frame, setPreview, captionElement, active, calibrationActive, clean, guides, registerCommand, getWorkspace, saveOverview, exportStatus }: {
   exportStatus: string
   instrumentId: OrchestraInstrument
   frame?: CaptionCalibrationFrame
   setPreview: (value: Preview) => void
   captionElement: RefObject<HTMLElement | null>
   active: boolean
+  calibrationActive: boolean
   clean: boolean
   guides: boolean
   registerCommand: (command?: (key: string, shift: boolean) => void) => void
@@ -48,10 +49,10 @@ export default function InspectorCalibration({ instrumentId, frame, setPreview, 
     }
   }, [setPreview])
   useLayoutEffect(() => {
-    setPreview({ profile, composition, reset, showModelOutline: active && !clean && guides, moveModel,
+    setPreview({ profile, composition, reset, calibrationActive, showModelOutline: active && !clean && guides, moveModel,
       onOrbitCommit: active && !clean ? onOrbitCommit : undefined,
       onModelPositionCommit: active && !clean ? onModelPositionCommit : undefined })
-  }, [active, clean, composition, guides, moveModel, onModelPositionCommit, onOrbitCommit, profile, reset, setPreview])
+  }, [active, calibrationActive, clean, composition, guides, moveModel, onModelPositionCommit, onOrbitCommit, profile, reset, setPreview])
 
   function edit(value: InspectorComposition | undefined, all = false) {
     const draft = { ...(all ? inspectorCompositions : workspace.draft) }

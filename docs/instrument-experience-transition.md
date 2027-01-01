@@ -48,51 +48,29 @@ A page opened directly on an explore URL launches straight into the explorer: th
 
 Each mode change kills the active timeline without reverting its current rendered values, so rapid Explore/Back actions continue from the visible pose instead of queuing. Cleanup also preserves the settled full-map transform when the exploration stage unmounts. Reduced motion compresses the handoff to a short recomposition/fade. Returning restores map transform, opacity, chrome, and the same instrument navigation state.
 
-## Rotation affordance
+## Overview orbit and zoom
 
-Once the map-to-Explore transition has settled (`exploreSettled` in the
-experience store), the instrument shows that it can be turned: the "Drag to
-rotate" ring (below) fades in at once, and after `idleOrbit.startDelayMs`
-the camera follows a shallow upper half-ellipse, sweeping ±4° horizontally
-and lifting up to 2.5° above its resting elevation over an 8s cycle (`scene/idle-orbit.ts`, settings in
-`instrumentExplorerConfig.idleOrbit`), eased in from rest. The arc retraces
-smoothly at each end and respects the orbit controls’ polar limits. Hotspot
-occlusion continues with the existing per-frame check budget as the elevation changes. It is the camera
-that moves, through the stage's own render loop, as OrbitControls orbits the
-camera: hotspots, labels and parallax follow exactly as for a drag, and the
-model's transforms never change. The ring sits under the instrument: a circle seen tilted about the horizontal axis
-(an ellipse), formed by two arrows chasing each other round it
-(`scene/rotate-ring.ts`), each a band thick and bright at the front and thin
-and faint at the back, with heads scaled to match. It pulses slowly
-(opacity 100% to 45% and back over 3.2s; still under reduced motion). The far arrow is drawn in a layer under the WebGL
-canvas (which is transparent where there is no model), the near arrow
-over it, both in the same place, so the instrument covers the far
-arrow where it passes behind. It is static: placed from the instrument's visible
-bounds when it appears and again only when the stage size or framing
-changes, never with the sway. It is as wide as the instrument's on-screen
-bounding box (at most 420px, at least 64px). It sits just under the
-instrument, centered on it, and keeps above the footer and above explorer
-text that starts under the instrument (the portrait description and Watch
-node; text beside it, like the landscape Watch node, does not count); where that leaves too little room it
-rises over the instrument's base like a turntable. On a resize or a phone
-turning it fades out quickly and is placed afresh once the explorer text has
-glided into its new layout (`description:settled`, bubbled from
-SpatialTypography; 700ms if nothing moved), so it never hops through the
-in-between positions. It never takes the pointer and is hidden from screen readers.
+Once the Inspector has settled, the camera describes a closed ellipse in
+OrbitControls' spherical coordinates. The global profile uses 8° of yaw, 4°
+of pitch and a 14-second cycle, with a 1.5-second smooth amplitude ramp and
+up to 30 draws per second. Near either polar limit, the pitch range contracts
+symmetrically. The orbit target, distance, projection offset, model transforms
+and shared caption remain fixed. Markers project and run bounded occlusion
+checks on the sampled camera frames.
 
-Both run only while nothing else has the visitor's attention: no part
-selected or camera focus travelling, no demonstration or performance panel
-open, not dragging, not in debug. Anything else stops the sway where it is
-(the pose is held, so a drag continues from exactly what is on screen) and
-fades the hint out. A press on the model only pauses the sway: the hint
-stays until the press actually turns the camera (a drag), so a click that
-rotates nothing never blinks it out, and the sway resumes on release. A drag that actually turns the instrument (more than
-`discoveredRadians`) marks rotation as discovered for the rest of the
-session, on every instrument: having turned one, the visitor knows they can
-all be turned, so no sway or hint appears again on any of them. The orientation the
-visitor chose is kept. A tap does not count. Otherwise the
-affordance resumes once the view is back to its default state. Reduced
-motion has no sway but still shows the static hint until the first turn.
+A gesture starts from the presented pose and supplies the next base orientation.
+The idle loop resumes after four seconds once damping or a hotspot return
+settles. Hovering a hotspot and opening the information panel hold the pose.
+A passive pause preserves the ellipse center and phase. Hotspot inspection,
+performance panels, calibration, hidden documents, reduced motion and exit
+also suspend the motion.
+
+Overview gestures use OrbitControls distance limits derived from the resolved
+authored view. The default range is 0.65× to 2× magnification at the orbit
+target, subject to near-plane clearance. A tight authored composition still
+opens at its authored scale. Hotspot camera travel and live calibration are
+exempt. A resized overview preserves the relative interactive zoom when
+possible, and a new responsive profile uses its own authored orientation.
 
 ## Anatomy focus
 

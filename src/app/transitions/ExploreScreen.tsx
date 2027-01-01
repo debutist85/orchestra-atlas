@@ -78,7 +78,7 @@ export default function ExploreScreen({ experience, animated = false, onModelRea
     event.preventDefault()
     if (!inspector.current?.back()) close()
   }}>
-    <InstrumentInspector ref={inspector} instrumentId={experience.instrumentId} layout={{ contextualMap, interactionExclusion: presentation?.exclusion, playbackHeight: presentation?.playbackHeight, compositionPreview: presentation?.compositionPreview, readHotspotDraft: presentation?.readHotspotDraft }} presented={settled} exiting={animated && exiting}
+    <InstrumentInspector ref={inspector} instrumentId={experience.instrumentId} layout={{ contextualMap, informationOpen: presentation?.informationOpen, interactionExclusion: presentation?.exclusion, playbackHeight: presentation?.playbackHeight, compositionPreview: presentation?.compositionPreview, readHotspotDraft: presentation?.readHotspotDraft }} presented={settled} exiting={animated && exiting}
       externalPresentation={!!presentation} onSelection={selectPart} onFocusProgress={focusChrome} onViewSettled={presentation?.onViewSettled} onOverviewSettled={presentation?.onOverviewSettled}
       onEmptyCanvasClick={close} onFirstFrame={onModelReady} onStatus={next => {
         setStatus(next)

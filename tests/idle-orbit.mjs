@@ -1,82 +1,87 @@
 import assert from 'node:assert/strict'
 
-// The rotation affordance traces a shallow upper arc, eased in from rest.
 export async function verifyIdleOrbit(server) {
-  const { idleOrbitOffset, idleOrbitPolarOffset, createIdleOrbit, rotationDiscovered, markRotationDiscovered } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/idle-orbit.ts')
+  const { createIdleOrbit } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/idle-orbit.ts')
   const { instrumentExplorerConfig } = await server.ssrLoadModule('/src/modules/instrument-inspector/config.ts')
   const settings = instrumentExplorerConfig.idleOrbit
-  const degrees = radians => radians * 180 / Math.PI
-
-  assert.ok(settings.amplitudeDeg >= 3 && settings.amplitudeDeg <= 5, 'a few degrees either way')
-  assert.ok(settings.periodSeconds >= 7 && settings.periodSeconds <= 10, 'a slow cycle')
-  assert.equal(idleOrbitOffset(0, settings), 0, 'starts at the resting pose')
-  // Eased in: the first step is far smaller than an un-eased sine's.
-  const early = idleOrbitOffset(0.1, settings)
-  const raw = settings.amplitudeDeg * Math.PI / 180 * Math.sin(0.1 / settings.periodSeconds * Math.PI * 2)
-  assert.ok(Math.abs(early) < Math.abs(raw) * 0.05, 'no jolt at the start')
-  // After the ramp, the full amplitude, never beyond it.
-  let peak = 0
-  for (let t = 0; t < settings.periodSeconds * 3; t += 0.01) peak = Math.max(peak, Math.abs(degrees(idleOrbitOffset(t, settings))))
-  assert.ok(peak <= settings.amplitudeDeg + 1e-9 && peak > settings.amplitudeDeg * 0.99, 'reaches but never exceeds the amplitude')
-  // Periodic once eased in.
-  const t = settings.rampSeconds + 1.3
-  assert.ok(Math.abs(idleOrbitOffset(t, settings) - idleOrbitOffset(t + settings.periodSeconds, settings)) < 1e-9)
-
-  assert.equal(Math.abs(idleOrbitPolarOffset(0, settings)), 0, 'vertical motion also starts at rest')
-  const horizontalRadius = settings.amplitudeDeg * Math.PI / 180
-  const verticalRadius = settings.verticalAmplitudeDeg * Math.PI / 180
-  for (let elapsed = settings.periodSeconds; elapsed < settings.periodSeconds * 2; elapsed += 0.05) {
-    const horizontal = idleOrbitOffset(elapsed, settings)
-    const vertical = idleOrbitPolarOffset(elapsed, settings)
-    assert.ok(vertical <= 1e-12 && vertical >= -verticalRadius - 1e-12, 'camera traces only the upper arc')
-    assert.ok(Math.abs((horizontal / horizontalRadius) ** 2 + (vertical / verticalRadius) ** 2 - 1) < 1e-9, 'both axes follow one ellipse')
-  }
-  assert.ok(Math.abs(idleOrbitPolarOffset(settings.periodSeconds, settings)) > verticalRadius * 0.99, 'passes above the centre')
-  assert.ok(Math.abs(idleOrbitPolarOffset(settings.periodSeconds * 1.25, settings)) < 1e-9, 'returns to base elevation at the side')
-  const endpoint = settings.periodSeconds * 1.25
-  const step = 0.0001
-  for (const sample of [idleOrbitOffset, idleOrbitPolarOffset]) {
-    assert.ok(Math.abs(sample(endpoint + step, settings) - sample(endpoint, settings)) / step < 0.0001, 'both axes reverse smoothly')
-  }
-
-  // Exercise the actual frame callback: distance and target stay fixed, polar
-  // limits are respected, and stop leaves the current pose for a drag to inherit.
   const THREE = await import('three')
   const camera = new THREE.PerspectiveCamera()
-  camera.position.set(0, 0, 5)
-  const target = new THREE.Vector3()
-  const originalRequest = globalThis.requestAnimationFrame
-  const originalCancel = globalThis.cancelAnimationFrame
+  const target = new THREE.Vector3(1, 2, 3)
+  camera.position.copy(target).add(new THREE.Vector3(0, 0, 5))
+  const authored = camera.position.clone()
+  const period = settings.periodSeconds * 1000
+  const yawRadius = THREE.MathUtils.degToRad(settings.amplitudeDeg)
+  const polarRadius = THREE.MathUtils.degToRad(settings.verticalAmplitudeDeg)
   let callback
-  let requests = 0
-  let cancelled = false
-  globalThis.requestAnimationFrame = frame => { callback = frame; return ++requests }
-  globalThis.cancelAnimationFrame = () => { cancelled = true }
-  try {
-    const controls = { target, minPolarAngle: Math.PI / 2 - verticalRadius / 2, maxPolarAngle: Math.PI - 0.01 }
-    const orbit = createIdleOrbit({ camera, controls, requestRender() {} }, settings)
-    const start = performance.now()
-    orbit.start()
-    orbit.start()
-    assert.equal(requests, 1, 'starting twice never creates duplicate loops')
-    callback(start + settings.periodSeconds * 1000)
-    const angle = new THREE.Spherical().setFromVector3(camera.position).phi
-    assert.ok(angle >= controls.minPolarAngle - 1e-9, 'arc respects OrbitControls polar limits')
-    assert.ok(Math.abs(camera.position.distanceTo(target) - 5) < 1e-9, 'radius stays fixed')
-    const held = camera.position.clone()
-    orbit.stop()
-    assert.equal(orbit.running(), false)
-    assert.ok(cancelled)
-    assert.deepEqual(camera.position.toArray(), held.toArray(), 'stopping holds both angles')
-    assert.deepEqual(target.toArray(), [0, 0, 0])
-  } finally {
-    globalThis.requestAnimationFrame = originalRequest
-    globalThis.cancelAnimationFrame = originalCancel
-  }
+  let starts = 0
+  const controls = { target, minPolarAngle: .1, maxPolarAngle: Math.PI - .1 }
+  const orbit = createIdleOrbit({ camera, controls, setFrameMotion(update) {
+    callback = update
+    if (update) starts++
+  } }, settings)
+  const angles = () => new THREE.Spherical().setFromVector3(camera.position.clone().sub(target))
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} differs from ${b}`)
+  orbit.start()
+  orbit.start()
+  assert.equal(starts, 1)
+  callback(0)
+  assert.ok(camera.position.distanceTo(authored) < 1e-9)
+  assert.equal(callback(1000 / 60), false, 'a display tick between samples needs no draw')
+  callback(100)
+  assert.ok(camera.position.distanceTo(authored) < .01, 'the ramp starts from rest')
+  callback(period)
+  const upper = camera.position.clone()
+  near(angles().phi, Math.PI / 2 - polarRadius)
+  callback(period * 1.25)
+  near(angles().theta, yawRadius)
+  near(angles().phi, Math.PI / 2)
+  callback(period * 1.5)
+  near(angles().phi, Math.PI / 2 + polarRadius)
+  callback(period * 1.75)
+  near(angles().theta, -yawRadius)
+  callback(period * 2)
+  assert.ok(camera.position.distanceTo(upper) < 1e-9, 'the seam lands on the same ellipse point')
+  const beforeSeam = camera.position.clone()
+  callback(period * 2 + 40)
+  const after = camera.position.clone().sub(beforeSeam)
+  callback(period * 3 - 40)
+  const before = upper.clone().sub(camera.position)
+  assert.ok(before.distanceTo(after) < .001, 'velocity stays continuous at the seam')
+  const held = camera.position.clone()
+  orbit.stop()
+  assert.equal(orbit.running(), false)
+  assert.equal(callback, undefined)
+  assert.deepEqual(camera.position.toArray(), held.toArray())
+  orbit.start()
+  callback(0)
+  assert.ok(camera.position.distanceTo(held) < 1e-9, 'passive resume holds the presented pose')
+  callback(period + 40)
+  assert.ok(camera.position.distanceTo(upper) < 1e-9, 'a passive pause keeps the original center and phase')
+  orbit.stop(true)
+  controls.minPolarAngle = Math.PI / 2 - polarRadius / 2
+  camera.position.copy(authored)
+  orbit.start()
+  callback(0)
+  callback(period)
+  near(angles().phi, controls.minPolarAngle)
+  callback(period * 1.5)
+  near(angles().phi, Math.PI / 2 + polarRadius / 2)
+  near(angles().radius, 5)
+  assert.deepEqual(target.toArray(), [1, 2, 3])
+  orbit.stop(true)
+  camera.position.copy(target).add(new THREE.Vector3(3, 0, 4))
+  const manual = camera.position.clone()
+  orbit.start()
+  callback(0)
+  assert.ok(camera.position.distanceTo(manual) < 1e-9, 'manual takeover supplies the new base')
+  callback(period * 1.25)
+  near(angles().theta, Math.atan2(3, 4) + yawRadius)
+  orbit.stop()
 
-  assert.equal(rotationDiscovered(), false)
-  markRotationDiscovered()
-  assert.equal(rotationDiscovered(), true, 'one turn of any instrument retires the affordance on all of them for the session')
-  markRotationDiscovered()
-  assert.equal(rotationDiscovered(), true)
+  const { overviewZoomDistances } = await server.ssrLoadModule('/src/modules/instrument-inspector/scene/overview-zoom.ts')
+  const distances = overviewZoomDistances(13, 3, 0.05)
+  assert.equal(distances.minDistance, 6.5)
+  assert.equal(distances.maxDistance, 20)
+  assert.equal(overviewZoomDistances(13, 8, 0.05).minDistance, 8.05, 'near plane stays outside the orbit envelope')
+  assert.equal(overviewZoomDistances(13, 15, 0.05).minDistance, 13, 'a tight authored view remains available')
 }

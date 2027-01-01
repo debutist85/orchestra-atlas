@@ -2464,7 +2464,7 @@ if (process.argv.includes('--model-performance')) {
     const savedBeforeDrag = await evaluate(`localStorage.getItem('atlas.inspector-composition-editor.v1')`)
     await evaluate(`(() => {
       const style = document.createElement('style')
-      style.textContent = '.instrument-anchors, .instrument-rotate-hint { opacity: 0 !important }'
+      style.textContent = '.instrument-anchors { opacity: 0 !important }'
       document.head.append(style)
     })()`)
     await evaluate(`(async () => {

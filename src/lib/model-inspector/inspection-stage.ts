@@ -74,14 +74,18 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
   let preparing = true
   let observeRender: ModelObservation | undefined
   let paused = false
+  let hasViewport = true
   let frame = 0
   let looping = false
   let forceRender = true
   let settlePending = false
-  const tick = () => {
-    if (disposed || preparing || paused) { looping = false; return }
-    const moved = controls.update()
-    if (moved || forceRender) {
+  let frameMotion: ((now: number) => boolean) | undefined
+  const tick = (now: number) => {
+    if (disposed || preparing || paused || !hasViewport) { looping = false; return }
+    const animated = frameMotion?.(now)
+    // A held idle pose needs no controls update between animation samples.
+    const moved = (!frameMotion || animated || forceRender) && controls.update()
+    if (animated || moved || forceRender) {
       forceRender = false
       try {
         observeRender?.('render:start')
@@ -95,17 +99,17 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
       }
       settlePending = true
       for (const listener of renderListeners) listener()
-    } else if (settlePending) {
+    } else if (!frameMotion && settlePending) {
       settlePending = false
       for (const listener of settleListeners) listener()
-    } else {
+    } else if (!frameMotion) {
       looping = false
       return
     }
     frame = requestAnimationFrame(tick)
   }
   const wake = () => {
-    if (disposed || looping || paused) return
+    if (disposed || looping || paused || !hasViewport) return
     looping = true
     frame = requestAnimationFrame(tick)
   }
@@ -147,7 +151,8 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
       if (paused) return false
       const width = host.clientWidth, height = host.clientHeight
       measured = true
-      if (!width || !height) {
+      hasViewport = width > 0 && height > 0
+      if (!hasViewport) {
         // Hidden: report it, but keep the canvas until a real size returns.
         lastWidth = width; lastHeight = height
         return false
@@ -173,6 +178,12 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
       } else requestRender()
     },
     requestRender,
+    // A consumer can update the camera before a frame and skip drawing on
+    // ticks where nothing changed. Clearing it restores on-demand rendering.
+    setFrameMotion(update?: (now: number) => boolean) {
+      frameMotion = update
+      if (update) wake()
+    },
     // After each rendered frame / once after the camera has come to rest.
     onRender: listen(renderListeners),
     onSettle: listen(settleListeners),
@@ -185,6 +196,7 @@ export function createInspectionStage(host: HTMLElement, options: InspectionStag
       disposed = true
       cancelAnimationFrame(frame)
       looping = false
+      frameMotion = undefined
       renderListeners.clear()
       settleListeners.clear()
       errorListeners.clear()
