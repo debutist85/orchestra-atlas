@@ -22,7 +22,7 @@ html:has(.production-orchestra-map:not([data-embedded])), body:has(.production-o
   z-index: 1;
   inset-inline-start: max(1rem, 4vw, env(safe-area-inset-left, 0px));
   width: max-content;
-  top: calc(env(safe-area-inset-top, 0px) + clamp(.75rem, 3vmin, 2rem));
+  top: calc(env(safe-area-inset-top, 0px) + clamp(.75rem, 3vmin, 2rem) + .75rem);
   margin: 0;
   color: hsl(230 40% 80%);
   font: normal clamp(2rem, 7vmin, 5.25rem) / .92 var(--font-identity);
@@ -44,6 +44,8 @@ html:has(.production-orchestra-map:not([data-embedded])), body:has(.production-o
 }
 @media (prefers-reduced-motion: no-preference) {
   .production-orchestra-map__title .map-identity-ink {
+    --identity-warm-glow: 42%;
+    --identity-cool-glow: 60%;
     animation: identity-city-lights 5s 750ms linear infinite;
   }
 }
