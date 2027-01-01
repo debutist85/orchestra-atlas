@@ -1,7 +1,7 @@
 import { gsap } from 'gsap'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { CssPixelRect } from '../../domain/orchestra'
-import { descriptionMotion, descriptionNudge, placeDescriptionCircle } from './description-geometry'
+import { descriptionMotion, descriptionNudge, layerDescriptionCircle, placeDescriptionCircle } from './description-geometry'
 
 export type DescriptionSubject = {
   layers: HTMLElement[]
@@ -160,11 +160,16 @@ export function useCaptionDescription(open: boolean, owner: string | undefined, 
           onPresented?.(false)
           return
         }
-        protectedRadius = Math.hypot(content.offsetWidth, content.offsetHeight) / 2
+        const size = { width: content.offsetWidth, height: content.offsetHeight }
+        protectedRadius = Math.hypot(size.width, size.height) / 2
         const subject = readSubject?.({ x: current.nx, y: current.ny })
         for (const layer of layers.current) if (!subject?.layers.includes(layer)) translate(layer, 0, 0)
         layers.current = subject?.layers ?? []
+        // Keep the original direction and distance, then resolve the caption
+        // destination against the subject's predicted position after that move.
         const nudge = descriptionNudge(placement.center, subject?.bounds, viewport)
+        placement = layerDescriptionCircle(placement, area, size, titleSize,
+          button.offsetWidth * descriptionMotion.bookScale, obstacles, subject?.bounds, nudge)
         target = { x: placement.center.x - origin.left, y: placement.center.y - origin.top, r: placement.radius,
           bookX: placement.book.x - origin.left - bx, bookY: placement.book.y - origin.top - by,
           scale: descriptionMotion.bookScale,
@@ -177,7 +182,8 @@ export function useCaptionDescription(open: boolean, owner: string | undefined, 
           body.tabIndex = scrollable ? 0 : -1
         }
       } else {
-        protectedRadius = Math.hypot(content.offsetWidth, content.offsetHeight) / 2
+        const size = { width: content.offsetWidth, height: content.offsetHeight }
+        protectedRadius = Math.hypot(size.width, size.height) / 2
         content.inert = true
       }
       node.dataset.descriptionPresented = ''

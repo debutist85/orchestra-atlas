@@ -94,3 +94,79 @@ export function descriptionNudge(center: Point, subject: CssPixelRect | undefine
   const length = Math.hypot(x, y)
   return length < 1 ? { x: amount, y: 0 } : { x: x / length * amount, y: y / length * amount }
 }
+
+export const descriptionLayering = {
+  maxDiameterFraction: .25,
+  preferredOverlapFraction: .225,
+  distantCenterApproachFraction: .12,
+  widthRange: [700, 1250],
+  heightRange: [400, 680],
+  landscapeSurplusRange: [0, 300],
+} as const
+
+type DescriptionPlacement = NonNullable<ReturnType<typeof placeDescriptionCircle>>
+
+function smoothRange(value: number, [start, end]: readonly [number, number]) {
+  const phase = clamp((value - start) / (end - start), 0, 1)
+  return phase * phase * (3 - 2 * phase)
+}
+
+function rayEntry(origin: Point, direction: Point, rect: CssPixelRect) {
+  function axis(value: number, step: number, start: number, end: number) {
+    if (step > 0) return [(start - value) / step, (end - value) / step]
+    if (step < 0) return [(end - value) / step, (start - value) / step]
+    return value > start && value < end ? [-Infinity, Infinity] : [Infinity, -Infinity]
+  }
+  const [xStart, xEnd] = axis(origin.x, direction.x, rect.left, right(rect))
+  const [yStart, yEnd] = axis(origin.y, direction.y, rect.top, bottom(rect))
+  const entry = Math.max(0, xStart, yStart)
+  return entry < Math.min(xEnd, yEnd) ? entry : Infinity
+}
+
+export function layerDescriptionCircle(placement: DescriptionPlacement, area: CssPixelRect, size: Size, titleSize: Size,
+  bookSize: number, obstacles: readonly CssPixelRect[], subject: CssPixelRect | undefined, nudge: Point) {
+  if (!subject) return placement
+  const { center, radius, book, title } = placement
+  const { widthRange, heightRange, landscapeSurplusRange, maxDiameterFraction, preferredOverlapFraction,
+    distantCenterApproachFraction } = descriptionLayering
+  const weight = smoothRange(area.width, widthRange) * smoothRange(area.height, heightRange)
+    * smoothRange(area.width - area.height, landscapeSurplusRange)
+  if (weight === 0) return placement
+
+  const displaced = { ...subject, left: subject.left + nudge.x, top: subject.top + nudge.y }
+  const x = displaced.left + displaced.width / 2 - center.x, y = displaced.top + displaced.height / 2 - center.y
+  const length = Math.hypot(x, y)
+  if (length < 1) return placement
+  const direction = { x: x / length, y: y / length }
+  const diameter = radius * 2
+  const edge = rayEntry(center, direction, displaced)
+  // Projected rectangles can overstate how much of a curved silhouette the
+  // circle covers. Retain a modest pull when the centers are still far apart.
+  const approach = diameter * distantCenterApproachFraction * clamp((length - radius) / radius, 0, 1)
+  const overlap = edge - radius + diameter * preferredOverlapFraction
+  let distance = weight * Math.min(length, diameter * maxDiameterFraction, Math.max(approach, overlap))
+
+  // Sweep only the protected rectangles once. The circumference may extend
+  // outside the viewport or overlap the subject.
+  const protectedBoxes = [
+    { point: center, ...size },
+    { point: title, ...titleSize },
+    { point: book, width: bookSize, height: bookSize },
+  ]
+  for (const { point, width, height } of protectedBoxes) {
+    const halfWidth = width / 2, halfHeight = height / 2
+    const horizontal = direction.x > 0 ? right(area) - point.x - halfWidth : point.x - halfWidth - area.left
+    const vertical = direction.y > 0 ? bottom(area) - point.y - halfHeight : point.y - halfHeight - area.top
+    if (direction.x) distance = Math.min(distance, horizontal / Math.abs(direction.x))
+    if (direction.y) distance = Math.min(distance, vertical / Math.abs(direction.y))
+    for (const obstacle of obstacles) {
+      distance = Math.min(distance, rayEntry(point, direction, {
+        left: obstacle.left - halfWidth, top: obstacle.top - halfHeight,
+        width: obstacle.width + width, height: obstacle.height + height,
+      }))
+    }
+  }
+  if (distance <= 0) return placement
+  const move = (point: Point) => ({ x: point.x + direction.x * distance, y: point.y + direction.y * distance })
+  return { radius, center: move(center), book: move(book), title: move(title) }
+}

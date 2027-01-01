@@ -58,7 +58,7 @@
 /* Keep the map slots in the layout so the measured caption never re-anchors
    when a button fades or the labels exchange. */
 .map-composition-content[data-level="instrument"] .map-content-actions { align-self: flex-start; }
-[data-caption-pin] { opacity: var(--caption-pin-opacity); }
+[data-caption-pin] { --caption-context-opacity: var(--caption-pin-opacity); }
 .caption-shifting-action {
   translate: calc(var(--caption-slot-shift) * (var(--content-target) + var(--content-spacing))) 0;
 }
@@ -70,8 +70,8 @@
 .caption-action-icons > span { display: grid; place-items: center; }
 [data-caption-family] { opacity: calc(1 - var(--caption-breadcrumb-mix)); }
 [data-caption-back] { opacity: var(--caption-breadcrumb-mix); }
-[data-caption-magnifier],
-[data-caption-action][data-no-performance] { opacity: calc(1 - var(--caption-icon-mix)); }
+[data-caption-magnifier] { opacity: calc(1 - var(--caption-icon-mix)); }
+[data-caption-action][data-no-performance] { --caption-context-opacity: calc(1 - var(--caption-icon-mix)); }
 [data-caption-action][data-no-performance] [data-caption-magnifier] { opacity: 1; }
 [data-caption-eye] { opacity: var(--caption-icon-mix); }
 
@@ -84,7 +84,10 @@
   border-radius: 50%;
   cursor: pointer;
 }
-.map-composition-content .circular-action:disabled { cursor: default; opacity: .6; }
+.map-composition-content .circular-action:disabled { cursor: default; --caption-availability-opacity: .6; }
+.map-composition-content .circular-action:disabled:not([data-description-original]) {
+  opacity: var(--caption-availability-opacity);
+}
 .map-composition-content .explore-action-surface {
   display: grid;
   place-items: center;
@@ -99,7 +102,9 @@
 
 .map-composition-content[data-level="family"] h1 { text-transform: uppercase; }
 
-[data-description-original] { opacity: var(--caption-description-original, 1); }
-[data-caption-pin][data-description-original] {
-  opacity: calc(var(--caption-pin-opacity) * var(--caption-description-original, 1));
+/* Description motion fades every contextual action through one property,
+   alongside any existing Map/Inspector and availability opacity. */
+.map-composition-content [data-description-original] {
+  opacity: calc(var(--caption-description-original, 1) * var(--caption-context-opacity, 1) * var(--caption-availability-opacity, 1));
 }
+.map-composition-content [data-description-original][inert] { pointer-events: none; }

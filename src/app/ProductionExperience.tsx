@@ -21,7 +21,8 @@ import type { InspectorHandle } from '../modules/instrument-inspector'
 import { ModelCredits } from '../modules/instrument-inspector/rendering/ModelCredits'
 import { useExperienceStore } from './routing/experience-store'
 import { useCaptionPlacement } from './layout/useCaptionPlacement'
-import { instrumentCatalog, sameNavigation } from '../domain/orchestra'
+import { sameNavigation } from '../domain/orchestra'
+import { familyDescriptions } from '../domain/instrument-descriptions'
 import { ExplorePresentation } from './transitions/explore-presentation'
 import './layout/production-transport.css'
 
@@ -244,9 +245,9 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
   const description = captionSlot && {
     id: descriptionId, family: experience?.familyName,
     copy: experience?.description ?? (captionSelection?.level === 'family'
-      ? instrumentCatalog.filter(entry => entry.familyId === captionSelection.familyId).map(entry => entry.name).join(' · ')
+      ? familyDescriptions[captionSelection.familyId]
       : undefined),
-    credits: experience?.modelAttribution && <ModelCredits attribution={experience.modelAttribution} />,
+    credits: mode === 'explore' && experience?.modelAttribution && <ModelCredits attribution={experience.modelAttribution} />,
   }
   const publishLayout = useCallback((layout: MapLayout) => {
     mapLayout.current = layout

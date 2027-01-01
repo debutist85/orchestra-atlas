@@ -467,7 +467,7 @@ try {
     assert.equal(right.bounds.width, center.bounds.width)
     assert.equal(down.bounds.height, center.bounds.height)
   }
-  const { placeDescriptionCircle, descriptionNudge } = await server.ssrLoadModule('/src/components/instrument-caption/description-geometry.ts')
+  const { placeDescriptionCircle, descriptionNudge, layerDescriptionCircle } = await server.ssrLoadModule('/src/components/instrument-caption/description-geometry.ts')
   const wide = placeDescriptionCircle({ left: 20, top: 20, width: 900, height: 600 }, { x: 400, y: 300 },
     { width: 220, height: 120 }, { width: 190, height: 58 }, 55, [])
   assert.deepEqual(wide.center, { x: 400, y: 300 })
@@ -488,6 +488,21 @@ try {
   assert.ok(nudge.x < 0 && Math.abs(Math.hypot(nudge.x, nudge.y) - 48) < 1e-8)
   assert.deepEqual(descriptionNudge({ x: 800, y: 315 }, subject, { width: 900, height: 600 }), { x: -48, y: 0 })
   assert.deepEqual(descriptionNudge({ x: 280, y: 315 }, subject, { width: 900, height: 600 }), { x: 48, y: 0 })
+  const layeredArea = { left: 0, top: 0, width: 1400, height: 800 }
+  const interior = { width: 220, height: 120 }
+  const heading = { width: 190, height: 58 }
+  const distant = { left: 100, top: 180, width: 160, height: 240 }
+  const layered = layerDescriptionCircle(wide, layeredArea, interior, heading, 55, [], distant, { x: -40, y: 0 })
+  nearLayer(wide.center.x - layered.center.x, wide.radius / 2)
+  nearLayer(layered.book.x - layered.center.x, wide.book.x - wide.center.x)
+  assert.equal(layered.radius, wide.radius)
+  assert.equal(layered.title.y, wide.title.y)
+  const protectedTitle = { left: 265, top: wide.title.y - 20, width: 20, height: 40 }
+  const stopped = layerDescriptionCircle(wide, layeredArea, interior, heading, 55, [protectedTitle], distant, { x: -40, y: 0 })
+  nearLayer(stopped.center.x, protectedTitle.left + protectedTitle.width + heading.width / 2)
+  assert.equal(layerDescriptionCircle(narrow, { left: 0, top: 0, width: 390, height: 740 },
+    interior, heading, 55, [], distant, { x: -30, y: 0 }), narrow)
+  function nearLayer(a, b) { assert.ok(Math.abs(a - b) < 1e-8, `${a} vs ${b}`) }
   console.log('Passed circular caption centering, perimeter placement, viewport protection and bounded subject displacement.')
   console.log('Passed six responsive compositions, centered group and union framing, zoom cap, deterministic return, miniatures, ensemble deduplication, and responsive art direction.')
 } finally {

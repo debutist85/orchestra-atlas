@@ -1,4 +1,4 @@
-import type { OrchestraInstrument } from "./orchestra";
+import type { FamilyId, OrchestraInstrument } from "./orchestra";
 
 // General orientation for the
 // full-instrument view. Pending musical review like the rest of the
@@ -34,4 +34,17 @@ export const instrumentDescriptions: Partial<Record<OrchestraInstrument, string>
   harp: "A plucked string instrument with a wide span of pitches. Known for its cascading, resonant sound.",
   piano:
     "A keyboard instrument whose hammers strike strings. Known for its wide range and expressive touch.",
+};
+
+export const familyDescriptions: Record<FamilyId, string> = {
+  strings:
+    "Sound is produced by bowing or plucking stretched strings. Forming the expressive foundation of the orchestra, they range from delicate, lyrical melodies to rich, sweeping harmonies.",
+  woodwinds:
+    "Sound is produced by directing air across an opening or through a vibrating reed. Their distinctive tone colors bring warmth, agility and expressive detail to the orchestra.",
+  brass:
+    "Sound is produced by vibrating the lips against a mouthpiece. Known for their resonant, powerful voices, brass instruments bring brilliance, grandeur and dramatic depth to the orchestra.",
+  percussion:
+    "Sound is produced by striking, shaking or scraping instruments. Ranging from delicate accents to thunderous climaxes, percussion brings rhythm, texture and dramatic emphasis to the orchestra.",
+  other:
+    "Harp and keyboard instruments enrich the orchestra with distinctive textures and tone colors, ranging from delicate, shimmering accents to resonant harmonies and expressive melodic passages.",
 };

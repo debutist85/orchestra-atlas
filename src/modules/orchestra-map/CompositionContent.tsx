@@ -89,7 +89,7 @@ export function bindCompositionContent(host: HTMLDivElement, onSizeChange: () =>
         const caption = element.querySelector<HTMLElement>('[data-description-presented]')
         if (caption) {
           delete caption.dataset.descriptionPresented
-          caption.style.removeProperty('--caption-description-original')
+          caption.style.setProperty('--caption-description-original', '0')
           caption.querySelector<HTMLElement>('[data-caption-book]')?.style.removeProperty('transform')
           heading?.style.removeProperty('translate')
         }
