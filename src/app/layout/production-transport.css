@@ -25,7 +25,7 @@
 }
 
 
-.production-experience:has(.instrument-explore[data-demo-open='true']) .production-map-caption-slot .production-map-content {
+.production-experience:has(.instrument-explore[data-performance-presented]) .production-map-caption-slot .production-map-content {
   visibility: hidden !important;
 }
 

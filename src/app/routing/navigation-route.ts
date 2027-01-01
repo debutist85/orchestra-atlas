@@ -1,7 +1,7 @@
 import type { ProductionRouteView } from '../../modules/orchestra-map'
 import { useExperienceStore } from './experience-store'
 import { historyMode, navigationPath, parseNavigationPath, type ParsedNavigationPath } from '../../modules/orchestra-map/navigation/navigation-path'
-import type { NavigationState } from '../../domain/orchestra'
+import { sameNavigation, type NavigationState } from '../../domain/orchestra'
 import { mapSelection } from '../../modules/orchestra-map'
 
 export function connectNavigationRoute() {
@@ -115,8 +115,12 @@ export function connectProductionRoute(view: ProductionRouteView, canOpen = () =
 
 function restoreRoute(allowExplore = true) {
   const { navigation, rest } = parseNavigationPath(window.location.pathname)
+  const sameSelection = sameNavigation(navigation, mapSelection.getSnapshot())
   mapSelection.navigate(navigation)
   const state = useExperienceStore.getState()
-  if (!allowExplore || rest[0] !== 'explore' || !state.enterExplore()) state.exitExplore()
+  if (!allowExplore || rest[0] !== 'explore') state.exitExplore()
+  // A same-URL performance history entry can pop while this Inspector
+  // is already presented. Keep its settled caption and renderer alive.
+  else if ((!sameSelection || state.experienceMode !== 'explore') && !state.enterExplore()) state.exitExplore()
   return navigation
 }

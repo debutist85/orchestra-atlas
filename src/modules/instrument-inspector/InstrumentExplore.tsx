@@ -1,9 +1,10 @@
-import { useAnatomyStore } from './inspector-session'
-import { Component, type CSSProperties, type ReactNode, useId, useState } from 'react'
+import { useAnatomyStore, useInspectorSession } from './inspector-session'
+import { Component, type CSSProperties, type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react'
 
 import type { InspectorLayout } from './inspector-contract'
 import type { InstrumentExperience } from './content/explorable-instruments'
 import { InstrumentModel } from './rendering/InstrumentModel'
+import { useStore } from 'zustand'
 import { PerformanceStage } from './media/PerformanceStage'
 import { createInstrumentViewSignal } from './instrument-view'
 import { SpatialTypography } from './typography/SpatialTypography'
@@ -30,6 +31,26 @@ type Props = {
 export function InstrumentExplore({ experience, layout, allowZoom, externalPresentation, onEmptyCanvasClick, onModelError, onModelReady }: Props) {
   const focused = useAnatomyStore(state => state.selectedPartId !== null)
   const performanceOpen = useAnatomyStore(state => state.performanceOpen)
+  const { performancePresentation } = useInspectorSession()
+  const phase = useStore(performancePresentation)
+  const main = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const stage = main.current
+    if (!stage || (!performanceOpen && performancePresentation.getState() === 'overview')) return
+    performancePresentation.setState('sliding')
+    const settled = () => performancePresentation.setState(performanceOpen ? 'video' : 'overview')
+    // An interrupted CSS transition rejects its promise. Only the current
+    // request can settle the presentation, including reduced-motion jumps.
+    const transition = stage.getAnimations().find(animation =>
+      'transitionProperty' in animation && animation.transitionProperty === 'transform')
+    if (!transition) { settled(); return }
+    let current = true
+    void transition.finished.then(() => { if (current) settled() }, () => {
+      if (current) settled()
+    })
+    return () => { current = false }
+  }, [performanceOpen, performancePresentation])
+  const performancePresented = performanceOpen || phase !== 'overview'
   // Camera angle shared by the model (writer) and the typography (reader).
   const performanceId = useId()
   const [view] = useState(createInstrumentViewSignal)
@@ -44,8 +65,8 @@ export function InstrumentExplore({ experience, layout, allowZoom, externalPrese
     '--inspector-safe-left': layout.safeArea && `${layout.safeArea.left}px`,
   } as CSSProperties
 
-  return <section style={style} className="instrument-explore absolute inset-0 col-start-1 row-[1/4] z-[1] overflow-hidden bg-(--stage-background)" aria-label={`${experience.name} exploration`} data-demo-open={performanceOpen} data-performance-open={performanceOpen}>
-    <div className="instrument-explore__main absolute inset-0">
+  return <section style={style} className="instrument-explore absolute inset-0 col-start-1 row-[1/4] z-[1] overflow-hidden bg-(--stage-background)" aria-label={`${experience.name} exploration`} data-demo-open={performanceOpen} data-performance-open={performanceOpen} data-performance-presented={performancePresented || undefined}>
+    <div ref={main} className="instrument-explore__main absolute inset-0" inert={performancePresented}>
       <div className="instrument-explore__model absolute inset-0 origin-center opacity-0 will-change-[transform,opacity]">
         {experience.modelUrl
           ? <ModelBoundary onError={onModelError}>
@@ -76,6 +97,6 @@ export function InstrumentExplore({ experience, layout, allowZoom, externalPrese
         />
       </div>
     </div>
-    {experience.performance && <PerformanceStage id={performanceId} performance={experience.performance} instrumentName={experience.name} />}
+    {experience.performance && <PerformanceStage id={performanceId} performance={experience.performance} instrumentName={experience.name} browserHistory={externalPresentation} />}
   </section>
 }

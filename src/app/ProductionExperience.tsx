@@ -1,3 +1,4 @@
+import { performanceFullscreen } from '../modules/instrument-inspector/media/performance-layout'
 import { ExploreFeature } from './transitions/explore-feature'
 import { useStartupPreparation } from './startup-preparation'
 import { StartupLoading } from './StartupLoading'
@@ -309,6 +310,7 @@ export function ProductionExperience({ compositionPreview, onCalibrationFrame, s
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.repeat || event.defaultPrevented
         || document.querySelector('dialog[open]')) return
+      if (performanceFullscreen()) { event.stopPropagation(); return }
       if (informationOpen) closeInformation()
       else if (mode !== 'explore' || !inspector.current?.back()) return
       event.preventDefault()

@@ -74,8 +74,69 @@
 }
 
 /* The performance panel's fan loader fades out as the video fades in. */
-.instrument-performance__loader { transition: opacity 400ms ease-out; }
+.instrument-performance__loader { pointer-events: none; transition: opacity 400ms ease-out; }
 .instrument-performance__loader.is-done { opacity: 0; }
 @media (prefers-reduced-motion: reduce) {
-  .instrument-performance__loader { transition: none; }
+  .instrument-performance__loader { pointer-events: none; transition: none; }
+}
+
+.instrument-performance__close {
+  position: absolute;
+  z-index: 5;
+  top: max(16px, env(safe-area-inset-top, 0px));
+  right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-ivory);
+  opacity: .8;
+  cursor: pointer;
+}
+.instrument-performance__close[hidden] { display: none; }
+.instrument-performance__close:is(:hover, :focus-visible) { opacity: 1; }
+.instrument-performance__close:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+
+.instrument-performance {
+  --performance-top: max(16px, env(safe-area-inset-top, 0px));
+  --performance-left: max(16px, env(safe-area-inset-left, 0px), var(--performance-reserved-left));
+  --performance-right: max(16px, env(safe-area-inset-right, 0px));
+  --performance-bottom: max(var(--map-footer-height, 0px), env(safe-area-inset-bottom, 0px), 16px);
+}
+.instrument-performance__figure {
+  --performance-center: calc((100cqh + var(--performance-top) - var(--performance-bottom)) / 2);
+  --performance-player-top: max(var(--performance-top), var(--performance-reserved-top));
+  --performance-credit-gap: .75rem;
+  --performance-player-bottom: calc(100cqh - var(--performance-bottom) - var(--performance-credit-height, 44px) - var(--performance-credit-gap));
+  --performance-centered-height: calc(2 * min(var(--performance-center) - var(--performance-player-top),
+    var(--performance-player-bottom) - var(--performance-center)));
+  /* On very short viewports, allow a small offset to keep the player usable. */
+  --performance-height-limit: max(0px, min(var(--performance-player-bottom) - var(--performance-player-top),
+    max(120px, var(--performance-centered-height))));
+  --performance-video-width: min(max(0px, calc(100cqw - var(--performance-left) - var(--performance-right))),
+    calc(var(--performance-height-limit) * 16 / 9));
+  --performance-video-height: calc(var(--performance-video-width) * 9 / 16);
+  position: absolute;
+  inset: 0;
+  margin: 0;
+}
+.instrument-performance__video {
+  position: absolute;
+  top: clamp(var(--performance-player-top), calc(var(--performance-center) - var(--performance-video-height) / 2),
+    calc(var(--performance-player-bottom) - var(--performance-video-height)));
+  left: calc((100cqw + var(--performance-left) - var(--performance-right) - var(--performance-video-width)) / 2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--performance-credit-gap);
+  width: var(--performance-video-width);
+}
+.instrument-performance__caption:not(.is-ready) { visibility: hidden; }
+.instrument-performance__error {
+  position: absolute;
+  inset: 50% 1rem auto;
+  margin: 0;
+  text-align: center;
 }

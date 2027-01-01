@@ -37,14 +37,8 @@ export type InstrumentPerformance = {
   ensemble: string;
 };
 
-// Privacy-enhanced host, autoplay on open (the trigger click is the user
-// gesture), and as little player UI as YouTube allows: no control bar
-// (clicking the video still pauses and resumes) or keyboard shortcuts, no
-// annotations, related videos only from the same channel, inline on iOS.
-// Fullscreen stays allowed: the panel offers its own button for it. YouTube keeps its title and logo overlays
-// regardless; showinfo and modestbranding no longer have any effect.
-// enablejsapi (with the page origin) adds no UI; it lets the player report
-// when it starts playing, so the panel can fade the picture in then.
+// Keep the privacy-enhanced embed and its native controls. The parent
+// listens to player state for the reveal and uses the configured excerpt start.
 export const performanceEmbedOrigin = "https://www.youtube-nocookie.com";
 export function performanceEmbedUrl(
   performance: InstrumentPerformance,
@@ -53,8 +47,6 @@ export function performanceEmbedUrl(
   const params = new URLSearchParams({
     start: String(performance.startSeconds),
     autoplay: "1",
-    controls: "0",
-    disablekb: "1",
     rel: "0",
     iv_load_policy: "3",
     playsinline: "1",

@@ -166,3 +166,5 @@ html:has(.production-orchestra-map:not([data-embedded])), body:has(.production-o
   pointer-events: none;
 }
 .atlas-ensemble-drag-preview[data-ensemble-removing='ready'] { opacity: 0.65; }
+
+.production-orchestra-map[data-exploring]:has(.instrument-explore[data-performance-presented]) > .production-orchestra-map__canvas { z-index: 6; pointer-events: none; }

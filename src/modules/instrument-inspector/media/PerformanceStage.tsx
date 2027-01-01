@@ -1,15 +1,16 @@
 import { useAnatomyStore } from '../inspector-session'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent } from 'react'
 
 import { OrchestraFanLoader } from '../../../components/OrchestraFanLoader'
 import { useStore } from 'zustand'
 import { performanceEmbedOrigin, performanceEmbedUrl, type InstrumentPerformance } from '../content/explorable-instruments'
 import { useInspectorSession, useMediaActivity } from '../inspector-session'
 import { minimapClearance } from './performance-layout'
+import { createCanvasGestures } from '../../../lib/model-inspector'
+import { usePerformanceHistory } from './performance-history'
 
 // Space kept between the minimap and the video, and the panel's own margin.
 const MINIMAP_GAP = 16
-const PANEL_MARGIN = 16
 
 type FullscreenFrame = HTMLIFrameElement & { webkitRequestFullscreen?: () => void }
 
@@ -30,6 +31,7 @@ function requestFrameFullscreen(frame: FullscreenFrame | null) {
 // comes while the player is still black, so a fade then would be invisible.
 // Fallback for a blocked autoplay, which leaves the player waiting for a tap.
 const REVEAL_FALLBACK_MS = 3000
+const PLAYER_LOAD_TIMEOUT_MS = 12000
 // Into the fan loader's 2.6s cycle: the inner arcs are drawn on arrival.
 const LOADER_START_OFFSET = 1.2
 
@@ -44,6 +46,7 @@ function playerMessage(data: unknown) {
   try {
     const message = JSON.parse(data) as { event?: unknown; info?: unknown } | null
     if (message?.event === 'onError') return { failed: true }
+    if (message?.event === 'onReady' || message?.event === 'initialDelivery') return {}
     if (message?.event === 'onStateChange' && typeof message.info === 'number') return { state: message.info }
     if (message?.event === 'infoDelivery' && typeof message.info === 'object' && message.info) {
       const state = (message.info as { playerState?: unknown }).playerState
@@ -54,14 +57,27 @@ function playerMessage(data: unknown) {
   }
 }
 
-type VideoProps = { performance: InstrumentPerformance; instrumentName: string; clearance: number }
+type VideoProps = { performance: InstrumentPerformance; instrumentName: string }
 
-function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps) {
+function PerformanceVideo({ performance, instrumentName }: VideoProps) {
   const activity = useMediaActivity('performance')
   const frameRef = useRef<HTMLIFrameElement>(null)
+  const figureRef = useRef<HTMLElement>(null)
+  const creditRef = useRef<HTMLElement>(null)
   const [fullscreen] = useState(canFullscreen)
   const [loaded, setLoaded] = useState(false)
   const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const fail = useCallback(() => {
+    setFailed(true)
+    activity.end()
+  }, [activity])
+
+  useEffect(() => {
+    if (loaded || failed) return
+    const timeout = window.setTimeout(fail, PLAYER_LOAD_TIMEOUT_MS)
+    return () => window.clearTimeout(timeout)
+  }, [fail, failed, loaded])
   // The player's state is only used for the reveal and captions below; the orchestra
   // simply yields for as long as the video is on screen.
   useEffect(() => {
@@ -75,7 +91,7 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
   }, [activity])
 
   useEffect(() => {
-    if (!loaded) return
+    if (!loaded || failed) return
     const frame = frameRef.current?.contentWindow
     if (!frame) return
     const send = (message: object) => frame.postMessage(JSON.stringify({ ...message, id: 'performance', channel: 'widget' }), performanceEmbedOrigin)
@@ -83,9 +99,10 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
     let ended = false
     const onMessage = (event: MessageEvent) => {
       if (event.origin !== performanceEmbedOrigin || event.source !== frame) return
-      answered = true
       const message = playerMessage(event.data)
-      if (message?.failed) activity.end()
+      if (message?.failed) { fail(); return }
+      if (!message) return
+      answered = true
       const state = message?.state
       if (state === PLAYER_ENDED) ended = true
       // `start` only applies to the first load; YouTube's replay restarts at
@@ -97,11 +114,7 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
       if (state !== PLAYER_PLAYING) return
       activity.start()
       setReady(true)
-      // Captions (the visitor's YouTube preference or the video's own
-      // default) load with playback, and there is no URL parameter that
-      // keeps them off, so unload the module each time playback (re)starts.
-      // "cc" is the module's older name.
-      for (const module of ['captions', 'cc']) send({ event: 'command', func: 'unloadModule', args: [module] })
+
     }
     window.addEventListener('message', onMessage)
     // The player may not be listening yet when the frame loads; repeat the
@@ -114,12 +127,30 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
     listen()
     const handshake = window.setInterval(listen, 250)
     const fallback = window.setTimeout(() => setReady(true), REVEAL_FALLBACK_MS)
+    const handshakeDeadline = window.setTimeout(() => { if (!answered) fail() }, PLAYER_LOAD_TIMEOUT_MS)
     return () => {
+      send({ event: 'command', func: 'stopVideo', args: [] })
       window.removeEventListener('message', onMessage)
       window.clearInterval(handshake)
       window.clearTimeout(fallback)
+      window.clearTimeout(handshakeDeadline)
     }
-  }, [activity, loaded, performance.startSeconds])
+  }, [activity, fail, failed, loaded, performance.startSeconds])
+
+  useLayoutEffect(() => {
+    const figure = figureRef.current
+    const credit = creditRef.current
+    if (!figure || !credit) return
+    const measure = () => figure.style.setProperty('--performance-credit-height', `${credit.offsetHeight}px`)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(credit)
+    return () => observer.disconnect()
+  }, [failed])
+
+  if (failed) return <p className="instrument-performance__error" role="status" data-performance-content>
+    This performance could not be loaded.
+  </p>
 
   return <>
     {/* Centered on the panel itself, not on the (offset) video frame. It
@@ -128,13 +159,9 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
     <div className={`instrument-performance__loader absolute top-1/2 left-1/2 z-[1] -translate-x-1/2 -translate-y-1/2${ready ? ' is-done' : ''}`} aria-hidden={ready || undefined}>
       <OrchestraFanLoader label="Loading performance" startOffset={LOADER_START_OFFSET} />
     </div>
-    {/* Width-bound in a narrow panel, height-bound on a landscape phone, where a
-        full-width 16:9 frame would be taller than the screen: the header and
-        a matching bottom margin plus the credit line stay clear. */}
-    <figure className="absolute inset-0 m-0 flex items-center justify-center px-4"
-      style={{ paddingLeft: Math.max(PANEL_MARGIN, clearance) }}>
-      <div className="flex w-[min(100%,calc((100cqh-2*var(--map-chrome-height,0px)-3rem)*16/9))] flex-col gap-[0.75rem]">
-        <div className="relative aspect-video w-full">
+    <figure ref={figureRef} className="instrument-performance__figure">
+      <div className="instrument-performance__video">
+        <div className="relative aspect-video w-full" data-performance-content>
           <iframe
             ref={frameRef}
             className={`instrument-performance__media absolute inset-0 block size-full border-0 opacity-0${ready ? ' is-ready' : ''}`}
@@ -144,10 +171,10 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
             allowFullScreen
             referrerPolicy="strict-origin-when-cross-origin"
             onLoad={() => setLoaded(true)}
-            onError={activity.end}
+            onError={fail}
           />
         </div>
-        <figcaption className={`instrument-performance__caption flex items-center justify-between gap-4 opacity-0${ready ? ' is-ready' : ''} text-[clamp(0.62rem,0.52rem+0.2vw,0.75rem)] leading-[1.5] tracking-[0.2em] text-dust uppercase`}>
+        <figcaption ref={creditRef} data-performance-content className={`instrument-performance__caption flex items-center justify-between gap-4 opacity-0${ready ? ' is-ready' : ''} text-[clamp(0.62rem,0.52rem+0.2vw,0.75rem)] leading-[1.5] tracking-[0.2em] text-dust uppercase`}>
           <span>{performance.ensemble} · {performance.performer}</span>
           {fullscreen && (
             <button type="button"
@@ -169,21 +196,62 @@ function PerformanceVideo({ performance, instrumentName, clearance }: VideoProps
   </>
 }
 
-// Off-canvas panel beside DemonstrationStage, sharing its slide; unlike the
-// demonstration it is full screen on every screen size, with a matching push
-// (demonstration.css).
-// It stays mounted so it can slide both ways; the embed mounts only while
-// open, so nothing loads or plays off-screen. Closing it is the header Back
-// button (OrchestraMap.tsx).
-export function PerformanceStage({ id, performance, instrumentName }: { id: string; performance: InstrumentPerformance; instrumentName: string }) {
+// The video owns the slide. Navigation stays in the Inspector's fixed
+// coordinate space alongside the existing miniature.
+export function PerformanceStage({ id, performance, instrumentName, browserHistory = false }: {
+  id: string; performance: InstrumentPerformance; instrumentName: string; browserHistory?: boolean
+}) {
+  const session = useInspectorSession()
   const open = useAnatomyStore(state => state.performanceOpen)
-  const minimap = useStore(useInspectorSession().layoutStore, state => state.contextualMap ?? null)
+  const phase = useStore(session.performancePresentation)
+  const minimap = useStore(session.layoutStore, state => state.contextualMap ?? null)
   const panelRef = useRef<HTMLDivElement>(null)
-  const [clearance, setClearance] = useState(0)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef<HTMLElement | null>(null)
+  const [reserved, setReserved] = useState({ left: 0, top: 0 })
+  const close = useAnatomyStore(state => state.closePerformance)
+  const dismiss = (event: MouseEvent<HTMLButtonElement>) => {
+    event.stopPropagation()
+    close()
+  }
+  usePerformanceHistory(id, open, browserHistory, close)
+  useLayoutEffect(() => session.anatomyStore.subscribe((next, previous) => {
+    if (next.performanceOpen && !previous.performanceOpen && document.activeElement instanceof HTMLElement) {
+      returnFocus.current ??= document.activeElement
+    }
+  }), [session])
 
-  // Measured where the panel rests when open. Its slide is a transform, so
-  // layout size plus the (untransformed) explore stage's edges give that
-  // rest position even mid-slide; the minimap is published in viewport px.
+  useLayoutEffect(() => {
+    if (open) {
+      returnFocus.current ??= document.activeElement instanceof HTMLElement ? document.activeElement : null
+      closeButton.current?.focus({ preventScroll: true })
+      return
+    }
+    if (phase !== 'overview' || !returnFocus.current) return
+    const active = document.activeElement
+    if (active === document.body || active === closeButton.current) returnFocus.current.focus({ preventScroll: true })
+    returnFocus.current = null
+  }, [open, phase])
+
+  useLayoutEffect(() => {
+    const panel = panelRef.current
+    if (!open || !panel) return
+    const protectedTarget = (event: Event) =>
+      event.target instanceof Element && Boolean(event.target.closest('[data-performance-content]'))
+    let fromContent = false
+    const down = (event: PointerEvent) => { fromContent = protectedTarget(event) }
+    panel.addEventListener('pointerdown', down)
+    const release = createCanvasGestures(panel, {
+      onTap: event => fromContent || protectedTarget(event),
+      onClick: event => {
+        if (protectedTarget(event)) return
+        event.stopPropagation()
+        close()
+      },
+    })
+    return () => { panel.removeEventListener('pointerdown', down); release() }
+  }, [close, open])
+
   useLayoutEffect(() => {
     const panel = panelRef.current
     const stage = panel?.offsetParent
@@ -191,26 +259,35 @@ export function PerformanceStage({ id, performance, instrumentName }: { id: stri
     const measure = () => {
       const bounds = stage.getBoundingClientRect()
       const rest = { left: bounds.right - panel.offsetWidth, top: bounds.top + panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight }
-      setClearance(minimapClearance(rest, minimap, MINIMAP_GAP))
+      const landscape = panel.offsetWidth >= panel.offsetHeight
+      const left = minimapClearance(rest, minimap, MINIMAP_GAP)
+      const miniBottom = !landscape && minimap ? minimap.top + minimap.height - rest.top + MINIMAP_GAP : 0
+      const top = Math.max(miniBottom, (closeButton.current?.offsetTop ?? 0) + (closeButton.current?.offsetHeight ?? 0))
+      setReserved(previous => previous.left === left && previous.top === top ? previous : { left, top })
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(panel)
+    if (closeButton.current) observer.observe(closeButton.current)
     return () => observer.disconnect()
   }, [open, minimap])
 
-  return (
-    <div
-      ref={panelRef}
-      id={id}
+  return <>
+    <div ref={panelRef} id={id} role="region" aria-label={`${instrumentName} performance`}
       className="instrument-demo instrument-performance absolute top-0 right-0 z-[4] h-full w-full overflow-hidden bg-(--stage-background)"
-      role="region"
-      aria-label={`${instrumentName} performance`}
-      data-open={open}
-      aria-hidden={open ? undefined : true}
-      inert={!open}
-    >
-      {open && <PerformanceVideo performance={performance} instrumentName={instrumentName} clearance={clearance} />}
+      style={{ '--performance-reserved-left': `${reserved.left}px`,
+        '--performance-reserved-top': `${reserved.top}px` } as CSSProperties}
+      data-open={open} aria-hidden={!open || undefined} inert={!open}>
+      {open && <PerformanceVideo performance={performance} instrumentName={instrumentName} />}
     </div>
-  )
+    {open && minimap && <button type="button" className="atlas-miniature-return instrument-performance__minimap"
+      style={minimap} aria-label="Return to instrument Inspector" onClick={dismiss} />}
+    <button ref={closeButton} type="button" className="instrument-performance__close"
+      aria-label="Close performance" hidden={!open} onClick={dismiss}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
+        <path d="m6 6 12 12M18 6 6 18" />
+      </svg>
+    </button>
+  </>
 }

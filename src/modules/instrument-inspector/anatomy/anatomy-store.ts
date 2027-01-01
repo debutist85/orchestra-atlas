@@ -16,6 +16,8 @@ export const createAnatomyStore = () => createStore<AnatomyStore>((set, get) => 
   openPerformance: () => {
     if (!get().selectedPartId) set({ performanceOpen: true })
   },
-  closePerformance: () => set({ performanceOpen: false }),
+  closePerformance: () => {
+    if (get().performanceOpen) set({ performanceOpen: false })
+  },
   returnToInstrument: () => set({ selectedPartId: null, performanceOpen: false }),
 }))

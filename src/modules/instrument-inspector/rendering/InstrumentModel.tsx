@@ -465,7 +465,8 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
         && width > 0 && height > 0 && !document.hidden
         && !reducedMotion.matches && !calibrating() && !pressing
         && !hovering && !layout.informationOpen
-        && anatomy.selectedPartId === null && !anatomy.performanceOpen && !focus.ownsCamera()
+        && anatomy.selectedPartId === null && !anatomy.performanceOpen
+        && session.performancePresentation.getState() === 'overview' && !focus.ownsCamera()
     }
     const updateIdle = () => {
       if (!idleAllowed()) { pauseIdle(); return }
@@ -577,7 +578,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
     controls.addEventListener('change', onControlsChange)
     controls.addEventListener('end', onControlsEnd)
     const unsubscribeIdleSettle = stage.onSettle(updateIdle)
-    stage.setPaused(layoutStore.getState().exiting)
+    stage.setPaused(layoutStore.getState().exiting || session.performancePresentation.getState() === 'video')
     const modelPositionDrag = import.meta.env.DEV ? bindModelPositionDrag(host, renderer.domElement, event => {
       const current = destination?.result
       const preview = layoutStore.getState().compositionPreview
@@ -620,7 +621,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
           modelPositionDrag?.cancel()
           focus.cancelPendingEntry()
         }
-        stage.setPaused(layout.exiting)
+        stage.setPaused(layout.exiting || session.performancePresentation.getState() === 'video')
         updateIdle()
       }
       // The editor can clear its preview while the map is fading this canvas out.
@@ -736,8 +737,30 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       stage.requestRender()
     }
 
+    const unsubscribePerformance = session.performancePresentation.subscribe((phase, previous) => {
+      const exiting = layoutStore.getState().exiting
+      stage.setPaused(exiting || phase === 'video')
+      if (!exiting && previous === 'video' && phase !== 'video') resize()
+      updateIdle()
+    })
+
     // Camera focus follows the anatomy store's selection.
     const unsubscribeAnatomy = anatomyStore.subscribe((state, previous) => {
+      if (state.performanceOpen && !previous.performanceOpen) {
+        idleDelay = idleSettings.resumeDelayMs
+        pauseIdle()
+        // Clear any residual OrbitControls damping without advancing the
+        // currently presented pose while the stage slides away.
+        const position = camera.position.clone()
+        const target = controls.target.clone()
+        const damping = controls.enableDamping
+        controls.enableDamping = false
+        controls.update()
+        camera.position.copy(position)
+        controls.target.copy(target)
+        controls.update()
+        controls.enableDamping = damping
+      }
       if (state.selectedPartId !== previous.selectedPartId) {
         hoveredAnchor = null
         idleDelay = idleSettings.resumeDelayMs
@@ -905,6 +928,7 @@ export function InstrumentModel({ instrumentId, name, url, rotation, initialCame
       unsubscribeSettle()
       noteObserver.disconnect()
       unsubscribeAnatomy()
+      unsubscribePerformance()
       unsubscribeView()
       if (import.meta.env.DEV) detachDebug?.()
       disposeGestures()

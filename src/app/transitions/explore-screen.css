@@ -35,3 +35,5 @@
 .atlas-explore-screen :is(.atlas-explore-back, .atlas-miniature-return) {
   opacity: calc(1 - clamp(0, var(--anatomy-focus, 0) * 2.5, 1));
 }
+
+.atlas-explore-screen:has([data-performance-presented]) > :is(.atlas-explore-back, .atlas-miniature-return) { visibility: hidden; }

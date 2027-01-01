@@ -29,6 +29,7 @@ export function createInspectorSession(
       getHotspotInteraction: () => hotspotInteraction,
     }),
     anatomyStore: createAnatomyStore(),
+    performancePresentation: createStore(() => 'overview' as 'overview' | 'sliding' | 'video'),
     layoutStore: createStore(() => ({ ...layout, exploreSettled: presented, exiting })),
     setSettledListener(listener: typeof onViewSettled) { onViewSettled = listener },
     setOverviewListener(listener: typeof onOverviewSettled) { onOverviewSettled = listener },

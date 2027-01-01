@@ -1,3 +1,4 @@
+import { performanceFullscreen } from '../../modules/instrument-inspector/media/performance-layout'
 import { meshoptEnabled, meshoptVariant, prepareMeshopt } from '../../lib/model-inspector/meshopt-decoder'
 import { startupMark } from '../../shared/utilities/startup-observation'
 import { acquireStudioAtlas } from '../../modules/instrument-inspector/scene/precomputed-studio'
@@ -77,6 +78,7 @@ export default function ExploreScreen({ experience, animated = false, onModelRea
 
   return <section ref={section} className="atlas-explore-screen" aria-label={`Explore ${experience.name}`} onKeyDown={event => {
     if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
+    if (performanceFullscreen()) { event.stopPropagation(); return }
     event.preventDefault()
     if (!inspector.current?.back()) close()
   }}>
